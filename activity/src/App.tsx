@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowRight, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, Crown,
   Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Minimize2,
@@ -10,9 +10,10 @@ import WorldMap from './WorldMap'
 import Photo from './Photo'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
+import '@fontsource-variable/cinzel/index.css'
 import './style.css'
 
-const colors = ['#3a6bd8', '#bc477c', '#137864', '#8853cb', '#ad512b', '#126b8b']
+const colors = ['#4D7CE8', '#D1548E', '#1F9E84', '#9A66DF', '#D46B3E', '#2A95B8']
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
 const distance = (km: number) => km < 1 ? format(km * 1000) + ' m' : format(km) + ' km'
 const lastYear = new Date().getUTCFullYear()
@@ -89,11 +90,11 @@ function Header({ state, send }: AppProps) {
   return <header>
     <div className="shell row">
       <div className="brand">
-        <svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true">
-          <path fill="currentColor" d="M0 27 9 3h4l4 10 4-10h4l9 24h-7l-4-12-6 14-6-14-4 12z" />
-          <circle cx="17" cy="3.5" r="2" fill="currentColor" />
-        </svg>
-        <strong>TimeGuessr</strong>
+        <img className="brand-mark" src="/logo-mark.webp" alt="" />
+        <span className="brand-lockup">
+          <span className="brand-tag" aria-hidden="true">MAGNA</span>
+          <strong>Time<span>Guessr</span></strong>
+        </span>
       </div>
       {inGame && <div className="round">
         <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(state.settings.rounds).padStart(2, '0')}</span></span>
@@ -188,17 +189,22 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     send({ type: 'configure', settings: next })
   }
   return <main className="shell lobby">
-    <div className="hero">
-      <div>
-        <div className="overline">Sala de espera</div>
+    <section className="hero">
+      <div className="hero-art" aria-hidden="true">
+        <img src="/banner.webp" alt="" />
+      </div>
+      <div className="hero-copy">
+        <div className="hero-eyebrow">
+          <div className="overline">Sala de espera</div>
+          <span className="magna-ribbon" aria-hidden="true">MAGNA</span>
+        </div>
         <h1>Time<span>Guessr</span></h1>
         <p>Descubra onde e em que ano cada foto foi tirada.</p>
+        <div className="hero-eras" aria-hidden="true">
+          <span>1880</span><i>·</i><span>1930</span><i>·</i><span>1970</span><i>·</i><span>2000</span><i>·</i><span>2026</span>
+        </div>
       </div>
-      <div className="negatives" aria-hidden>
-        <img src="/postcard.jpg" alt="" />
-        <img src="/postcard2.jpg" alt="" />
-      </div>
-    </div>
+    </section>
     <div className="lobby-grid">
       <section className="panel rules">
         <h2>Regras da partida</h2>
@@ -243,7 +249,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
               <small className="presence">{p.online ? 'Na sala' : 'Ausente'}</small>}
           </div>)}
         </div>
-        {invite && <button className="secondary" disabled={!connected} onClick={async () => {
+        {invite && <button className="secondary invite-btn" disabled={!connected} onClick={async () => {
           setInviteError(false)
           try { await invite() } catch { setInviteError(true) }
         }}><UserPlus /> Convidar pelo Discord</button>}
@@ -338,6 +344,7 @@ function Round({ state, send, connected, countries, error }: AppProps) {
           <Stepper name="ano" value={year} min={1800} max={lastYear} onChange={setYear} />
         </div>
         <input type="range" min="1800" max={lastYear} value={year} aria-label="Linha do tempo"
+          style={{ '--p': ((year - 1800) / (lastYear - 1800) * 100) + '%' } as CSSProperties}
           onChange={e => setYear(+e.target.value)} />
         <div className="years">
           {[1800, 1850, 1900, 1950, 2000, lastYear].map(n =>
@@ -436,6 +443,7 @@ function Final({ state, send, connected }: AppProps) {
   const ordered = rank(state.players)
   const place = (player: Player) => ordered.findIndex(p => p.score === player.score) + 1
   return <main className="shell final">
+    <img className="final-crest" src="/logo.webp" alt="" />
     <div className="overline">Fim de jogo</div>
     <h1>Placar final</h1>
     <section className="podium">
@@ -474,7 +482,11 @@ export default function App(props: AppProps) {
       {message && <div role="alert">{message}</div>}
       {state.phase === 'lobby' && <Lobby {...props} />}
       {state.phase === 'loading' && <main className="preparing">
-        <LoaderCircle /><h2>Preparando as fotos…</h2>
+        <img className="splash-logo" src="/logo.webp" alt="" />
+        <div className="preparing-status">
+          <LoaderCircle />
+          <h2>Preparando as fotos…</h2>
+        </div>
       </main>}
       {state.phase === 'playing' && <Round key={state.roundId} {...props} />}
       {state.phase === 'reveal' && <Reveal {...props} />}

@@ -9,13 +9,14 @@ const root = createRoot(document.getElementById('root')!)
 let invite: (() => Promise<void>) | undefined
 
 function status(message: string, retry = false) {
-  root.render(<main style={{ color: '#fff', fontFamily: 'Plus Jakarta Sans Variable, sans-serif',
-    minHeight: '90dvh', display: 'grid', placeContent: 'center', textAlign: 'center', padding: 24 }}>
-
-    <h1>Magna TimeGuessr</h1>
-    <p role="status">{message}</p>
-    {retry && <button className="primary" onClick={() => location.reload()}>Tentar novamente</button>}
-  </main>)
+  root.render(<div className="app phase-status">
+    <main className="splash">
+      <img className="splash-logo" src="/logo.webp" alt="" />
+      <h1>Magna TimeGuessr</h1>
+      <p role="status">{message}</p>
+      {retry && <button className="primary" onClick={() => location.reload()}>Tentar novamente</button>}
+    </main>
+  </div>)
 }
 
 class StepError extends Error {
