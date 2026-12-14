@@ -5,8 +5,10 @@ type Atlas = GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon, {
   labels: [number, string, number, number, 'country' | 'city'][]
 }
 
-const land = ['#ede5ce', '#f7eedb', '#dce4cb', '#e6ecda', '#f3dfbe', '#eae8cb', '#f3f0dd']
-const water = '#a7cdd1'
+const land = ['#d4c5a6', '#ddd0b3', '#c1ceae', '#cbd6b8', '#d8bf92', '#ccc7a8', '#d6cdb1']
+const water = '#183b56'
+const landStroke = '#5d6c65'
+const lakeStroke = '#3f6372'
 
 // Project once in the same coordinates as street tiles at zoom zero.
 // Subsequent zooms only change the canvas transform.
@@ -17,7 +19,8 @@ function project(lng: number, lat: number) {
 function prepare(data: Atlas) {
   const shapes = data.features.flatMap(({ geometry, properties }) => {
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-    const fill = properties.lake ? water : land[(properties.color ?? 1) - 1] ?? land[0]
+    const lake = !!properties.lake
+    const fill = lake ? water : land[(properties.color ?? 1) - 1] ?? land[0]
     return polygons.map(polygon => {
       const path = new Path2D()
       let left = 256, top = 256, right = 0, bottom = 0
@@ -33,7 +36,7 @@ function prepare(data: Atlas) {
         }
         path.closePath()
       }
-      return { path, fill, left, top, right, bottom }
+      return { path, fill, lake, left, top, right, bottom }
     })
   })
   const labels = data.labels.map(([rank, name, lat, lng, kind]) =>
@@ -59,9 +62,10 @@ function labels(ctx: CanvasRenderingContext2D, data: Prepared, zoom: number,
                 scale: number, origin: L.Point, width: number, height: number) {
   const occupied: { x: number; y: number; end: number }[] = []
   ctx.lineJoin = 'round'
-  ctx.lineWidth = 3
-  ctx.strokeStyle = '#faf7eccc'
-  ctx.fillStyle = '#263b42'
+  ctx.miterLimit = 2
+  ctx.lineWidth = 3.2
+  ctx.strokeStyle = '#f2e7cee0'
+  ctx.fillStyle = '#0f2033'
   ctx.textBaseline = 'middle'
   for (const label of data.labels) {
     const { rank, name, city } = label
@@ -71,16 +75,16 @@ function labels(ctx: CanvasRenderingContext2D, data: Prepared, zoom: number,
     const y = Math.round(label.y * scale - origin.y)
     if (x < 0 || y < 0 || x > width || y > height) continue
     const text = city ? name : name.toUpperCase()
-    ctx.font = city ? '500 12px system-ui' : 'bold 10px system-ui'
+    ctx.font = city ? '600 11.5px system-ui, sans-serif' : '700 10px system-ui, sans-serif'
     const length = ctx.measureText(text).width
     const start = city ? x + 6 : x - length / 2
     const left = city ? x - 4 : start
     const end = start + length + 6
-    if (occupied.some(box => Math.abs(box.y - y) < 16 && left < box.end && end > box.x)) continue
+    if (occupied.some(box => Math.abs(box.y - y) < 18 && left < box.end && end > box.x)) continue
     occupied.push({ x: left, y, end })
     if (city) {
       ctx.beginPath()
-      ctx.arc(x, y, 2.3, 0, Math.PI * 2)
+      ctx.arc(x, y, 2.2, 0, Math.PI * 2)
       ctx.stroke()
       ctx.fill()
     }
@@ -115,13 +119,13 @@ export function addAtlas(map: L.Map, data: Prepared) {
       ctx.translate(-origin.x, -origin.y)
       ctx.scale(scale, scale)
       ctx.lineWidth = Math.min(1, 0.65 + zoom * .09) / scale
-      ctx.strokeStyle = '#899f96'
       ctx.lineJoin = 'round'
-      for (const { path, fill, left, top, right, bottom } of data.shapes) {
+      for (const { path, fill, lake, left, top, right, bottom } of data.shapes) {
         if (right * scale < origin.x || left * scale > origin.x + width ||
             bottom * scale < origin.y || top * scale > origin.y + height ||
             Math.max(right - left, bottom - top) * scale < .8) continue
         ctx.fillStyle = fill
+        ctx.strokeStyle = lake ? lakeStroke : landStroke
         ctx.fill(path, 'evenodd')
         ctx.stroke(path)
       }
