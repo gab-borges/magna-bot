@@ -182,6 +182,15 @@ main { animation: enter .3s ease-out }
   overflow: hidden; touch-action: none; cursor: zoom-in; user-select: none; outline-offset: -3px;
 }
 .photo-error { flex-direction: column; gap: 10px; cursor: auto }
+.covered { visibility: hidden }
+/* Shown only after a moment, so a photo that is already downloaded never flashes it. */
+.photo-cover {
+  position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center;
+  animation: enter .25s .4s both;
+}
+.photo-cover svg { width: 36px; height: 36px; color: var(--accent); animation: spin 1s linear infinite }
+.photo-cover small { max-width: 36ch }
 .photo-error button { width: auto }
 .enlarged { cursor: grab }
 .enlarged:active { cursor: grabbing }

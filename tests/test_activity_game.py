@@ -7,7 +7,7 @@ from functools import partial
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from cogs.timeguessr import TimeGuessr, haversine, location_score
-from magna.activity.game import Room
+from magna.activity.game import READY_SECONDS, Room
 
 
 def photo(number):
@@ -37,12 +37,18 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         settings = dict(self.room.settings, **changes)
         self.room.handle("a", {"type": "configure", "settings": settings})
 
-    async def start(self, **changes):
+    async def start(self, ready=True, **changes):
         self.configure(**changes)
         self.room.handle("a", {"type": "start"})
         self.assertEqual(self.room.phase, "loading")
         self.changed.clear()
         await asyncio.wait_for(self.changed.wait(), timeout=1)
+        if ready and self.room.phase == "playing":
+            self.ready("a", "b")
+
+    def ready(self, *uids):
+        for uid in uids:
+            self.room.handle(uid, dict(type="ready", roundId=self.room.photo_token))
 
     def guess(self, uid, guess=PIN):
         self.room.handle(uid, dict(type="guess", guess=guess, roundId=self.room.photo_token))
@@ -63,7 +69,7 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(room.snapshot("a")["mine"], PIN)
         other = room.snapshot("b")
         self.assertTrue(other["players"][0]["guessed"])
-        public_data = json.dumps(other).replace(initial["roundId"], "")
+        public_data = json.dumps(other).replace(initial["roundId"], "").replace(room.next_token, "")
         for secret in ("1987", "1979", "23.55", "46.63", "private-", "Brazil", "foto"):
             self.assertNotIn(secret, public_data)
         for field in ("mine", "answer"):
@@ -87,6 +93,7 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             room.handle("b", {"type": "next"})
         room.handle("a", {"type": "next"})
+        self.ready("a", "b")
         self.assertEqual(self.cog.mark_seen.call_args_list, [call("wg", photo(1)), call("wg", photo(2))])
         new = room.snapshot("a")
         self.assertNotEqual(new["photo"], initial["photo"])
@@ -131,6 +138,44 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("point", wrong["guess"])
         self.assertLess(wrong["points"], 5000)
 
+    async def test_clock_waits_until_everyone_has_the_photo(self):
+        room = self.room
+        loop = asyncio.get_running_loop()
+        with patch.object(loop, "call_later", wraps=loop.call_later) as later:
+            await self.start(ready=False, seconds=45)
+            state = room.snapshot("a")
+            self.assertEqual(state["waiting"], {"ready": 0, "total": 2})
+            self.assertEqual(state["remaining"], 45_000)
+            self.assertEqual(state["next"], "/api/photo/" + room.next_token)
+            self.assertEqual(room.photo_for(room.next_token), photo(2)["URL"])
+            self.assertIsNone(room.photo_for("outro"))
+            with self.assertRaises(ValueError):
+                self.guess("a")
+            self.ready("a")
+            self.changed.clear()
+            self.ready("a")  # repeats and other rounds change nothing
+            room.handle("b", dict(type="ready", roundId="antiga"))
+            self.assertFalse(self.changed.is_set())
+            self.assertEqual(room.snapshot("b")["waiting"], {"ready": 1, "total": 2})
+            room.leave("b")  # the only player still loading left
+            self.assertNotIn("waiting", room.snapshot("a"))
+            self.assertLessEqual(room.snapshot("a")["remaining"], 45_000)
+            self.guess("a")
+            upcoming = room.next_token
+            room.handle("a", {"type": "next"})
+            self.assertEqual(room.photo_token, upcoming)  # the photo clients downloaded early
+            self.assertEqual(room.next_token, "")
+            self.assertIsNone(room.snapshot("a")["next"])
+            self.assertIn("waiting", room.snapshot("a"))
+        cap = [c for c in later.call_args_list if c.args[1] == room._start_clock][-1]
+        self.assertEqual(cap.args[0], READY_SECONDS)
+        self.changed.clear()
+        cap.args[1]()  # nobody loaded it in time: the round starts anyway
+        self.assertTrue(self.changed.is_set())
+        self.assertNotIn("waiting", room.snapshot("a"))
+        self.guess("a")
+        self.assertEqual(room.phase, "reveal")
+
     async def test_deadline_wins_even_before_timer_runs(self):
         await self.start()
         self.guess("b")
@@ -170,6 +215,7 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.room.join("a", "Ana", None)
         self.assertEqual(self.room.host, "a")
         self.room.handle("a", {"type": "next"})
+        self.ready("a")
         self.assertEqual(self.room.snapshot("a")["players"][0]["score"], 5000)
         self.guess("a")
         self.assertEqual(self.room.phase, "reveal")  # offline players don't block

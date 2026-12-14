@@ -12,7 +12,9 @@ export type State = {
   phase: 'lobby' | 'loading' | 'playing' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   round: number; roundId: string; photo: string | null
+  next: string | null // the next round's photo, to download in advance
   remaining: number // milliseconds at receipt
+  waiting?: { ready: number; total: number } // the clock starts once every photo loads
   mine?: Guess
   answer?: { year: number; country: string; point: Point; description: string }
   error?: string
@@ -21,6 +23,7 @@ export type Action =
   | { type: 'configure'; settings: Settings }
   | { type: 'start' | 'stop' | 'next' | 'rematch' }
   | { type: 'guess'; guess: Guess; roundId: string }
+  | { type: 'ready'; roundId: string }
 export type MapProps = {
   point?: Point; onSelect?: (point: Point) => void
   answer?: Point; pins?: Pin[]

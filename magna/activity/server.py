@@ -15,6 +15,10 @@ from magna.storage import data_file
 
 DIST = Path(__file__).resolve().parents[2] / "activity" / "dist"
 MAX_PHOTO = 12 * 1024 * 1024
+# The CDN can take 15 s for a large photo here, longer than the session's default.
+PHOTO_TIMEOUT = aiohttp.ClientTimeout(total=60, sock_read=20)
+# The current photo and the next ones stay in memory, downloaded in round order.
+PRELOAD = 3
 MAX_CONNECTIONS = 96
 IDLE_SECONDS = 120
 SESSION_SECONDS = 2 * 60 * 60
@@ -31,7 +35,7 @@ async def download_photo(session, url):
     if (target.scheme != "https" or target.host != "images.timeguessr.com"
             or target.port != 443 or target.user is not None):
         raise web.HTTPBadGateway()
-    async with session.get(target, allow_redirects=False) as response:
+    async with session.get(target, allow_redirects=False, timeout=PHOTO_TIMEOUT) as response:
         if response.status != 200 or response.content_type not in {
             "image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"
         }:
@@ -44,26 +48,52 @@ async def download_photo(session, url):
         return bytes(data), response.content_type
 
 
-class Table:
-    """One broadcast loop and one current image cache per room."""
+def _settle(task):
+    # Failures are reported to whoever requests the photo, not to the event loop.
+    if not task.cancelled():
+        task.exception()
 
-    def __init__(self, cog, scope):
+
+class Table:
+    """One broadcast loop and one photo cache per room."""
+
+    def __init__(self, cog, scope, session):
         self.dirty = asyncio.Event()
         self.game = Room(cog, scope, self.dirty.set)
         self.clients = {}
         self.empty_since = None
-        self.image = None
-        self.image_lock = asyncio.Lock()
+        self.session = session
+        self.images = {}  # upstream URL -> download task
+        self.downloads = asyncio.Semaphore(1)
         self.writer = asyncio.create_task(self.broadcast())
 
     async def broadcast(self):
         while True:
             await self.dirty.wait()
             self.dirty.clear()
-            if self.image and self.image[0] != self.game.photo_token:
-                self.image = None
+            self.preload()
             await asyncio.gather(*(self.send(ws, self.game.snapshot(uid))
                                    for ws, uid in self.clients.items()))
+
+    def download(self, url):
+        async def fetch():
+            async with self.downloads:  # one at a time, so the current photo comes first
+                return await download_photo(self.session, url)
+        task = self.images[url] = asyncio.create_task(fetch())
+        task.add_done_callback(_settle)
+        return task
+
+    def preload(self):
+        """Fetch this round's photo and the next ones before anyone asks for them."""
+        game = self.game
+        start = game.round - 1
+        wanted = [r["URL"] for r in game.rounds[start:start + PRELOAD]] if game.photo_token else []
+        for url in list(self.images):
+            if url not in wanted:
+                self.images.pop(url).cancel()
+        for url in wanted:
+            if url not in self.images:
+                self.download(url)
 
     @staticmethod
     async def send(ws, state):
@@ -72,21 +102,22 @@ class Table:
         except (ConnectionError, TimeoutError, aiohttp.ClientError):
             await ws.close()
 
-    async def photo(self, token, session):
-        async with self.image_lock:
-            if token != self.game.photo_token:
-                raise web.HTTPNotFound()
-            if not self.image or self.image[0] != token:
-                try:
-                    data, kind = await download_photo(session, self.game.photo_url)
-                except (aiohttp.ClientError, TimeoutError, ValueError):
-                    raise web.HTTPBadGateway() from None
-                if token != self.game.photo_token:
-                    raise web.HTTPNotFound()
-                self.image = token, data, kind
-            _, data, kind = self.image
-            return web.Response(body=data, content_type=kind,
-                                headers={"Cache-Control": "private, max-age=120"})
+    async def photo(self, url):
+        task = self.images.get(url)
+        if task is None or task.done() and not task.cancelled() and task.exception():
+            task = self.download(url)  # never requested yet, or a retry after a failure
+        try:
+            # Shared by every player: one leaving must not cancel it for the others.
+            data, kind = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise web.HTTPNotFound() from None  # the game moved past this photo
+            raise
+        except (aiohttp.ClientError, TimeoutError, ValueError, web.HTTPBadGateway):
+            raise web.HTTPBadGateway() from None
+        # Each token names one photo forever, so browsers can keep what they downloaded early.
+        return web.Response(body=data, content_type=kind,
+                            headers={"Cache-Control": "private, max-age=3600, immutable"})
 
     async def play(self, ws, user):
         self.clients[ws] = user.uid
@@ -122,6 +153,8 @@ class Table:
     async def close(self):
         self.writer.cancel()
         await asyncio.gather(self.writer, return_exceptions=True)
+        for task in self.images.values():
+            task.cancel()
         await self.game.close()
 
 
@@ -194,10 +227,11 @@ class Service:
     async def photo(self, request):
         token = request.match_info["token"]
         for table in self.tables.values():
-            if table.game.photo_token == token:
-                if self.access.mode == "demo" and table.game.photo_url in ("/postcard.jpg", "/postcard2.jpg"):
-                    raise web.HTTPFound(table.game.photo_url)
-                return await table.photo(token, self.session)
+            url = table.game.photo_for(token)
+            if url:
+                if self.access.mode == "demo" and url in ("/postcard.jpg", "/postcard2.jpg"):
+                    raise web.HTTPFound(url)
+                return await table.photo(url)
         raise web.HTTPNotFound()
 
     async def login(self, ws):
@@ -246,7 +280,7 @@ class Service:
                 expires, user = login
                 key = (user.scope, user.room)
                 if key not in self.tables:
-                    self.tables[key] = Table(self.cog, user.scope)
+                    self.tables[key] = Table(self.cog, user.scope, self.session)
                 try:
                     async with asyncio.timeout(expires - time.monotonic()):
                         await self.tables[key].play(ws, user)

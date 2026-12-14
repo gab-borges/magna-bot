@@ -13,6 +13,8 @@ from cogs.timeguessr import (
 from magna import countries
 
 logger = logging.getLogger(__name__)
+# The clock starts once every player has the photo, or after this many seconds.
+READY_SECONDS = 30
 
 
 def _integer(value, low, high):
@@ -97,14 +99,24 @@ class Room:
         self.round = 0
         self.rounds = []
         self.photo_token = ""
+        self.next_token = ""
         self.error = None
         self._loading = None
         self._timer = None
-        self._deadline = 0
+        self._deadline = None
+        self._ready = set()
 
     @property
     def photo_url(self):
         return self.rounds[self.round - 1]["URL"] if self.photo_token else None
+
+    def photo_for(self, token):
+        """The upstream URL behind the current or the next round's token, else None."""
+        if token and token == self.photo_token:
+            return self.photo_url
+        if token and token == self.next_token:
+            return self.rounds[self.round]["URL"]
+        return None
 
     def join(self, uid, name, avatar):
         player = self.players.setdefault(uid, Player(uid, name, avatar))
@@ -120,6 +132,7 @@ class Room:
             self.players[uid].online = False
         if self.host == uid:
             self.host = next((p.id for p in self.players.values() if p.online), "")
+        self._check_ready()
         self._check_complete()
         self.changed()
 
@@ -127,9 +140,18 @@ class Room:
         if uid not in self.players or not self.players[uid].online:
             raise ValueError("Entre na sala para jogar.")
         action = command.get("type") if isinstance(command, dict) else None
+        if action == "ready":
+            if (self.phase == "playing" and self._deadline is None and uid not in self._ready
+                    and command.get("roundId") == self.photo_token):
+                self._ready.add(uid)
+                self._check_ready()
+                self.changed()
+            return  # Late or repeated notices change nothing.
         if action == "guess":
             if self.phase != "playing" or command.get("roundId") != self.photo_token:
                 raise ValueError("Essa rodada já terminou.")
+            if self._deadline is None:
+                raise ValueError("Aguarde a foto carregar para todos.")
             if self._remaining() == 0:
                 self._timeout()
                 raise ValueError("Tempo esgotado.")
@@ -166,6 +188,7 @@ class Room:
             self._timer = None
         self.phase = "lobby"
         self.photo_token = ""
+        self.next_token = ""
         self.rounds = []
         self.round = 0
         self.players = {p.id: Player(p.id, p.name, p.avatar)
@@ -204,17 +227,37 @@ class Room:
     def _begin_round(self):
         self.round += 1
         self.phase = "playing"
-        self.photo_token = secrets.token_urlsafe(24)
+        # Clients learn the next token a round early, to download that photo in advance.
+        self.photo_token = self.next_token or secrets.token_urlsafe(24)
+        self.next_token = secrets.token_urlsafe(24) if self.round < len(self.rounds) else ""
         self.cog.mark_seen(self.scope, self.rounds[self.round - 1])
         for player in self.players.values():
             player.guess = player.result = None
+        self._ready = set()
+        self._deadline = None
+        self._timer = asyncio.get_running_loop().call_later(READY_SECONDS, self._start_clock)
+
+    def _check_ready(self):
+        if self.phase == "playing" and self._deadline is None and all(
+            p.id in self._ready for p in self.players.values() if p.online
+        ):
+            self._start_clock()
+
+    def _start_clock(self):
+        """Count down only once everyone sees the photo, so a slow download costs no time."""
+        if self.phase != "playing" or self._deadline is not None:
+            return
+        self._timer.cancel()
         loop = asyncio.get_running_loop()
         self._deadline = loop.time() + self.settings["seconds"]
         self._timer = loop.call_at(self._deadline, self._timeout)
+        self.changed()
 
     def _remaining(self):
         if self.phase != "playing":
             return 0
+        if self._deadline is None:
+            return 1000 * self.settings["seconds"]
         return max(0, math.ceil(1000 * (self._deadline - asyncio.get_running_loop().time())))
 
     def _check_complete(self):
@@ -258,7 +301,11 @@ class Room:
                      settings=dict(self.settings, rounds=len(self.rounds) or self.settings["rounds"]),
                      players=[p.public() for p in self.players.values()],
                      round=self.round, roundId=self.photo_token, remaining=self._remaining(),
-                     photo=f"/api/photo/{self.photo_token}" if self.photo_token else None)
+                     photo=f"/api/photo/{self.photo_token}" if self.photo_token else None,
+                     next=f"/api/photo/{self.next_token}" if self.next_token else None)
+        if self.phase == "playing" and self._deadline is None:
+            online = [p.id for p in self.players.values() if p.online]
+            state["waiting"] = dict(ready=sum(uid in self._ready for uid in online), total=len(online))
         if self.error:
             state["error"] = self.error
         if self.players[uid].guess is not None:

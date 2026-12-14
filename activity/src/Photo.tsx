@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 import { ImageOff, Minus, Plus, RefreshCw, Scan } from 'lucide-react'
 
 const initial = { zoom: 1, x: 0, y: 0 }
@@ -14,7 +14,10 @@ function gesture(contacts: Map<number, Contact>) {
   }
 }
 
-export default function Photo({ src }: { src: string }) {
+// onSettle: the photo loaded or failed. cover: shown instead of the photo while it loads.
+export default function Photo({ src, onSettle, cover }: {
+  src: string; onSettle?: () => void; cover?: ReactNode
+}) {
   const frame = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const contacts = useRef(new Map<number, Contact>())
@@ -68,7 +71,8 @@ export default function Photo({ src }: { src: string }) {
   }
 
   return <div className="photo">
-    <div ref={frame} className={view.zoom > 1 ? 'frame enlarged' : 'frame'}
+    {cover && <div className="photo-cover" role="status">{cover}</div>}
+    <div ref={frame} className={'frame' + (view.zoom > 1 ? ' enlarged' : '') + (cover ? ' covered' : '')}
       tabIndex={0} role="group" aria-label="Foto da rodada. Use + e - para o zoom e as setas para mover."
       onDoubleClick={() => view.zoom > 1 ? setView(initial) : move(2)}
       onKeyDown={e => {
@@ -89,10 +93,10 @@ export default function Photo({ src }: { src: string }) {
       onPointerMove={drag}
       onLostPointerCapture={e => contacts.current.delete(e.pointerId)}>
       <img key={attempt} ref={image} src={src} alt="Foto da rodada" draggable={false}
-        hidden={failed} onError={() => setFailed(true)}
+        hidden={failed} onLoad={onSettle} onError={() => { setFailed(true); onSettle?.() }}
         style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})` }} />
     </div>
-    {failed ? <div className="photo-error">
+    {cover ? null : failed ? <div className="photo-error">
       <ImageOff /> A foto não carregou.
       <button className="secondary" onClick={() => { setFailed(false); setAttempt(attempt + 1) }}>
         <RefreshCw /> Tentar de novo

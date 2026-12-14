@@ -85,6 +85,11 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await response.read(), b"photo")
             fetch.assert_awaited_once()
         await self.state(guest, "playing")
+        self.assertEqual(game["waiting"], {"ready": 0, "total": 2})
+        for ws in (host, guest):
+            await ws.send_json({"type": "ready", "roundId": game["roundId"]})
+        while "waiting" in await self.state(host, "playing"):
+            pass
         guess = {"type": "guess", "guess": PIN, "roundId": game["roundId"]}
         await host.send_json(guess)
         self.assertNotIn("mine", await self.state(guest, "playing"))
@@ -98,6 +103,30 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         await tab.send_json({"type": "next"})
         await self.state(tab, "final")
         self.assertEqual((await self.client.get(game["photo"])).status, 404)
+
+    async def test_photos_download_ahead_in_round_order(self):
+        self.source.fetch_rounds.return_value = [photo(n) for n in range(1, 5)]
+        requested = []
+
+        async def fetch(session, url):
+            requested.append(url)
+            return url.encode(), "image/jpeg"
+
+        with patch("magna.activity.server.download_photo", side_effect=fetch):
+            host = await self.connect(ticket=await self.invite())
+            await host.receive_json(timeout=2)
+            await self.state(host, "lobby")
+            await host.send_json({"type": "start"})
+            game = await self.state(host, "playing")
+            response = await self.client.get(game["next"])
+            self.assertEqual(await response.read(), photo(2)["URL"].encode())
+            self.assertIn("immutable", response.headers["Cache-Control"])
+            response = await self.client.get(game["photo"])
+            self.assertEqual(await response.read(), photo(1)["URL"].encode())
+            self.assertEqual(requested[:2], [photo(1)["URL"], photo(2)["URL"]])
+            self.assertNotIn(photo(4)["URL"], requested)  # only the next two are kept ahead
+            self.assertEqual((await self.client.get("/api/photo/" + "x" * 32)).status, 404)
+            await host.close()
 
     async def test_cannot_bypass_invite_or_read_tokens(self):
         config = await (await self.client.get("/api/config")).json()

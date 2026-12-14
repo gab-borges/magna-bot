@@ -46,17 +46,19 @@ function Modal({ title, children, onClose, wide }: {
   </dialog>
 }
 
-const Deadline = createContext(0)
+// While players load the photo, the clock is paused at the full round time.
+const Deadline = createContext({ end: 0, paused: false })
 
 function Timer({ state }: { state: State }) {
-  const end = useContext(Deadline)
-  const [ms, setMs] = useState(() => Math.max(0, end - performance.now()))
+  const { end, paused } = useContext(Deadline)
+  const left = () => Math.max(0, end - performance.now())
+  const [ms, setMs] = useState(left)
   useEffect(() => {
-    const update = () => setMs(Math.max(0, end - performance.now()))
-    update()
-    const timer = window.setInterval(update, 100)
+    setMs(left)
+    if (paused) return
+    const timer = window.setInterval(() => setMs(left), 100)
     return () => window.clearInterval(timer)
-  }, [end])
+  }, [end, paused])
   const secs = Math.ceil(ms / 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
   return <>
@@ -302,11 +304,42 @@ function Guesses({ state, send, connected, countries }: AppProps) {
         onChange={e => setYear(+e.target.value)} />
       <div className="row"><small>1800</small><small>{lastYear}</small></div>
     </div>
-    <button className={'primary' + (saved ? ' saved' : '')} disabled={!connected || !valid || saved}>
+    <button className={'primary' + (saved ? ' saved' : '')} disabled={!connected || !valid || saved || !!state.waiting}>
       {saved ? <> <Check /> Palpite confirmado </> :
         <> {mine ? 'Atualizar palpite' : 'Confirmar palpite'} <ArrowRight /> </>}
     </button>
   </form>
+}
+
+function Round(props: AppProps) {
+  const { state, send, connected } = props
+  const { roundId, waiting } = state
+  const [loaded, setLoaded] = useState(false)
+  // Sent again after a reconnect. The server ignores repeats.
+  useEffect(() => {
+    if (loaded && waiting && connected) send({ type: 'ready', roundId })
+  }, [loaded, !!waiting, connected, roundId])
+  return <main className="shell live">
+    <Scores state={state} />
+    <div className="board">
+      <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
+        <LoaderCircle />
+        <strong>Carregando a foto para todos</strong>
+        <small>{waiting.ready} de {waiting.total} prontos. O tempo começa quando todos virem a foto.</small>
+      </>} />
+      <Guesses {...props} />
+    </div>
+  </main>
+}
+
+// Keep the next photos referenced until they finish downloading into the browser cache.
+const early = new Map<string, HTMLImageElement>()
+function prefetch(src: string) {
+  if (early.has(src)) return
+  const image = new Image()
+  image.src = src
+  early.set(src, image)
+  for (const old of early.keys()) if (early.size > 2) early.delete(old)
 }
 
 function Scores({ state }: { state: State }) {
@@ -397,7 +430,10 @@ function Final({ state, send, connected }: AppProps) {
 export default function App(props: AppProps) {
   const { state, error, connected } = props
   const message = !connected ? 'Reconectando à sala…' : (error || state.error)
-  const deadline = useMemo(() => performance.now() + state.remaining, [state])
+  const deadline = useMemo(() => ({ end: performance.now() + state.remaining, paused: !!state.waiting }), [state])
+  // Wait until everyone has this round's photo: the server's upload is shared.
+  const ahead = state.phase === 'reveal' || state.phase === 'playing' && !state.waiting ? state.next : null
+  useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])
   return <div className={'app phase-' + state.phase}>
     <Deadline value={deadline}>
       <Header key={state.phase} {...props} />
@@ -406,13 +442,7 @@ export default function App(props: AppProps) {
       {state.phase === 'loading' && <main className="preparing">
         <LoaderCircle /><h2>Preparando as fotos…</h2>
       </main>}
-      {state.phase === 'playing' && <main className="shell live" key={state.roundId}>
-        <Scores state={state} />
-        <div className="board">
-          <Photo src={state.photo!} />
-          <Guesses {...props} />
-        </div>
-      </main>}
+      {state.phase === 'playing' && <Round key={state.roundId} {...props} />}
       {state.phase === 'reveal' && <Reveal {...props} />}
       {state.phase === 'final' && <Final {...props} />}
     </Deadline>
