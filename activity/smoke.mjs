@@ -1,6 +1,7 @@
 // With the local demo running, exercise two independent browsers and a reconnect.
 import assert from 'node:assert/strict'
 import { testEmbedded } from './embedded-test.mjs'
+import { checkBoard, mockStreets, refinePoint } from './board-test.mjs'
 import { chromium } from 'playwright-core'
 
 if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.CHROMIUM) {
@@ -14,6 +15,7 @@ async function player(name, width, height) {
   page.on('response', r => { if (r.status() >= 400) console.error(r.status(), r.url()) })
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 100)) })
+  await mockStreets(page)
   await page.goto('http://127.0.0.1:8787/?nome=' + name)
   await page.getByText('Sala de espera').waitFor()
   return page
@@ -46,8 +48,11 @@ try {
   await guest.getByText('Palpite confirmado').waitFor()
   await guest.reload()
   await guest.getByText('Palpite confirmado').waitFor()
-  await pin(host)
+  await checkBoard(host)
+  await refinePoint(host)
+  await host.getByText('Confirmar palpite').click()
   await host.getByText('Ver pódio').waitFor()
+  await checkBoard(host)
   await snapshot(host, 'resposta')
   await host.getByText('Ver pódio').click()
   await guest.getByText('Placar final').waitFor()
