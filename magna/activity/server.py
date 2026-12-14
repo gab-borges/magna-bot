@@ -1,12 +1,15 @@
 """Single-process game service. No access to the Magna bot or its environment."""
 import asyncio
+import io
 import logging
+import math
 import secrets
 import time
 from pathlib import Path
 
 import aiohttp
 from aiohttp import web
+from PIL import Image, ImageOps
 from yarl import URL
 
 from magna import countries
@@ -20,6 +23,10 @@ MAX_PHOTO = 12 * 1024 * 1024
 PHOTO_TIMEOUT = aiohttp.ClientTimeout(total=60, sock_read=20)
 # The current photo and the next ones stay in memory, downloaded in round order.
 PRELOAD = 3
+# Photos are re-encoded no larger than this: about half the bytes, still sharp when zoomed.
+PHOTO_SIDE = 2560
+PHOTO_QUALITY = 82
+PHOTO_PIXELS = 50_000_000
 MAX_CONNECTIONS = 96
 IDLE_SECONDS = 120
 SESSION_SECONDS = 2 * 60 * 60
@@ -47,6 +54,21 @@ async def download_photo(session, url):
             if len(data) > MAX_PHOTO:
                 raise web.HTTPBadGateway()
         return bytes(data), response.content_type
+
+
+def shrink(data, kind):
+    """WebP at most PHOTO_SIDE wide, or the original if that is not smaller or not a photo."""
+    try:
+        with Image.open(io.BytesIO(data)) as original:
+            if original.width * original.height > PHOTO_PIXELS:
+                return data, kind
+            image = ImageOps.exif_transpose(original).convert("RGB")
+        image.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        image.save(out, "WEBP", quality=PHOTO_QUALITY, method=4)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return data, kind
+    return (out.getvalue(), "image/webp") if out.tell() < len(data) else (data, kind)
 
 
 def _settle(task):
@@ -80,7 +102,8 @@ class Table:
     def download(self, url):
         async def fetch():
             async with self.downloads:  # one at a time, so the current photo comes first
-                return await download_photo(self.session, url)
+                data, kind = await download_photo(self.session, url)
+                return await asyncio.to_thread(shrink, data, kind)
         task = self.images[url] = asyncio.create_task(fetch())
         task.add_done_callback(_settle)
         return task
@@ -141,6 +164,13 @@ class Table:
                     command = message.json()
                 except (ValueError, RecursionError):
                     break
+                if isinstance(command, dict) and command.get("type") == "ping":
+                    # Answered here, outside the game, so the client can time the round trip.
+                    sent = command.get("t")
+                    if type(sent) in (int, float) and math.isfinite(sent):
+                        await ws.send_json({"type": "pong", "t": sent})
+                    self.game.set_latency(user.uid, command.get("rtt"))
+                    continue
                 try:
                     self.game.handle(user.uid, command)
                 except ValueError as exc:

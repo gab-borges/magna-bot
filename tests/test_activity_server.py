@@ -1,4 +1,5 @@
 import asyncio
+import io
 import os
 import tempfile
 import time
@@ -10,10 +11,11 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from nacl.signing import SigningKey
+from PIL import Image
 
 from cogs.timeguessr_web import TimeGuessrWeb, setup
 from magna.activity.access import Access
-from magna.activity.server import ACTIVITY_FILE, Service, create_app, download_photo
+from magna.activity.server import ACTIVITY_FILE, Service, create_app, download_photo, shrink
 from magna.activity.tiles import StreetTiles, Tile
 from tests.test_activity_access import member
 from tests.test_activity_game import PIN, photo
@@ -154,6 +156,27 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
             await self.state(host, "lobby")
             self.assertEqual((await self.client.get(url)).status, 404)
         await host.close()
+
+    async def test_ping_is_answered_and_shared_as_latency(self):
+        host = await self.connect(ticket=await self.invite())
+        await host.receive_json(timeout=2)
+        await self.state(host, "lobby")
+        await host.send_json({"type": "ping", "t": "x", "rtt": "y"})  # ignored, no reply
+        await host.send_json({"type": "ping", "t": 123.5, "rtt": 300})
+        self.assertEqual(await host.receive_json(timeout=2), {"type": "pong", "t": 123.5})
+        state = await self.state(host, "lobby")
+        self.assertEqual(state["players"][0]["latency"], 300)
+        await host.close()
+
+    def test_large_photos_are_reencoded_smaller(self):
+        photo_bytes = io.BytesIO()
+        Image.effect_noise((3000, 2000), 64).convert("RGB").save(photo_bytes, "JPEG", quality=95)
+        data, kind = shrink(photo_bytes.getvalue(), "image/jpeg")
+        self.assertEqual(kind, "image/webp")
+        self.assertLess(len(data), len(photo_bytes.getvalue()))
+        with Image.open(io.BytesIO(data)) as smaller:
+            self.assertEqual(smaller.width, 2560)
+        self.assertEqual(shrink(b"not a photo", "image/png"), (b"not a photo", "image/png"))
 
     async def test_cannot_bypass_invite_or_read_tokens(self):
         config = await (await self.client.get("/api/config")).json()

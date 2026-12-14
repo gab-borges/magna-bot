@@ -4,6 +4,7 @@ discord.py[voice]>=2.7.1
 aiohttp
 PyNaCl
 yarl
+Pillow
 asyncpraw
 google-genai
 tzdata

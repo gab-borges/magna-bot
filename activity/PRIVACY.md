@@ -19,7 +19,8 @@ Our server also asks Discord which server the Activity was launched in and who
 is participating in it, so that only people in that Activity join the room.
 
 During a game, the server receives the guesses you make (a point on the map or
-a country, and a year).
+a country, and a year), and your connection's response time, which is shown to
+the other players in the room.
 
 ## How we use it
 

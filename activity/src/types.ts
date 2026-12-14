@@ -5,6 +5,7 @@ export type Guess = { year: number; point?: Point; country?: string }
 export type Player = {
   id: string; name: string; avatar: string | null; online: boolean
   score: number; guessed: boolean
+  latency: number | null // round trip in ms, measured by that player's client
   result?: { guess: Guess; points: number; km: number | null; correctCountry: boolean }
 }
 export type State = {
@@ -25,6 +26,7 @@ export type Action =
   | { type: 'start' | 'stop' | 'next' | 'rematch' }
   | { type: 'guess'; guess: Guess; roundId: string }
   | { type: 'ready'; roundId: string }
+  | { type: 'ping'; t: number; rtt?: number }
 export type MapProps = {
   mapKey?: string | null
   point?: Point; onSelect?: (point: Point) => void
@@ -34,4 +36,5 @@ export type AppProps = {
   invite?: () => Promise<void>
   state: State; send: (action: Action) => void
   error: string; connected: boolean; countries: string[]
+  latency: number | null // this client's round trip to the server, in ms
 }

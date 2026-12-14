@@ -128,6 +128,11 @@ header .shell { height: var(--header) }
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover }
 .badge, .presence, .player .points, .final .player b { margin-left: auto; flex: none }
+.ping { flex: none; font-variant-numeric: tabular-nums }
+.ping.good { color: var(--mint) }
+.ping.fair { color: #f2c14e }
+.ping.poor { color: #ff6f79 }
+.spin { animation: spin 1s linear infinite }
 .badge { gap: 5px; color: #ffc077; font-size: 12px }
 .badge svg { width: 15px; height: 15px }
 .presence::before {

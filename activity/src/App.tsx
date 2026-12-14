@@ -5,7 +5,7 @@ import {
   Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Minimize2,
   Minus, Play, Plus, RotateCcw, Shuffle, UserPlus, X,
 } from 'lucide-react'
-import type { AppProps, MapProps, Player, Point, Settings, State } from './types'
+import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
@@ -19,6 +19,17 @@ const lastYear = new Date().getUTCFullYear()
 const isHost = (state: State) => state.host === state.me
 const hostName = (state: State) => state.players.find(p => p.id === state.host)?.name ?? 'anfitrião'
 const rank = (players: Player[]) => [...players].sort((a, b) => b.score - a.score)
+const same = (a?: Guess, b?: Guess) => !!a && !!b && a.year === b.year && a.country === b.country &&
+  a.point?.lat === b.point?.lat && a.point?.lng === b.point?.lng
+
+function Ping({ player }: { player: Player }) {
+  const ms = player.latency
+  if (ms === null || !player.online) return null
+  const level = ms < 400 ? 'good' : ms < 1000 ? 'fair' : 'poor'
+  return <small className={'ping ' + level} title="Tempo de resposta da conexão">
+    {ms < 1000 ? ms + ' ms' : (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s'}
+  </small>
+}
 
 function Avatar({ player }: { player: Player }) {
   const [broken, setBroken] = useState(false)
@@ -52,7 +63,7 @@ const Deadline = createContext({ end: 0, paused: false })
 
 function Timer({ state }: { state: State }) {
   const { end, paused } = useContext(Deadline)
-  const left = () => Math.max(0, end - performance.now())
+  const left = () => paused ? state.remaining : Math.max(0, end - performance.now())
   const [ms, setMs] = useState(left)
   useEffect(() => {
     setMs(left)
@@ -227,6 +238,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
             <Avatar player={p} />
             <strong>{p.name}</strong>
             {p.id === state.me && <small>Você</small>}
+            <Ping player={p} />
             {p.id === state.host ? <span className="badge"><Crown /> Anfitrião</span> :
               <small className="presence">{p.online ? 'Na sala' : 'Ausente'}</small>}
           </div>)}
@@ -275,7 +287,7 @@ function Board({ photo, map, children }: { photo: ReactNode; map?: MapProps; chi
   </main>
 }
 
-function Round({ state, send, connected, countries }: AppProps) {
+function Round({ state, send, connected, countries, error }: AppProps) {
   const { mine, roundId, waiting } = state
   const [loaded, setLoaded] = useState(false)
   // Sent again after a reconnect. The server ignores repeats.
@@ -287,9 +299,13 @@ function Round({ state, send, connected, countries }: AppProps) {
   const [country, setCountry] = useState(mine?.country ?? '')
   useEffect(() => { if (mine?.country) setCountry(mine.country) }, [mine?.country])
   const [year, setYear] = useState(mine?.year ?? 1950)
-  const saved = mine?.year === year && (map
-    ? point?.lat === mine.point?.lat && point?.lng === mine.point?.lng
-    : country.trim() === mine.country)
+  const current: Guess = map ? { year, point } : { year, country: country.trim() }
+  const saved = same(mine, current)
+  // Not confirmed yet. Sent again when a dropped connection comes back.
+  const [sent, setSent] = useState<Guess>()
+  const pending = !saved && same(sent, current)
+  useEffect(() => { if (connected && pending) send({ type: 'guess', roundId, guess: sent! }) }, [connected])
+  useEffect(() => { if (error) setSent(undefined) }, [error])
   const valid = map ? !!point : !!country.trim()
   return <Board map={map ? { point, onSelect: setPoint, mapKey: state.mapKey } : undefined} photo={
     <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
@@ -300,8 +316,9 @@ function Round({ state, send, connected, countries }: AppProps) {
   }>
     <form className="guesses" onSubmit={e => {
       e.preventDefault()
-      if (valid && !saved && connected) {
-        send({ type: 'guess', roundId, guess: map ? { year, point } : { year, country: country.trim() } })
+      if (valid && !saved && !pending) {
+        setSent(current)
+        send({ type: 'guess', roundId, guess: current })
       }
     }}>
       <div className="location">
@@ -327,8 +344,9 @@ function Round({ state, send, connected, countries }: AppProps) {
             <small key={n} style={{ left: (n - 1800) / (lastYear - 1800) * 100 + '%' }}>{n}</small>)}
         </div>
       </div>
-      <button className={'primary' + (saved ? ' saved' : '')} disabled={!connected || !valid || saved || !!state.waiting}>
+      <button className={'primary' + (saved ? ' saved' : '')} disabled={!valid || saved || pending || !!state.waiting}>
         {saved ? <> <Check /> Palpite confirmado </> :
+          pending ? <> <LoaderCircle className="spin" /> {connected ? 'Enviando palpite…' : 'Enviando ao reconectar…'} </> :
           <> {mine ? 'Atualizar palpite' : 'Confirmar palpite'} <ArrowRight /> </>}
       </button>
       <Scores state={state} />
@@ -353,7 +371,8 @@ function Scores({ state }: { state: State }) {
     <div>
       {ordered.map(p =>
         <div key={p.id} className={'player' + (p.online ? '' : ' offline')} title={p.name}>
-          <Avatar player={p} /><strong>{p.id === state.me ? 'Você' : p.name}</strong><b>{format(p.score)}</b>
+          <Avatar player={p} /><strong>{p.id === state.me ? 'Você' : p.name}</strong><Ping player={p} />
+          <b>{format(p.score)}</b>
           {p.guessed ? <Check aria-label="Já palpitou" /> : <Clock3 aria-label="Aguardando" />}
         </div>)}
     </div>
@@ -440,9 +459,12 @@ function Final({ state, send, connected }: AppProps) {
 }
 
 export default function App(props: AppProps) {
-  const { state, error, connected } = props
+  const { state, error, connected, latency } = props
   const message = !connected ? 'Reconectando à sala…' : (error || state.error)
-  const deadline = useMemo(() => ({ end: performance.now() + state.remaining, paused: !!state.waiting }), [state])
+  // End this player's clock early by their round trip, so a guess made in time also arrives in time.
+  const deadline = useMemo(() => ({
+    end: performance.now() + state.remaining - Math.min(latency ?? 0, 5000), paused: !!state.waiting,
+  }), [state])
   // Wait until everyone has this round's photo: the server's upload is shared.
   const ahead = state.phase === 'reveal' || state.phase === 'playing' && !state.waiting ? state.next : null
   useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])

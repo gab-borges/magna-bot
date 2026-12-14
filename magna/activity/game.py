@@ -72,10 +72,11 @@ class Player:
     score: int = 0
     guess: dict | None = None
     result: dict | None = None
+    latency: int | None = None  # round trip in ms, as the player's client measured it
 
     def public(self):
-        data = dict(id=self.id, name=self.name, avatar=self.avatar,
-                    online=self.online, score=self.score, guessed=self.guess is not None)
+        data = dict(id=self.id, name=self.name, avatar=self.avatar, online=self.online,
+                    score=self.score, guessed=self.guess is not None, latency=self.latency)
         if self.result is not None:
             data["result"] = self.result
         return data
@@ -136,6 +137,16 @@ class Room:
         self._check_complete()
         self.changed()
 
+    def set_latency(self, uid, value):
+        """Show each player's connection to the others, broadcasting only clear changes."""
+        player = self.players.get(uid)
+        if not player or not _integer(value, 0, 60_000):
+            return
+        old = player.latency
+        if old is None or abs(value - old) > max(50, old // 4):
+            player.latency = value
+            self.changed()
+
     def handle(self, uid, command):
         if uid not in self.players or not self.players[uid].online:
             raise ValueError("Entre na sala para jogar.")
@@ -191,7 +202,7 @@ class Room:
         self.next_token = ""
         self.rounds = []
         self.round = 0
-        self.players = {p.id: Player(p.id, p.name, p.avatar)
+        self.players = {p.id: Player(p.id, p.name, p.avatar, latency=p.latency)
                         for p in self.players.values() if p.online}
 
     async def close(self):

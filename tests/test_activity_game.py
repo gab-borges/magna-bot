@@ -176,6 +176,22 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.guess("a")
         self.assertEqual(room.phase, "reveal")
 
+    def test_latency_is_shared_only_when_it_clearly_changes(self):
+        room = self.room
+        self.changed.clear()
+        room.set_latency("a", 250)
+        self.assertTrue(self.changed.is_set())
+        self.assertEqual(room.snapshot("b")["players"][0]["latency"], 250)
+        self.changed.clear()
+        room.set_latency("a", 280)  # jitter is not worth a broadcast
+        for value in (True, -1, 60_001, 1.5, "300", None):
+            room.set_latency("a", value)
+        room.set_latency("desconhecido", 300)
+        self.assertFalse(self.changed.is_set())
+        room.set_latency("a", 1200)
+        self.assertEqual(room.snapshot("b")["players"][0]["latency"], 1200)
+        self.assertIsNone(room.snapshot("a")["players"][1]["latency"])
+
     async def test_deadline_wins_even_before_timer_runs(self):
         await self.start()
         self.guess("b")

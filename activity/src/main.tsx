@@ -77,11 +77,18 @@ function play(config: Config, credentials: Credentials) {
   let socket: WebSocket
   let retries = 0
   let denied = false
+  // The median of the last pings drives the latency shown to everyone and the round clock.
+  const samples: number[] = []
+  let latency: number | null = null
   const send = (action: Action) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(action))
   }
+  const ping = () => {
+    if (connected) send({ type: 'ping', t: performance.now(), ...(latency === null ? {} : { rtt: latency }) })
+  }
+  window.setInterval(ping, 2000)
   function render() {
-    if (state) root.render(<App {...{ state, send, invite, error, connected, countries: config.countries }} />)
+    if (state) root.render(<App {...{ state, send, invite, error, connected, latency, countries: config.countries }} />)
   }
   function connect() {
     const url = new URL('/api/ws', location.href)
@@ -103,11 +110,18 @@ function play(config: Config, credentials: Credentials) {
         case 'state':
           // Warm up the map during the lobby. The map itself offers a retry on failure.
           if (!state) void loadAtlas().catch(() => {})
+          if (!connected) window.setTimeout(ping)
           connected = true
           retries = 0
           error = ''
           state = message
           break
+        case 'pong': {
+          samples.push(performance.now() - message.t)
+          if (samples.length > 5) samples.shift()
+          latency = Math.round([...samples].sort((a, b) => a - b)[samples.length >> 1])
+          break
+        }
         case 'error':
           error = message.message
       }
