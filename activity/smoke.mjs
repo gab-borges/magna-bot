@@ -1,0 +1,70 @@
+// With the local demo running, exercise two independent browsers and a reconnect.
+import assert from 'node:assert/strict'
+import { testEmbedded } from './embedded-test.mjs'
+import { chromium } from 'playwright-core'
+
+if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.CHROMIUM) {
+  throw new Error('Teste visual restrito ao GitHub Actions. Nenhum navegador foi iniciado.')
+}
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM })
+const errors = []
+async function player(name, width, height) {
+  const page = await browser.newPage({ viewport: { width, height } })
+  page.setDefaultTimeout(20000)
+  page.on('response', r => { if (r.status() >= 400) console.error(r.status(), r.url()) })
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 100)) })
+  await page.goto('http://127.0.0.1:8787/?nome=' + name)
+  await page.getByText('Sala de espera').waitFor()
+  return page
+}
+async function snapshot(page, name) {
+  if (!process.env.PREVIEW_DIR) return
+  await page.waitForTimeout(500)
+  await page.screenshot({path: process.env.PREVIEW_DIR + '/' + name + '.png', fullPage: true})
+}
+async function pin(page) {
+  await page.locator('.leaflet-container canvas').first().waitFor()
+  await page.locator('.leaflet-container').click()
+  await page.getByText('Confirmar palpite').click()
+}
+try {
+  await testEmbedded(browser)
+  const host = await player('Bia', 1280, 800)
+  const guest = await player('Ana', 390, 844)
+  await host.getByText('Ana', {exact: true}).waitFor()
+  await host.getByLabel('rodadas', {exact:true}).fill('1')
+  await host.getByLabel('rodadas', {exact:true}).blur()
+  await snapshot(host, 'sala')
+  await host.getByText('Iniciar partida').click()
+  await host.getByRole('button', {name:'Ampliar foto'}).click()
+  await host.locator('.photo img').evaluate(el => el.decode())
+  assert.ok(await host.locator('.photo img').evaluate(el => el.naturalWidth > 0))
+  await snapshot(host, 'partida')
+  await snapshot(guest, 'celular')
+  await pin(guest)
+  await guest.getByText('Palpite confirmado').waitFor()
+  await guest.reload()
+  await guest.getByText('Palpite confirmado').waitFor()
+  await pin(host)
+  await host.getByText('Ver pódio').waitFor()
+  await snapshot(host, 'resposta')
+  await host.getByText('Ver pódio').click()
+  await guest.getByText('Placar final').waitFor()
+  await snapshot(host, 'podio')
+  await host.getByText('Jogar de novo').click()
+  await host.getByRole('button', {name:'País'}).click()
+  await host.getByText('Desafio diário').click()
+  await host.getByText('Iniciar partida').click()
+  for (const p of [host, guest]) {
+    await p.getByLabel('País', {exact:true}).fill('França')
+    await p.getByLabel('ano', {exact:true}).fill('1889')
+    await p.getByText('Confirmar palpite').click()
+  }
+  await host.getByText('Ver pódio').waitFor()
+  if (!process.env.LIVE) assert.match(await host.locator('body').innerText(), /5\.000/)
+  assert.deepEqual(errors, [])
+  console.log('OK: two players, mobile, photo, pin, reconnect, reveal, podium, rematch and country.')
+} finally {
+  await browser.close()
+}

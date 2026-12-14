@@ -1,3 +1,10 @@
+FROM docker.io/library/node:24-bookworm-slim AS ui
+WORKDIR /ui
+COPY activity/package.json activity/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY activity/ ./
+RUN npm run build && gzip -k -9 dist/assets/*.geojson
+
 FROM docker.io/library/python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -27,7 +34,10 @@ RUN echo "yt-dlp build ${YTDLP_CACHE_BUST}" \
     && pip install --no-cache-dir --upgrade -r requirements.txt
 
 # Copy the rest of the application
-COPY . .
+COPY main.py ./
+COPY cogs/ ./cogs/
+COPY magna/ ./magna/
+COPY --from=ui /ui/dist ./activity/dist
 
 RUN mkdir -p /app/data /app/.private/temp_audio \
     && useradd --create-home --uid 10001 bot \

@@ -2,6 +2,8 @@
 # "Dependências" section of the README for how to update it.
 discord.py[voice]>=2.7.1
 aiohttp
+PyNaCl
+yarl
 asyncpraw
 google-genai
 tzdata

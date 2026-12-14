@@ -1,0 +1,65 @@
+# Magna TimeGuessr
+
+## Plano e estado atual
+
+1. **Jogo local implementado.** Sala, regras, fotos aleatórias ou diárias, zoom e movimento da imagem, pino no mapa ou país, ano, placar, revelação, pódio e revanche. O primeiro jogador é o anfitrião. O próximo assume se ele sair. Uma sala vazia aguarda cerca de dois minutos por reconexões.
+2. **Integração implementada e simulada.** O Embedded App SDK pede apenas `identify`. O serviço confirma a conta, a aplicação, a participação na instância e a lista de servidores. Amigos que entram na mesma Activity compartilham a sala.
+3. **Testado no Discord real.** Partida completa no servidor pessoal, com convite, avatares, mapa, fim da rodada e revanche funcionando.
+4. **Hospedagem na Jennie.** Container separado com endereço fixo pelo Tailscale Funnel (ver [Jennie](#jennie)). Para a WG, falta a [verificação da aplicação](#verificação-da-aplicação).
+
+## Teste dentro do Discord
+
+A [regra para Activities não verificadas](https://support-dev.discord.com/hc/en-us/articles/26576097154199-What-are-Verified-and-Unverified-Activities) exige servidor com menos de 25 membros no total. Com 33, a WG excede o limite mesmo em um canal privado. Para manter o teste privado, use um servidor menor. Para a WG, consulte a [lista de requisitos em App Verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified). A verificação amplia a visibilidade. Discovery é uma opção separada. A lista GAME_GUILDS continua restringindo as partidas no serviço. Reveja permissões das fotos antes de distribuir o jogo a um público mais amplo.
+
+1. No [Developer Portal](https://discord.com/developers/applications), crie uma aplicação separada chamada **Magna TimeGuessr**. Assim o registro dos comandos do bot não interfere no comando de abertura da Activity. Deixe a ativação de Activities para depois do Root Mapping. Em **OAuth2 > Redirects**, adicione `https://127.0.0.1`, conforme o [guia do Discord](https://docs.discord.com/developers/activities/building-an-activity). Deixe Discovery desligado.
+2. Ative **Configurações de usuário > Avançado > Modo desenvolvedor** no Discord. Copie o ID do servidor pessoal pelo menu do servidor. Em um terminal local, a partir da raiz, crie um arquivo privado, uma única vez.
+
+```sh
+umask 077
+cp -n activity/.env.example .env.activity
+```
+
+3. Edite `.env.activity` localmente. Em `GAME_GUILDS`, coloque os IDs autorizados separados por vírgulas. Em `ACTIVITY_CLIENT_ID`, coloque o Application ID. Use o Client Secret de OAuth2 e o token da aba Bot **da aplicação nova** em `ACTIVITY_CLIENT_SECRET` e `ACTIVITY_BOT_TOKEN`. Este último é usado para [validar a instância e seus jogadores](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience). Não reutilize o token do Magna, não envie segredos no chat e não os coloque na interface.
+4. Para testar localmente sem publicar a imagem, use o Podman. O comando abaixo só expõe a porta no loopback da máquina de teste.
+
+```sh
+podman build -t localhost/magna-activity:preview .
+podman run --rm --name magna-timeguessr-teste \
+  --env-file .env.activity -p 127.0.0.1:8787:8787 \
+  --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+  -v magna-timeguessr-teste:/app/data:U \
+  localhost/magna-activity:preview python -m magna.activity
+```
+
+5. Quando estiver pronto para expor temporariamente o serviço autenticado, use outro terminal com [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) instalado. Nunca aponte o túnel para a demonstração sem autenticação, o Vite ou os serviços do NAS.
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:8787
+```
+
+6. Em **Activities > URL Mappings**, mapeie `/` para o hostname temporário recebido, sem `https://`. O endereço precisa permitir WebSocket. Salve o Root Mapping. Em **Activities > Settings**, ative **Enable Activities**, mantenha o comando de abertura padrão e salve. Abra uma call no servidor pessoal e selecione **Apps > Magna TimeGuessr**. Autorize a identidade quando solicitado. Os outros jogadores entram na atividade já aberta, sem navegador externo e sem VPN.
+7. [Convide os amigos pelo menu App Testers](https://support-dev.discord.com/hc/en-us/articles/21204493235991-How-Can-Users-Discover-and-Play-My-Activity). Cada um deve aceitar por e-mail, ativar o Modo desenvolvedor e, em Avançado, habilitar Application Test Mode com o ID da aplicação. O convite da sala não substitui essa autorização.
+8. Remova o mapeamento temporário ao terminar e encerre o túnel e o container. O hostname muda quando o túnel reinicia. O servidor mantém partidas em memória e grava o histórico de fotos em seu próprio volume.
+
+## Jennie
+
+O jogo roda na Jennie com a mesma imagem ARM64 do Magna, num compose próprio, separado do bot. O endereço HTTPS fixo vem do [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), num container ao lado do jogo. Não há domínio próprio, porta aberta no roteador nem instalação no host. Um atualizador próprio recria o jogo quando sai uma imagem nova, mas só quando ninguém está conectado: o servidor mantém `data/game_active` enquanto houver jogadores. Um firewall impede o jogo de alcançar a máquina, a rede local e os outros containers. As chamadas ao Discord têm um teto, para que tentativas falsas em massa não levem ao bloqueio do IP, que é o mesmo do bot.
+
+O passo a passo, o `compose.yaml`, os scripts e o firewall ficam nas notas de servidor da Jennie, fora deste repositório. Depois do deploy, aponte o Root Mapping para `magna-timeguessr.<tailnet>.ts.net` e encerre o túnel temporário do teste local.
+
+## Verificação da aplicação
+
+Activities não verificadas só abrem em servidores com menos de 25 membros. Para a WG, a aplicação precisa da verificação em **App Verification**. Os links pedidos lá são os [Termos de Uso](TERMS.md) e a [Política de Privacidade](PRIVACY.md), publicados neste repositório:
+
+- `https://github.com/gab-borges/magna-bot/blob/main/activity/TERMS.md`
+- `https://github.com/gab-borges/magna-bot/blob/main/activity/PRIVACY.md`
+
+## Desenvolvimento e alternativa opcional
+
+- Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
+- A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes do bot. Não publique a demonstração.
+- O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
+
+## Créditos
+
+O mapa local usa dados de domínio público do [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), incluindo 7.342 cidades, sem detalhes de ruas. O gerador é `build_atlas.py`. A lista de países é a do bot, de [mledoze/countries](https://github.com/mledoze/countries), ODbL. Os postais vêm do Wikimedia Commons, [Paris em 1889](https://commons.wikimedia.org/wiki/File:Exposition_Universelle_de_Paris_1889_-_Universit%C3%A4ts-_und_Landesbibliothek_Darmstadt.jpg) e [Nova York por volta de 1903](https://commons.wikimedia.org/wiki/File:Flatiron_Building_NYC_c1903.jpg). As fotos das partidas ao vivo vêm das fontes já usadas pelo comando `%tg`.

@@ -1,0 +1,126 @@
+.world-map {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.world-map .atlas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #aed7e6;
+  font: inherit;
+}
+
+.world-map .atlas.selectable { cursor: crosshair; }
+.world-map .atlas.selectable.atlas-keyboard:focus::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  border: 2px solid #196de6;
+  box-shadow: 0 0 0 1px white;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.atlas .atlas-country, .atlas .atlas-city {
+  pointer-events: none;
+  white-space: nowrap;
+  color: #31434a;
+  text-shadow: 0 1px 2px white, 0 -1px 2px white, 1px 0 2px white, -1px 0 2px white;
+}
+
+.atlas-country span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.atlas-city span {
+  position: absolute;
+  transform: translate(6px, -50%);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.atlas-city::before {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #485963;
+  box-shadow: 0 0 0 1px #fff;
+  transform: translate(-50%, -50%);
+}
+
+.atlas-pin span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 50% 50% 50% 0;
+  border: 2px solid white;
+  transform: rotate(-45deg);
+  box-shadow: -2px 2px 5px #09182b66;
+}
+
+.atlas-pin span::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: white;
+}
+
+.atlas-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  border-radius: 10px;
+  box-shadow: 0 2px 7px #10172c40;
+  background: #fff;
+  overflow: hidden;
+}
+
+.atlas-tools button, .world-map .atlas-retry {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #191f2b;
+  border: none;
+  border-radius: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.atlas-tools button + button { border-top: 1px solid #d9e2e7; }
+.atlas-tools button:hover { background: #edf4f7; }
+.atlas-tools button:focus-visible { outline: 2px solid #196de6; outline-offset: -3px; }
+.atlas-tools svg { width: 17px; height: 17px; }
+
+.world-map .atlas-retry {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 80%;
+  height: auto;
+  padding: 10px;
+  border-radius: 8px;
+}

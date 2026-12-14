@@ -11,3 +11,12 @@ data/
 cookies.txt
 youtube_cookies.txt
 .codex
+
+activity/node_modules/
+activity/dist/
+!activity/package.json
+!activity/package-lock.json
+!activity/tsconfig.json
+
+.env.*
+!.env.example

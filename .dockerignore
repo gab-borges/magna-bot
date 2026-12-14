@@ -16,3 +16,9 @@ data/
 *.log
 cookies.txt
 youtube_cookies.txt
+
+activity/node_modules/
+activity/dist/
+!activity/package.json
+!activity/package-lock.json
+!activity/tsconfig.json

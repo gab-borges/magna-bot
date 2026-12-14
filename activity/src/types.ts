@@ -1,0 +1,32 @@
+export type Point = { lat: number; lng: number }
+export type Pin = Point & { name: string; color: string }
+export type Settings = { mode: 'aleatorio' | 'diario'; location: 'map' | 'country'; seconds: number; rounds: number }
+export type Guess = { year: number; point?: Point; country?: string }
+export type Player = {
+  id: string; name: string; avatar: string | null; online: boolean
+  score: number; guessed: boolean
+  result?: { guess: Guess; points: number; km: number | null; correctCountry: boolean }
+}
+export type State = {
+  type: 'state'; me: string; host: string
+  phase: 'lobby' | 'loading' | 'playing' | 'reveal' | 'final'
+  settings: Settings; players: Player[]
+  round: number; roundId: string; photo: string | null
+  remaining: number // milliseconds at receipt
+  mine?: Guess
+  answer?: { year: number; country: string; point: Point; description: string }
+  error?: string
+}
+export type Action =
+  | { type: 'configure'; settings: Settings }
+  | { type: 'start' | 'stop' | 'next' | 'rematch' }
+  | { type: 'guess'; guess: Guess; roundId: string }
+export type MapProps = {
+  point?: Point; onSelect?: (point: Point) => void
+  answer?: Point; pins?: Pin[]
+}
+export type AppProps = {
+  invite?: () => Promise<void>
+  state: State; send: (action: Action) => void
+  error: string; connected: boolean; countries: string[]
+}

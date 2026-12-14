@@ -35,7 +35,8 @@ def haversine(lat1, lon1, lat2, lon2):
         * math.cos(math.radians(lat2))
         * math.sin(dlon / 2) ** 2
     )
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    # Rounding can put a just above 1 for antipodal pins.
+    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(max(0, 1 - a)))
 
 
 def year_score(guess_year, actual_year):

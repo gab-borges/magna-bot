@@ -41,6 +41,24 @@ jobs:
       - name: Run tests
         run: python -m unittest -v
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: activity/package-lock.json
+
+      - name: Build and test two players in Chromium
+        working-directory: activity
+        run: |
+          npm ci
+          npm run build
+          cd ..
+          python -m magna.activity.demo &
+          game=$!
+          trap 'kill "$game"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/ >/dev/null
+          CHROMIUM="$(command -v google-chrome)" node activity/smoke.mjs
+
   publish:
     needs: test
     # Pull requests only run the tests; images are published from main, tags
