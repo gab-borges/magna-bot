@@ -1,9 +1,10 @@
 import asyncio
 import os
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import aiohttp
 from aiohttp import web
@@ -13,6 +14,7 @@ from nacl.signing import SigningKey
 from cogs.timeguessr_web import TimeGuessrWeb, setup
 from magna.activity.access import Access
 from magna.activity.server import ACTIVITY_FILE, Service, create_app, download_photo
+from magna.activity.tiles import StreetTiles, Tile
 from tests.test_activity_access import member
 from tests.test_activity_game import PIN, photo
 
@@ -128,6 +130,31 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.client.get("/api/photo/" + "x" * 32)).status, 404)
             await host.close()
 
+    async def test_tiles_require_an_active_room_and_valid_coordinates(self):
+        host = await self.connect(ticket=await self.invite())
+        await host.receive_json(timeout=2)
+        lobby = await self.state(host, "lobby")
+        prefix = f"/api/map/{lobby['mapKey']}"
+        url = prefix + "/16/33186/22546.png"
+        tile = Tile(b"detail", time.monotonic() + 600, None)
+        with patch.object(StreetTiles, "get", return_value=tile) as get:
+            self.assertEqual((await self.client.get(url)).status, 404)
+            await host.send_json({"type": "start"})
+            await self.state(host, "playing")
+            for path in ("/7/0/0", "/20/1/1", "/8/256/0", "/8/0/256", "/8/0/-1", "/8/0/a"):
+                self.assertEqual((await self.client.get(prefix + path + ".png")).status, 404)
+            self.assertEqual((await self.client.get("/api/map/unknown/8/0/0.png")).status, 404)
+            get.assert_not_called()
+            response = await self.client.get(url, headers={"Referer": ORIGIN + "/?private"})
+            self.assertEqual(await response.read(), b"detail")
+            self.assertEqual(response.content_type, "image/png")
+            self.assertIn("private", response.headers["Cache-Control"])
+            self.assertEqual(get.await_args.args[1:], ("16/33186/22546", ORIGIN + "/"))
+            await host.send_json({"type": "stop"})
+            await self.state(host, "lobby")
+            self.assertEqual((await self.client.get(url)).status, 404)
+        await host.close()
+
     async def test_cannot_bypass_invite_or_read_tokens(self):
         config = await (await self.client.get("/api/config")).json()
         self.assertEqual(set(config), {"mode", "clientId", "countries"})
@@ -166,3 +193,49 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(web.HTTPBadGateway):
                 await download_photo(session, url)
         session.get.assert_not_called()
+
+
+class StreetTileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_coalesces_requests_and_revalidates_old_images(self):
+        async def chunks():
+            yield b"tile"
+
+        session = MagicMock()
+        response = session.get.return_value.__aenter__.return_value
+        response.status = 200
+        response.content_type = "image/png"
+        response.headers = {"ETag": '"123"'}
+        response.content = Mock()
+        response.content.iter_chunked.return_value = chunks()
+        cache = StreetTiles()
+
+        async def request():
+            return await cache.get(session, "8/105/120", ORIGIN)
+
+        first, other = await asyncio.gather(request(), request())
+        self.assertEqual(first.data, b"tile")
+        self.assertIs(first, other)
+        self.assertIs(first, await request())
+        session.get.assert_called_once()
+        args, kwargs = session.get.call_args
+        self.assertEqual(args, ("https://tile.openstreetmap.org/8/105/120.png",))
+        self.assertIn("MagnaTimeGuessr", kwargs["headers"]["User-Agent"])
+        self.assertEqual(kwargs["headers"]["Referer"], ORIGIN)
+        self.assertFalse(kwargs["allow_redirects"])
+        first.expires = 0
+        response.status = 304
+        self.assertIs(first, await request())
+        self.assertEqual(session.get.call_args.kwargs["headers"]["If-None-Match"], '"123"')
+        self.assertGreater(first.expires, time.monotonic())
+
+    async def test_failed_tiles_can_be_retried(self):
+        session = MagicMock()
+        response = session.get.return_value.__aenter__.return_value
+        cache = StreetTiles()
+        for status, content_type in [(302, "image/png"), (200, "text/html")]:
+            response.status = status
+            response.content_type = content_type
+            with self.assertRaises(web.HTTPBadGateway):
+                await cache.get(session, "8/105/120", ORIGIN)
+        self.assertEqual(session.get.call_count, 2)
+        self.assertFalse(cache.cache)

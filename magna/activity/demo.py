@@ -36,13 +36,14 @@ class DemoPhotos(TimeGuessr):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", help="use the bot's real photo source")
+    parser.add_argument("--streets", action="store_true", help="show OpenStreetMap street detail on zoom")
     parser.add_argument("--vite", action="store_true", help="serve the UI with npm run dev")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         os.environ["DATA_DIR"] = directory
         photos = TimeGuessr(None) if args.live else DemoPhotos(None)
         if args.vite:
-            app = create_app(photos, DemoAccess(), "http://127.0.0.1:5173", dist=None)
+            app = create_app(photos, DemoAccess(), "http://127.0.0.1:5173", dist=None, streets=args.streets)
         else:
-            app = create_app(photos, DemoAccess(), "http://127.0.0.1:8787")
+            app = create_app(photos, DemoAccess(), "http://127.0.0.1:8787", streets=args.streets)
         web.run_app(app, host="127.0.0.1", port=8787, access_log=None)

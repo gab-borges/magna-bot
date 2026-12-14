@@ -11,6 +11,7 @@ from yarl import URL
 
 from magna import countries
 from magna.activity.game import Room
+from magna.activity.tiles import StreetTiles
 from magna.storage import data_file
 
 DIST = Path(__file__).resolve().parents[2] / "activity" / "dist"
@@ -57,7 +58,8 @@ def _settle(task):
 class Table:
     """One broadcast loop and one photo cache per room."""
 
-    def __init__(self, cog, scope, session):
+    def __init__(self, cog, scope, session, streets):
+        self.map_key = secrets.token_urlsafe(24) if streets else None
         self.dirty = asyncio.Event()
         self.game = Room(cog, scope, self.dirty.set)
         self.clients = {}
@@ -72,7 +74,7 @@ class Table:
             await self.dirty.wait()
             self.dirty.clear()
             self.preload()
-            await asyncio.gather(*(self.send(ws, self.game.snapshot(uid))
+            await asyncio.gather(*(self.send(ws, dict(self.game.snapshot(uid), mapKey=self.map_key))
                                    for ws, uid in self.clients.items()))
 
     def download(self, url):
@@ -159,9 +161,11 @@ class Table:
 
 
 class Service:
-    def __init__(self, cog, access, origin):
+    def __init__(self, cog, access, origin, streets=True):
+        self.streets = streets
         self.cog, self.access, self.origin = cog, access, origin
         self.tables = {}
+        self.tiles = StreetTiles()
         self.sockets = set()
         self.resumes = {}
         self.session = None
@@ -175,6 +179,7 @@ class Service:
             finally:
                 cleanup.cancel()
                 await asyncio.gather(cleanup, return_exceptions=True)
+                await self.tiles.close()
                 await asyncio.gather(*(table.close() for table in self.tables.values()))
 
     async def shutdown(self, app):
@@ -234,6 +239,28 @@ class Service:
                 return await table.photo(url)
         raise web.HTTPNotFound()
 
+    async def tile(self, request):
+        params = request.match_info
+        if not any(t.map_key == params["key"] and t.clients and t.game.photo_token
+                   for t in self.tables.values()):
+            raise web.HTTPNotFound()
+        z, x, y = (int(params[k]) for k in ("z", "x", "y"))
+        if not 8 <= z <= 19 or max(x, y) >= 2 ** z:
+            raise web.HTTPNotFound()
+        # Only the origin is needed. Never forward the session or game URL.
+        referer = None
+        if source := request.headers.get("Referer"):
+            try:
+                url = URL(source)
+                if url.scheme in ("http", "https"):
+                    referer = str(url.origin()) + "/"
+            except ValueError:
+                raise web.HTTPBadRequest() from None
+        tile = await self.tiles.get(self.session, f"{z}/{x}/{y}", referer)
+        ttl = max(0, int(tile.expires - time.monotonic()))
+        return web.Response(body=tile.data, content_type="image/png",
+                            headers={"Cache-Control": f"private, max-age={ttl}"})
+
     async def login(self, ws):
         message = await ws.receive(timeout=8)
         if message.type != aiohttp.WSMsgType.TEXT:
@@ -280,7 +307,7 @@ class Service:
                 expires, user = login
                 key = (user.scope, user.room)
                 if key not in self.tables:
-                    self.tables[key] = Table(self.cog, user.scope, self.session)
+                    self.tables[key] = Table(self.cog, user.scope, self.session, self.streets)
                 try:
                     async with asyncio.timeout(expires - time.monotonic()):
                         await self.tables[key].play(ws, user)
@@ -303,8 +330,8 @@ async def headers(request, response):
     )
 
 
-def create_app(cog, access, origin="", dist=DIST):
-    service = Service(cog, access, origin)
+def create_app(cog, access, origin="", dist=DIST, *, streets=True):
+    service = Service(cog, access, origin, streets)
     app = web.Application(client_max_size=4096)
     app.cleanup_ctx.append(service.resources)
     app.on_shutdown.append(service.shutdown)
@@ -312,6 +339,7 @@ def create_app(cog, access, origin="", dist=DIST):
     app.router.add_get("/api/config", service.config)
     app.router.add_post("/api/token", service.exchange)
     app.router.add_get("/api/photo/{token}", service.photo)
+    app.router.add_get(r"/api/map/{key}/{z:[0-9]{1,2}}/{x:[0-9]{1,6}}/{y:[0-9]{1,6}}.png", service.tile)
     app.router.add_get("/api/ws", service.socket)
     if dist:
         async def index(request):

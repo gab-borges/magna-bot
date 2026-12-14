@@ -46,6 +46,11 @@ data, show ads, use analytics or tracking, or set cookies.
 - **Photos** come from [TimeGuessr](https://timeguessr.com). Our server
   downloads them and relays them to players, so your device does not contact
   TimeGuessr.
+- **Street maps** come from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+  When you zoom in, our server requests images for the visible map area. The
+  provider receives the tile coordinates, the server IP and the app origin,
+  without player IDs, pins or guesses. Players share a limited in-memory
+  cache of map images. See the [OSMF Privacy Policy](https://osmfoundation.org/wiki/Privacy_Policy).
 - **Hosting:** the server runs on a personal computer and is reached through
   [Tailscale Funnel](https://tailscale.com/privacy-policy), which relays
   encrypted connections to it.
