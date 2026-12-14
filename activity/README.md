@@ -7,6 +7,14 @@
 3. **Testado no Discord real.** Partida completa no servidor pessoal, com convite, avatares, mapa, fim da rodada e revanche funcionando.
 4. **Hospedagem na Jennie.** Container separado com endereço fixo pelo Tailscale Funnel (ver [Jennie](#jennie)). Para a WG, falta a [verificação da aplicação](#verificação-da-aplicação).
 
+## Mapa e foto
+
+Na partida e no resultado, **Ampliar mapa** ou a tecla **M** troca o mapa de lugar com a foto. **Esc** volta à foto. O ponto marcado é preservado e só vai para a sala ao confirmar o palpite. No celular, a ampliação ocupa a área da foto e do mapa.
+
+Marque uma região e use **Refinar ponto** para centralizar a rua. Clique de novo para ajustar a posição. **Ver local** aproxima a resposta no resultado. Os botões de enquadrar restauram a visão geral de cada imagem.
+
+O atlas local permanece sob a camada de ruas. A partir do zoom 8, o serviço da partida repassa as imagens visíveis do OpenStreetMap pelo mesmo endereço da Activity. O servidor precisa de acesso HTTPS a `tile.openstreetmap.org`. Não é necessário configurar outra rota no Discord. O cache em memória é compartilhado entre jogadores, limitado a 32 MiB de imagens. Para uso em escala maior, reveja a [política de uso do serviço](https://operations.osmfoundation.org/policies/tiles/).
+
 ## Teste dentro do Discord
 
 A [regra para Activities não verificadas](https://support-dev.discord.com/hc/en-us/articles/26576097154199-What-are-Verified-and-Unverified-Activities) exige servidor com menos de 25 membros no total. Com 33, a WG excede o limite mesmo em um canal privado. Para manter o teste privado, use um servidor menor. Para a WG, consulte a [lista de requisitos em App Verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified). A verificação amplia a visibilidade. Discovery é uma opção separada. A lista GAME_GUILDS continua restringindo as partidas no serviço. Reveja permissões das fotos antes de distribuir o jogo a um público mais amplo.
@@ -57,9 +65,9 @@ Activities não verificadas só abrem em servidores com menos de 25 membros. Par
 ## Desenvolvimento e alternativa opcional
 
 - Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
-- A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes do bot. Não publique a demonstração.
+- A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes de fotos do bot. Para testar manualmente as ruas, use `--streets`. A demo padrão e os testes usam apenas recursos locais. Não publique a demonstração.
 - O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
 
 ## Créditos
 
-O mapa local usa dados de domínio público do [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), incluindo 7.342 cidades, sem detalhes de ruas. O gerador é `build_atlas.py`. A lista de países é a do bot, de [mledoze/countries](https://github.com/mledoze/countries), ODbL. Os postais vêm do Wikimedia Commons, [Paris em 1889](https://commons.wikimedia.org/wiki/File:Exposition_Universelle_de_Paris_1889_-_Universit%C3%A4ts-_und_Landesbibliothek_Darmstadt.jpg) e [Nova York por volta de 1903](https://commons.wikimedia.org/wiki/File:Flatiron_Building_NYC_c1903.jpg). As fotos das partidas ao vivo vêm das fontes já usadas pelo comando `%tg`.
+O mapa local usa dados de domínio público do [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), incluindo 7.342 cidades. O gerador é `build_atlas.py`. A camada de ruas usa dados de [© colaboradores do OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL. A lista de países é a do bot, de [mledoze/countries](https://github.com/mledoze/countries), ODbL. Os postais vêm do Wikimedia Commons, [Paris em 1889](https://commons.wikimedia.org/wiki/File:Exposition_Universelle_de_Paris_1889_-_Universit%C3%A4ts-_und_Landesbibliothek_Darmstadt.jpg) e [Nova York por volta de 1903](https://commons.wikimedia.org/wiki/File:Flatiron_Building_NYC_c1903.jpg). As fotos das partidas ao vivo vêm das fontes já usadas pelo comando `%tg`.

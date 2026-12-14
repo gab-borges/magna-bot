@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { loadAtlas } from './WorldMap'
+import { loadAtlas } from './atlas'
 import type { Action, State } from './types'
 
 type Config = { mode: 'browser' | 'discord' | 'demo'; clientId: string; countries: string[] }

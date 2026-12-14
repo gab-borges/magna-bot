@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import type { ReactNode } from 'react'
 import {
   ArrowRight, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, Crown,
-  Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Medal,
-  Minus, Plane, Play, Plus, RotateCcw, Shuffle, SlidersHorizontal, Trophy, UserPlus, Users, X,
+  Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Minimize2,
+  Minus, Play, Plus, RotateCcw, Shuffle, UserPlus, X,
 } from 'lucide-react'
 import type { AppProps, MapProps, Player, Point, Settings, State } from './types'
 import WorldMap from './WorldMap'
@@ -14,6 +14,7 @@ import './style.css'
 
 const colors = ['#3a6bd8', '#bc477c', '#137864', '#8853cb', '#ad512b', '#126b8b']
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
+const distance = (km: number) => km < 1 ? format(km * 1000) + ' m' : format(km) + ' km'
 const lastYear = new Date().getUTCFullYear()
 const isHost = (state: State) => state.host === state.me
 const hostName = (state: State) => state.players.find(p => p.id === state.host)?.name ?? 'anfitrião'
@@ -29,12 +30,12 @@ function Avatar({ player }: { player: Player }) {
   </span>
 }
 
-function Modal({ title, children, onClose, wide }: {
-  title: string; children: ReactNode; onClose: () => void; wide?: boolean
+function Modal({ title, children, onClose }: {
+  title: string; children: ReactNode; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => { dialog.current!.showModal() }, [])
-  return <dialog ref={dialog} className={wide ? 'expanded' : ''} aria-label={title} onCancel={onClose}
+  return <dialog ref={dialog} aria-label={title} onCancel={onClose}
     onClick={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="dialog-inner">
       <div className="row">
@@ -81,10 +82,14 @@ function Header({ state, send }: AppProps) {
           <path fill="currentColor" d="M0 27 9 3h4l4 10 4-10h4l9 24h-7l-4-12-6 14-6-14-4 12z" />
           <circle cx="17" cy="3.5" r="2" fill="currentColor" />
         </svg>
-        <strong>MAGNA</strong>
+        <strong>TimeGuessr</strong>
       </div>
       {inGame && <div className="round">
-        <span>Rodada {state.round}<span> / {state.settings.rounds}</span></span>
+        <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(state.settings.rounds).padStart(2, '0')}</span></span>
+        <div className="progress" aria-hidden>
+          {Array.from({ length: state.settings.rounds }, (_, i) =>
+            <i key={i} className={i < state.round ? 'lit' : ''} />)}
+        </div>
         {state.phase === 'playing' ? <Timer state={state} /> : <b>Resultado</b>}
       </div>}
       <div className="actions">
@@ -101,7 +106,8 @@ function Header({ state, send }: AppProps) {
         <div><ImageIcon /><p><b>Procure pistas na foto</b>
           Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
         <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
-          {map ? 'Quanto mais perto do local da foto, mais pontos você ganha. O máximo é 2.500.'
+          {map ? <>Amplie o mapa com o botão ou com M. Clique para marcar o local.
+            {state.mapKey && ' Use “Refinar ponto” para ver as ruas.'} Quanto mais perto do local, mais pontos você ganha, até 2.500.</>
             : 'O país correto vale 2.500 pontos. Se errar, vale a distância do centro do país até a foto.'}</p></div>
         <div><CalendarDays /><p><b>Acerte o ano</b>
           O ano exato vale 2.500 pontos. Cada ano de diferença tira 100 pontos dessa parte do palpite.</p></div>
@@ -119,18 +125,6 @@ function Header({ state, send }: AppProps) {
       </div>
     </Modal>}
   </header>
-}
-
-function Postcards() {
-  return <div className="postcards" aria-hidden>
-    <svg viewBox="0 0 250 112" fill="none">
-      <path d="M2 105c24-56 117-6 102-67-10-38-53 1-13 18S161 17 211 16"
-        stroke="currentColor" strokeWidth="2" strokeDasharray="6 6" />
-    </svg>
-    <Plane />
-    <div className="postcard"><img src="/postcard2.jpg" alt="" /></div>
-    <div className="postcard"><img src="/postcard.jpg" alt="" /></div>
-  </div>
 }
 
 function Stepper({ name, value, min, max, step = 1, onChange, unit = '' }: {
@@ -186,14 +180,17 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     <div className="hero">
       <div>
         <div className="overline">Sala de espera</div>
-        <h1><span>Magna</span> TimeGuessr</h1>
+        <h1>Time<span>Guessr</span></h1>
         <p>Descubra onde e em que ano cada foto foi tirada.</p>
       </div>
-      <Postcards />
+      <div className="negatives" aria-hidden>
+        <img src="/postcard.jpg" alt="" />
+        <img src="/postcard2.jpg" alt="" />
+      </div>
     </div>
     <div className="lobby-grid">
       <section className="panel rules">
-        <h2><SlidersHorizontal /> Regras da partida</h2>
+        <h2>Regras da partida</h2>
         <fieldset disabled={!host || !connected}>
           <div>
             <h3>Localização</h3>
@@ -224,7 +221,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
         </fieldset>
       </section>
       <section className="panel roster">
-        <h2><Users /> Jogadores <span className="count">{players.filter(p => p.online).length}</span></h2>
+        <h2>Jogadores <span className="count">{players.filter(p => p.online).length}</span></h2>
         <div className="players">
           {players.map(p => <div key={p.id} className={'player' + (p.online ? '' : ' offline')}>
             <Avatar player={p} />
@@ -247,28 +244,44 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
   </main>
 }
 
-function MapPanel({ timer, ...props }: MapProps & { timer?: State }) {
+// Keep both views mounted so switching focus preserves the photo and map.
+function Board({ photo, map, children }: { photo: ReactNode; map?: MapProps; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
-  const [draft, setDraft] = useState<Point>()
-  return <div className="map-panel">
-    <div className="map-view"><WorldMap {...props} /></div>
-    <button type="button" className="expand-map" title="Ampliar mapa" aria-label="Ampliar mapa"
-      onClick={() => { setDraft(props.point); setExpanded(true) }}><Maximize2 /></button>
-    {expanded && <Modal title={props.answer ? 'Mapa dos palpites' : 'Marque o local'} wide onClose={() => setExpanded(false)}>
-      <div className="map-view"><WorldMap {...props} point={draft} onSelect={props.onSelect && setDraft} /></div>
-      {timer && <Timer state={timer} />}
-      <button className="primary" type="button" onClick={() => {
-        if (draft) props.onSelect?.(draft)
-        setExpanded(false)
-      }}>
-        {draft ? 'Usar este ponto' : 'Voltar à rodada'} <Check />
+  useEffect(() => {
+    if (!map) return
+    function key(event: KeyboardEvent) {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
+          document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') setExpanded(false)
+      if (event.key.toLowerCase() === 'm' && !(event.target instanceof HTMLInputElement)) {
+        setExpanded(value => !value)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [!!map])
+  const action = expanded ? 'Recolher mapa' : 'Ampliar mapa'
+  return <main className={'board' + (expanded ? ' map-first' : '') + (map ? '' : ' country-mode')}>
+    <section className="viewer">{photo}</section>
+    {map && <section className="map-panel">
+      <WorldMap {...map} />
+      <button type="button" className="expand-map" aria-label={action} title={action + ' (M)'}
+        aria-expanded={expanded} aria-keyshortcuts="M" onClick={() => setExpanded(!expanded)}>
+        {expanded ? <Minimize2 /> : <Maximize2 />}
+        {action} <kbd>M</kbd>
       </button>
-    </Modal>}
-  </div>
+    </section>}
+    {children}
+  </main>
 }
 
-function Guesses({ state, send, connected, countries }: AppProps) {
-  const { mine, roundId } = state
+function Round({ state, send, connected, countries }: AppProps) {
+  const { mine, roundId, waiting } = state
+  const [loaded, setLoaded] = useState(false)
+  // Sent again after a reconnect. The server ignores repeats.
+  useEffect(() => {
+    if (loaded && waiting && connected) send({ type: 'ready', roundId })
+  }, [loaded, !!waiting, connected, roundId])
   const map = state.settings.location === 'map'
   const [point, setPoint] = useState<Point | undefined>(mine?.point)
   const [country, setCountry] = useState(mine?.country ?? '')
@@ -278,58 +291,49 @@ function Guesses({ state, send, connected, countries }: AppProps) {
     ? point?.lat === mine.point?.lat && point?.lng === mine.point?.lng
     : country.trim() === mine.country)
   const valid = map ? !!point : !!country.trim()
-  return <form className="panel guesses" onSubmit={e => {
-    e.preventDefault()
-    if (valid && !saved && connected) {
-      send({ type: 'guess', roundId, guess: map ? { year, point } : { year, country: country.trim() } })
-    }
-  }}>
-    <div className="location">
-      <div className="row">
-        <h2><MapPin /> Onde?</h2>
-        {map && <small>{point ? 'Ponto marcado' : 'Marque no mapa'}</small>}
+  return <Board map={map ? { point, onSelect: setPoint, mapKey: state.mapKey } : undefined} photo={
+    <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
+      <LoaderCircle />
+      <strong>Carregando a foto para todos</strong>
+      <small>{waiting.ready} de {waiting.total} prontos. O tempo começa quando todos virem a foto.</small>
+    </>} />
+  }>
+    <form className="guesses" onSubmit={e => {
+      e.preventDefault()
+      if (valid && !saved && connected) {
+        send({ type: 'guess', roundId, guess: map ? { year, point } : { year, country: country.trim() } })
+      }
+    }}>
+      <div className="location">
+        {map ? <div className="row">
+          <span><MapPin /> {point ? 'Ponto marcado' : 'Marque o local no mapa'}</span>
+          {point && <small>{point.lat.toFixed(5)}°, {point.lng.toFixed(5)}°</small>}
+        </div> : <>
+          <h2>País da foto</h2>
+          <input className="country" aria-label="País" list="countries" placeholder="Digite o país" autoComplete="off"
+            value={country} onChange={e => setCountry(e.target.value)} maxLength={60} />
+          <datalist id="countries">{countries.map(name => <option key={name} value={name} />)}</datalist>
+        </>}
       </div>
-      {map ? <MapPanel point={point} onSelect={setPoint} timer={state} /> : <>
-        <input className="country" aria-label="País" list="countries" placeholder="Digite o país" autoComplete="off"
-          value={country} onChange={e => setCountry(e.target.value)} maxLength={60} />
-        <datalist id="countries">{countries.map(name => <option key={name} value={name} />)}</datalist>
-      </>}
-    </div>
-    <div className="year">
-      <div className="row">
-        <h2><CalendarDays /> Quando?</h2>
-        <Stepper name="ano" value={year} min={1800} max={lastYear} onChange={setYear} />
+      <div className="year">
+        <div className="row">
+          <h2>Ano da foto</h2>
+          <Stepper name="ano" value={year} min={1800} max={lastYear} onChange={setYear} />
+        </div>
+        <input type="range" min="1800" max={lastYear} value={year} aria-label="Linha do tempo"
+          onChange={e => setYear(+e.target.value)} />
+        <div className="years">
+          {[1800, 1850, 1900, 1950, 2000, lastYear].map(n =>
+            <small key={n} style={{ left: (n - 1800) / (lastYear - 1800) * 100 + '%' }}>{n}</small>)}
+        </div>
       </div>
-      <input type="range" min="1800" max={lastYear} value={year} aria-label="Linha do tempo"
-        onChange={e => setYear(+e.target.value)} />
-      <div className="row"><small>1800</small><small>{lastYear}</small></div>
-    </div>
-    <button className={'primary' + (saved ? ' saved' : '')} disabled={!connected || !valid || saved || !!state.waiting}>
-      {saved ? <> <Check /> Palpite confirmado </> :
-        <> {mine ? 'Atualizar palpite' : 'Confirmar palpite'} <ArrowRight /> </>}
-    </button>
-  </form>
-}
-
-function Round(props: AppProps) {
-  const { state, send, connected } = props
-  const { roundId, waiting } = state
-  const [loaded, setLoaded] = useState(false)
-  // Sent again after a reconnect. The server ignores repeats.
-  useEffect(() => {
-    if (loaded && waiting && connected) send({ type: 'ready', roundId })
-  }, [loaded, !!waiting, connected, roundId])
-  return <main className="shell live">
-    <Scores state={state} />
-    <div className="board">
-      <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
-        <LoaderCircle />
-        <strong>Carregando a foto para todos</strong>
-        <small>{waiting.ready} de {waiting.total} prontos. O tempo começa quando todos virem a foto.</small>
-      </>} />
-      <Guesses {...props} />
-    </div>
-  </main>
+      <button className={'primary' + (saved ? ' saved' : '')} disabled={!connected || !valid || saved || !!state.waiting}>
+        {saved ? <> <Check /> Palpite confirmado </> :
+          <> {mine ? 'Atualizar palpite' : 'Confirmar palpite'} <ArrowRight /> </>}
+      </button>
+      <Scores state={state} />
+    </form>
+  </Board>
 }
 
 // Keep the next photos referenced until they finish downloading into the browser cache.
@@ -345,7 +349,7 @@ function prefetch(src: string) {
 function Scores({ state }: { state: State }) {
   const ordered = rank(state.players)
   return <section className="scores" aria-label="Placar">
-    <h3><Trophy /> Placar</h3>
+    <h3>Placar <span>Palpites {ordered.filter(p => p.guessed).length}/{ordered.length}</span></h3>
     <div>
       {ordered.map(p =>
         <div key={p.id} className={'player' + (p.online ? '' : ' offline')} title={p.name}>
@@ -356,36 +360,39 @@ function Scores({ state }: { state: State }) {
   </section>
 }
 
-function Reveal({ state, send, connected }: AppProps) {
+function Reveal({ state, send, connected, error }: AppProps) {
+  const [advancing, setAdvancing] = useState(false)
+  useEffect(() => {
+    if (!connected || error) setAdvancing(false)
+  }, [connected, error])
   const answer = state.answer!
   const last = state.round === state.settings.rounds
   const players = [...state.players].sort((a, b) => (b.result?.points ?? -1) - (a.result?.points ?? -1))
   const pins = players.flatMap((p, i) => p.result?.guess.point
     ? [{ ...p.result.guess.point, name: p.name, color: colors[i % colors.length] }] : [])
-  return <main className="shell board reveal">
-    <section className="answer panel">
-      <Photo src={state.photo!} />
-      <div className="caption">
-        <h1><MapPin /> {answer.country} <span>{answer.year}</span></h1>
-        {answer.description && <p>{answer.description}</p>}
-      </div>
-    </section>
-    <section className="panel results">
-      <MapPanel answer={answer.point} pins={pins} />
-      <h2><Medal /> Palpites</h2>
+  return <Board map={{ answer: answer.point, pins, mapKey: state.mapKey }} photo={<>
+    <Photo src={state.photo!} />
+    <div className="caption">
+      <h1>{answer.country}<span>{answer.year}</span></h1>
+      {answer.description && <p>{answer.description}</p>}
+    </div>
+  </>}>
+    <section className="results">
+      <h2>Palpites <small><MapPin /> Local da foto</small></h2>
       <div className="players">
         {players.map((p, i) => {
           const result = p.result
           const years = result ? Math.abs(result.guess.year - answer.year) : 0
           return <div className="player" key={p.id}>
-            <span className="pin-dot" style={{ background: result?.guess.point ? colors[i % colors.length] : 'transparent' }} />
-            <Avatar player={p} />
+            <span className="pin-avatar" style={{ borderColor: result?.guess.point ? colors[i % colors.length] : 'transparent' }}>
+              <Avatar player={p} />
+            </span>
             <div>
               <strong>{p.id === state.me ? 'Você' : p.name}</strong>
               {result ? <small>
                 {result.guess.country && result.guess.country + ' · '}
                 {result.guess.year} ({years ? (result.guess.year > answer.year ? '+' : '-') + years : 'exato'})
-                {result.correctCountry ? ' · País certo' : result.km !== null && ' · ' + format(result.km) + ' km'}
+                {result.correctCountry ? ' · País certo' : result.km !== null && ' · ' + distance(result.km)}
               </small> : <small>Sem palpite</small>}
             </div>
             <div className="points">
@@ -394,11 +401,16 @@ function Reveal({ state, send, connected }: AppProps) {
           </div>
         })}
       </div>
-      {isHost(state) ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'next' })}>
-        {last ? 'Ver pódio' : 'Próxima rodada'} <ChevronRight />
+      {isHost(state) ? <button className="primary" disabled={!connected || advancing}
+        aria-busy={advancing} onClick={() => {
+          setAdvancing(true)
+          send({ type: 'next' })
+        }}>
+        {advancing ? <><LoaderCircle /> {last ? 'Abrindo pódio…' : 'Carregando rodada…'}</>
+          : <>{last ? 'Ver pódio' : 'Próxima rodada'} <ChevronRight /></>}
       </button> : <p className="wait">Aguardando {hostName(state)} continuar</p>}
     </section>
-  </main>
+  </Board>
 }
 
 function Final({ state, send, connected }: AppProps) {

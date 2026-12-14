@@ -1,250 +1,255 @@
 :root {
   color-scheme: dark;
-  --bg: #0e131d;
-  --panel: #191f2b;
-  --line: #303746;
-  --ink: #f6f5f1;
-  --muted: #aab4c8;
-  --accent: #ff915d;
-  --mint: #73e0b2;
+  --bg: #141515;
+  --panel: #1c1d1d;
+  --line: #353636;
+  --ink: #faf8f2;
+  --muted: #aaaeab;
+  --accent: #ff713f;
+  --mint: #91deae;
   --display: "Space Grotesk Variable", sans-serif;
-  --gap: clamp(14px, 2vw, 24px);
-  --pad: clamp(18px, 2.5vw, 30px);
-  --header: 66px;
-  font: 500 15px/1.5 "Plus Jakarta Sans Variable", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --gap: clamp(14px, 2.4dvh, 26px);
+  --pad: clamp(16px, 2vw, 36px);
+  --header: clamp(52px, 7dvh, 68px);
+  font: 500 15px/1.45 "Plus Jakarta Sans Variable", sans-serif;
   color: var(--ink);
   font-synthesis: none;
 }
 * { box-sizing: border-box }
 h1, h2, h3, p, fieldset { padding: 0; margin: 0; border: 0 }
-h1, h2 { font: 700 22px/1.15 var(--display); letter-spacing: -.04em }
-h2, h3, .actions, .brand, .round, .timer, .badge, .row, .quiet {
+h1, h2 { font: 700 22px/1.12 var(--display); letter-spacing: -.04em }
+h2, h3, .actions, .brand, .round, .timer, .badge, .row, .quiet, .progress {
   display: flex; align-items: center; gap: 10px;
 }
 .row { justify-content: space-between }
-h2 svg, .brand svg, .scores h3 svg { color: var(--accent) }
-h3 { font-size: 14px; font-weight: 650; color: #ced5e2; margin-bottom: 8px }
-small { font-size: 12px; font-weight: 550; color: var(--muted) }
-.lucide { width: 19px; height: 19px; flex: none; stroke-width: 2.1 }
-h2 .lucide { width: 21px; height: 21px }
+h3 { font-size: 14px; font-weight: 600; color: #d6d8d5; margin-bottom: 8px }
+small { font-size: 12px; color: var(--muted) }
+.lucide { width: 18px; height: 18px; flex: none; stroke-width: 2 }
 input, button { font: inherit; color: inherit; border: 0; background: none; padding: 0 }
-button { cursor: pointer; transition: color .18s, background .18s, transform .18s }
+button { cursor: pointer; transition: color .12s, background .12s }
 button:disabled { cursor: default }
-button:enabled:active { transform: scale(.975) }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .primary, .secondary {
   display: flex; justify-content: center; align-items: center; gap: 10px;
-  border-radius: 12px; min-height: 50px; width: 100%; padding: 10px 15px;
-  font-weight: 800; font-size: 16px;
+  border-radius: 7px; min-height: 48px; width: 100%; padding: 8px 12px;
+  font-weight: 800; font-size: 15px; flex: none;
 }
-.primary { background: var(--accent); color: #281409; box-shadow: 0 4px 18px #ff804215 }
-.primary:hover:enabled { background: #ffa57c }
-.primary:disabled { color: var(--muted); background: var(--line); box-shadow: none }
-.primary.saved { background: #1f403d; color: var(--mint) }
-.primary svg { stroke-width: 2.5 }
-.secondary, .icon-btn { background: var(--line) }
-.icon-btn { display: grid; place-items: center; height: 34px; width: 34px; border-radius: 50% }
-.secondary:hover, .icon-btn:hover { background: #485166 }
-.quiet { padding: 7px; gap: 7px; color: #c2cad9; font-weight: 650; font-size: 14px }
+.primary { background: var(--accent); color: #1d0f07 }
+.primary:hover:enabled { background: #ff895e }
+.primary:disabled { color: #afb0ae; background: var(--line) }
+.primary.saved { color: var(--mint); background: #21382a }
+.primary svg { stroke-width: 2.4 }
+.secondary { border: 1px solid #494b4a }
+.icon-btn { display: grid; place-items: center; height: 32px; width: 32px; border-radius: 5px }
+.secondary:hover:enabled, .icon-btn:hover { background: var(--line) }
+.quiet { padding: 6px; gap: 7px; color: #cececb; font-weight: 600; font-size: 13px }
 .quiet:hover { color: var(--ink) }
 .app {
-  background: radial-gradient(ellipse at 60% 0, #192333, transparent 65%), var(--bg);
-  min-height: 100dvh;
+  background: var(--bg); min-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.shell { width: min(100% - 2 * var(--pad), 1090px); margin-inline: auto }
-header { position: relative; border-bottom: 1px solid #ffffff14; background: #0e131db3 }
-header .shell { height: var(--header); gap: 12px }
-.brand { font: 700 21px var(--display); letter-spacing: .08em; gap: 8px }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; min-width: 0 }
-main { animation: enter .3s ease-out }
-@keyframes enter { from { opacity: 0; translate: 0 6px } }
+.shell { width: min(100% - 2 * var(--pad), 1060px); margin-inline: auto }
+header { position: relative; border-bottom: 1px solid var(--line); background: var(--bg); z-index: 1 }
+header .shell { height: var(--header) }
+.brand { font: 700 21px var(--display); letter-spacing: -.05em; gap: 8px }
+.brand svg { color: var(--accent); width: 29px }
+.panel { min-width: 0 }
+@keyframes enter { from { opacity: 0; translate: 0 5px } }
 [role=alert] {
   z-index: 10; position: fixed; top: calc(var(--header) + 8px); left: 50%; translate: -50%;
   width: max-content; max-width: 95vw; background: #532633; padding: 10px 20px;
-  border-radius: 10px; border: 1px solid #f58c8c; box-shadow: 0 8px 16px #0003;
+  border-radius: 6px; border: 1px solid #f58c8c;
 }
 
-/* Postcards and room settings */
+/* Lobby */
 .lobby { padding-bottom: var(--gap) }
 .hero {
-  display: flex; align-items: center; justify-content: space-between;
-  min-height: clamp(196px, 32vh, 320px); padding: var(--pad) 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--pad);
+  min-height: clamp(175px, 35dvh, 380px); padding-block: var(--gap);
 }
-.hero > div:first-child { z-index: 1 }
-.overline {
-  display: flex; align-items: center; gap: 10px; color: var(--accent);
-  font: 700 13px var(--display); text-transform: uppercase; letter-spacing: .15em;
+.overline, .scores h3, .count {
+  font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .1em;
 }
-.overline::before { content: ""; width: 26px; height: 2px; background: currentColor }
-.hero h1, .final h1 { font-size: clamp(42px, 6.1vw, 78px); letter-spacing: -.065em; margin: 8px 0 }
+.overline { display: flex; align-items: center; gap: 9px; color: var(--muted) }
+.overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint) }
+.hero h1, .final h1 { font-size: clamp(44px, 7.3vw, 88px); letter-spacing: -.075em; margin: 6px 0 10px }
 .hero h1 span { color: var(--accent) }
-.hero p { color: #c4cede; font-size: clamp(15px, 1.5vw, 18px) }
-.postcards { width: min(45%, 71vh); aspect-ratio: 2.8; position: relative; pointer-events: none }
-.postcard {
-  position: absolute; height: 99%; right: 4%; top: 2%; aspect-ratio: 1.28; padding: 1.3% 1.3% 3.5%;
-  background: #f9edd7; transform: rotate(8deg); box-shadow: 4px 10px 23px #0007;
+.hero p { color: #c3c6c1; font-size: clamp(14px, 1.4vw, 17px) }
+.negatives {
+  width: min(48%, 62dvh); aspect-ratio: 2.25; margin-right: 1%;
+  background: #080909; position: relative; transform: rotate(-4deg);
+  box-shadow: 0 10px 18px #0004; pointer-events: none;
 }
-.postcard:last-child { right: 34%; top: -4%; transform: rotate(-9deg); background: #fff9e8 }
-.postcard img { width: 100%; height: 100%; object-fit: cover }
-.postcard::after {
-  content: ""; position: absolute; width: 42%; height: 15%; top: -6%; left: 29%;
-  background: #ebd3a796; transform: rotate(4deg);
+.negatives::before, .negatives::after {
+  content: ""; position: absolute; inset: 2.5% 0 auto; height: 4%;
+  background: repeating-linear-gradient(90deg, #41403a 0 5px, transparent 5px 14px) center / 100% 100%;
 }
-.postcards svg:first-child { width: 32%; position: absolute; top: 28%; left: -18%; color: #78899e }
-.postcards .lucide { width: 8%; height: auto; position: absolute; left: 9%; top: 24%; transform: rotate(40deg); color: var(--accent) }
-.lobby-grid { display: grid; grid-template-columns: 1.14fr 1fr; gap: var(--gap) }
-.rules, .roster { padding: var(--pad) }
+.negatives::after { inset: auto 0 2.5% }
+.negatives img { position: absolute; left: 1.5%; top: 10%; width: 57%; height: 80%; object-fit: cover }
+.negatives img + img { left: 60%; width: 38.5% }
+.lobby-grid {
+  display: grid; grid-template-columns: 1.12fr 1fr; border-block: 1px solid var(--line);
+  padding-block: clamp(20px, 4dvh, 40px); --gutter: clamp(20px, 4vw, 60px);
+}
+.rules { padding-right: var(--gutter); border-right: 1px solid var(--line) }
+.roster { padding-left: var(--gutter) }
 .rules h2 { margin-bottom: var(--gap) }
-.rules fieldset { display: grid; gap: clamp(14px, 2.5vh, 24px); min-width: 0 }
-.toggle, .settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
-.toggle, .stepper, .country { border: 1px solid var(--line); border-radius: 12px; background: #0f1520 }
-.toggle, .stepper { height: 48px; padding: 4px; gap: 4px; font-weight: 700 }
+.rules fieldset { display: grid; gap: var(--gap); min-width: 0 }
+.toggle, .settings-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.toggle, .stepper, .country { border: 1px solid #414343; border-radius: 7px; background: #111212 }
+.toggle, .stepper { height: 46px; padding: 3px; gap: 3px; font-weight: 700 }
 .toggle button, .stepper button {
   display: flex; align-items: center; justify-content: center;
-  border-radius: 8px; gap: 8px; color: var(--muted);
+  border-radius: 4px; gap: 8px; color: var(--muted);
 }
 .toggle button { font-size: 14px }
-.toggle button:hover:enabled, .stepper button:hover:enabled { color: var(--ink); background: #ffffff10 }
-.toggle button[aria-pressed=true] { color: var(--accent); background: #382a26; box-shadow: inset 0 0 0 1px #ff915d99 }
+.toggle button:hover:enabled, .stepper button:hover:enabled { color: var(--ink); background: #ffffff0e }
+.toggle button[aria-pressed=true] { color: var(--ink); background: #353736 }
+.toggle button[aria-pressed=true] svg { color: var(--accent) }
 .stepper { display: flex; align-items: center; justify-content: space-between }
-.stepper button { width: 36px; height: 100%; color: #d7deeb; background: #242c3b }
+.stepper button { width: 35px; height: 100%; color: #dcdddb }
 .stepper button:disabled { opacity: .45 }
-.stepper label { font: 700 19px var(--display); display: flex; align-items: center }
+.stepper label { font: 650 18px var(--display); display: flex; align-items: center }
 .stepper input { text-align: center; font-variant-numeric: tabular-nums }
-.roster, .results { display: flex; flex-direction: column; gap: 14px }
-.count, .player small, .badge { font: 700 12px/1.3 "Plus Jakarta Sans Variable", sans-serif }
-.count { font-size: 14px; color: #d0d6e1; background: var(--line); padding: 3px 9px; border-radius: 8px }
-.players { overflow: auto; scrollbar-width: thin; flex: 1 1 0; min-height: 0 }
-.player { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 12px 0 }
-.roster .player { padding-block: 6px }
+.roster, .results { display: flex; flex-direction: column; gap: 12px }
+.count { color: var(--accent); font-size: 15px }
+.players, .scores > div, .caption { overflow: auto; scrollbar-width: thin; scrollbar-color: #666 transparent }
+.players { flex: 1 1 0; min-height: 0 }
+.player { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 10px 0 }
+.roster .player { padding-block: 8px }
 .players .player + .player { border-top: 1px solid var(--line) }
 .player strong, .podium strong, .player > div:first-of-type {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;
 }
 .avatar {
-  flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px;
-  border-radius: 50%; font: 700 17px var(--display); overflow: hidden; color: white;
+  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 50%; font: 700 16px var(--display); overflow: hidden; color: white;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover }
 .badge, .presence, .player .points, .final .player b { margin-left: auto; flex: none }
-.badge { gap: 5px; color: #ffd475; background: #ffc96212; border-radius: 7px; padding: 5px 8px }
+.badge { gap: 5px; color: #ffc077; font-size: 12px }
 .badge svg { width: 15px; height: 15px }
 .presence::before {
-  content: ""; display: inline-block; margin-right: 6px; width: 7px;
-  height: 7px; border-radius: 50%; background: var(--mint);
+  content: ""; display: inline-block; margin-right: 6px; width: 6px;
+  height: 6px; border-radius: 50%; background: var(--mint);
 }
 .offline { opacity: .65 }
 .offline .presence::before { background: var(--muted) }
-.wait { text-align: center; color: var(--muted); padding-block: 10px; overflow-wrap: anywhere }
+.wait { text-align: center; color: var(--muted); padding-block: 8px; overflow-wrap: anywhere; font-size: 14px }
 
-/* Header and scoreboard */
-.preparing { min-height: 60vh; display: grid; justify-items: center; align-content: center; gap: 18px }
+/* Match header */
+.preparing { min-height: 60dvh; display: grid; justify-items: center; align-content: center; gap: 18px }
 .preparing svg { width: 40px; height: 40px; color: var(--accent); animation: spin 1s linear infinite }
 @keyframes spin { to { rotate: 360deg } }
-.round { font: 700 18px var(--display); gap: 18px; white-space: nowrap }
+.phase-playing, .phase-reveal {
+  height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr);
+}
+:is(.phase-playing, .phase-reveal) header .shell {
+  width: calc(100% - 2 * var(--pad)); display: grid; grid-template-columns: 1fr auto 1fr;
+}
+header .actions { justify-self: end }
+.round { font: 600 15px var(--display); gap: 18px; white-space: nowrap }
 .round span span { color: var(--muted) }
+.progress { gap: 4px }
+.progress i { width: clamp(8px, 1.2vw, 19px); height: 5px; background: #414342; border-radius: 1px }
+.progress .lit { background: var(--accent) }
 .timer, .round b { font-variant-numeric: tabular-nums; color: var(--accent) }
-.timer { font-size: 22px; gap: 7px }
-.time-line { width: 100%; height: 3px; position: absolute; bottom: -2px; left: 0 }
+.timer { font-size: 21px; gap: 7px }
+.time-line { width: 100%; height: 2px; position: absolute; bottom: 0; left: 0 }
 .time-line span { background: var(--accent); display: block; height: 100%; transition: width .1s linear }
 .urgent, .urgent + .time-line { --accent: #ff6f79 }
-.phase-playing .shell, .phase-reveal .shell { max-width: 1550px; width: calc(100% - 2 * var(--pad)) }
-.live, .reveal {
-  height: calc(100dvh - var(--header) - 1px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  min-height: 530px; padding-bottom: var(--gap);
-}
-.live { display: flex; flex-direction: column }
-.reveal { padding-top: var(--gap) }
-.scores, .scores > div { display: flex; align-items: center; gap: 18px }
-.scores { min-height: 64px; flex: none }
-.scores > div { overflow-x: auto; scrollbar-width: thin }
-.scores h3 { margin: 0; padding-right: 16px; border-right: 1px solid var(--line) }
-.scores .player { flex: none; padding: 6px 0; font-size: 13px; gap: 7px }
-.scores .avatar { width: 28px; height: 28px; font-size: 13px }
-.scores strong { max-width: 100px; color: #c7cfdd }
-.scores b { font: 700 16px var(--display) }
-.scores .player svg { width: 15px; height: 15px; color: var(--muted) }
-.scores .player .lucide-check { color: var(--mint); stroke-width: 3 }
 
-/* Photo and controls */
+/* Swapping grid areas keeps the same photo, map and controls alive. */
 .board {
-  display: grid; gap: var(--gap); flex: 1; min-height: 0;
-  grid-template-columns: minmax(0, 1fr) clamp(330px, 33%, 520px);
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 35%, 720px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "viewer map" "viewer controls";
+  min-height: 0; min-width: 0; background: var(--panel);
+  --inset: clamp(14px, min(2.1vw, 2.6dvh), 36px);
 }
-.reveal.board { min-height: 530px }
-.photo {
-  min-height: 0; overflow: hidden; position: relative;
-  background: #070a10; border-radius: 18px; box-shadow: 0 0 0 1px var(--line);
-}
+.map-first { grid-template-areas: "map viewer" "map controls" }
+.country-mode { grid-template-areas: "viewer controls" "viewer controls" }
+.viewer, .map-panel { position: relative; min-width: 0; min-height: 0 }
+.viewer { grid-area: viewer; display: flex; flex-direction: column }
+.map-panel { grid-area: map; isolation: isolate }
+.photo { flex: 1; min-height: 0; overflow: hidden; position: relative; background: #080909 }
 .frame, .photo-error {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; touch-action: none; cursor: zoom-in; user-select: none; outline-offset: -3px;
 }
 .photo-error { flex-direction: column; gap: 10px; cursor: auto }
 .covered { visibility: hidden }
-/* Shown only after a moment, so a photo that is already downloaded never flashes it. */
 .photo-cover {
   position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center;
-  animation: enter .25s .4s both;
+  animation: enter .12s both;
 }
+.primary[aria-busy=true] svg { animation: spin .8s linear infinite }
 .photo-cover svg { width: 36px; height: 36px; color: var(--accent); animation: spin 1s linear infinite }
 .photo-cover small { max-width: 36ch }
 .photo-error button { width: auto }
 .enlarged { cursor: grab }
 .enlarged:active { cursor: grabbing }
-.frame img { max-height: 100%; max-width: 100%; pointer-events: none; flex: none }
+.frame img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; flex: none }
 .zoom-tools {
-  position: absolute; display: flex; bottom: 12px; right: 12px; padding: 3px;
-  border-radius: 11px; background: #101520e8; border: 1px solid #ffffff30;
+  position: absolute; display: flex; align-items: center; bottom: 14px; right: 14px;
+  border-radius: 6px; background: #141515ed; border: 1px solid #ffffff29;
 }
-.zoom-tools button, .expand-map { display: grid; place-items: center; height: 36px; width: 36px; border-radius: 8px }
+.zoom-tools button { display: grid; place-items: center; height: 34px; width: 36px; border-radius: 5px }
+.zoom-tools output { min-width: 42px; text-align: center; font: 12px var(--mono) }
+.zoom-tools button:last-child { border-left: 1px solid var(--line); border-radius: 0 5px 5px 0 }
 .zoom-tools button:enabled:hover { background: #ffffff20 }
 .zoom-tools button:disabled { opacity: .4 }
-.guesses, .results { padding: calc(var(--pad) * .75); gap: 16px }
+.guesses, .results { grid-area: controls; min-width: 0; min-height: 0; padding: var(--inset); gap: var(--gap) }
 .guesses { display: flex; flex-direction: column; justify-content: center }
-.guesses h2, .results h2 { font-size: 19px }
-.location { display: flex; flex-direction: column; gap: 12px }
-.location:has(.map-panel) { flex: 1 }
-.map-panel { position: relative; flex: 1; min-height: 130px }
-.map-view { position: absolute; inset: 0; border-radius: 12px; isolation: isolate }
-.expand-map {
-  position: absolute; top: 8px; left: 8px; width: 32px; height: 32px;
-  background: #fff; color: var(--panel); box-shadow: 0 2px 7px #10172c40;
+.guesses h2, .results h2 { font-size: clamp(17px, 1.4vw, 22px) }
+.location .row { color: #d6d8d6; font-size: 13px; font-weight: 600 }
+.location .row span, .results h2 small { display: flex; align-items: center; gap: 7px }
+.location .row small { font: 12px var(--mono) }
+.location svg, .results h2 svg { color: var(--accent); width: 16px; height: 16px }
+.country { width: 100%; padding: 12px 14px; font-size: 16px; margin-top: 10px }
+.year .stepper { height: 38px }
+.year .stepper button { width: 30px }
+.year .stepper svg { width: 16px }
+.year .stepper input { font-size: 20px; color: var(--accent) }
+.year input[type=range] {
+  display: block; width: 100%; margin: 12px 0 0; cursor: pointer; accent-color: var(--accent);
 }
-.expand-map:hover { background: #edf4f7 }
-.expand-map svg { width: 16px; height: 16px }
-.year .stepper { height: 38px; border-radius: 10px }
-.year .stepper button { width: 28px }
-.year .stepper svg { width: 15px }
-.year .stepper input { font-size: 18px }
-.year input[type=range] { width: 100%; margin: 12px 0 0; cursor: pointer; accent-color: var(--accent) }
-.year .row:last-child {
-  background: repeating-linear-gradient(to right, #545e71 0 1px, transparent 1px 5%) top / 100% 6px no-repeat;
-  padding-top: 8px;
+.years {
+  height: 24px; margin: 2px 8px 0; position: relative;
+  background: repeating-linear-gradient(to right, #757775 0 1px, transparent 1px 2.21%) top / 100% 5px no-repeat;
 }
-.country { width: 100%; padding: 12px 14px; font-size: 16px }
+.years small { position: absolute; bottom: 0; translate: -50%; font: 11px var(--mono) }
+.years small:first-child { translate: -8px }
+.years small:last-child { translate: calc(8px - 100%) }
+.scores { border-top: 1px solid var(--line); padding-top: var(--gap) }
+.scores h3 { justify-content: space-between; margin-bottom: 8px }
+.scores h3 span { font: 500 12px "Plus Jakarta Sans Variable", sans-serif; letter-spacing: 0; color: var(--muted); text-transform: none }
+.scores > div { max-height: 20dvh }
+.scores .player { padding-block: 6px; font-size: 14px }
+.scores .avatar { width: 30px; height: 30px; font-size: 13px }
+.scores b { font: 700 16px var(--display); margin-left: auto }
+.scores .player svg { width: 15px; height: 15px; color: var(--muted) }
+.scores .player .lucide-check { color: var(--mint); stroke-width: 3 }
 
-/* Reveal and podium */
-.answer { display: flex; flex-direction: column; overflow: hidden }
-.answer .photo { flex: 1; border-radius: 0 }
-.caption { padding: 18px var(--pad); max-height: 40%; overflow-y: auto; scrollbar-width: thin }
-.caption h1 { font-size: clamp(20px, 2vw, 32px) }
-.caption h1 span { color: var(--accent); margin-left: 5px }
-.caption svg { color: var(--accent); vertical-align: middle }
-.caption p { color: #cbd4e3; margin-top: 8px; overflow-wrap: anywhere }
-.results .map-panel { flex: .9 }
-.results .players { margin-block: -8px }
-.results .player { padding-block: 9px; font-size: 14px; gap: 7px }
-.results .player small { display: block; margin-top: 2px; font-weight: 550; white-space: normal }
-.results .avatar { width: 30px; height: 30px; font-size: 13px }
-.pin-dot { width: 8px; height: 8px; border-radius: 50%; flex: none }
+/* Results */
+.caption { padding: var(--inset) var(--pad); max-height: 36%; background: var(--bg) }
+.caption h1 { overflow-wrap: anywhere; display: flex; align-items: baseline; gap: 16px; font-size: clamp(24px, 2.6vw, 46px) }
+.caption h1 span { color: var(--accent); font-variant-numeric: tabular-nums }
+.caption p { color: #c5c7c5; margin-top: 6px; overflow-wrap: anywhere; max-width: 90ch }
+.map-first .caption { font-size: 13px; padding: 10px var(--inset) }
+.map-first .caption h1 { font-size: 20px }
+.results { height: 41dvh; gap: var(--inset) }
+.results h2 { justify-content: space-between }
+.results h2 small { font: 500 12px "Plus Jakarta Sans Variable", sans-serif; letter-spacing: 0 }
+.results .player { font-size: 15px; gap: 12px; padding-block: 12px }
+.results .player small { display: block; margin-top: 2px; white-space: normal; font-weight: 500 }
+.pin-avatar { display: flex; border: 2px solid transparent; border-radius: 50%; padding: 2px }
 .points { text-align: right; white-space: nowrap }
-.points b { font: 700 19px var(--display); color: var(--mint); display: inline-block; animation: enter .6s ease-out }
+.points b { font: 700 20px var(--display); color: var(--mint); display: inline-block; animation: enter .35s ease-out }
 .final {
   text-align: center; padding-block: clamp(20px, 3vh, 60px); max-width: 650px;
-  background: radial-gradient(ellipse at 50% 65%, #ff915d14, transparent 62%);
 }
 .final h1 { font-size: clamp(32px, 6vw, 56px) }
 .final .overline { justify-content: center }
@@ -275,96 +280,203 @@ main { animation: enter .3s ease-out }
 
 /* Dialogs */
 dialog {
-  padding: 0; border-radius: 20px; background: var(--panel); color: inherit;
+  padding: 0; border-radius: 12px; background: var(--panel); color: inherit;
   border: 1px solid var(--line); width: min(440px, 95vw); box-shadow: 0 12px 70px #0008;
 }
-dialog::backdrop { background: #06090fcc }
+dialog::backdrop { background: #060808cc }
 .dialog-inner { padding: var(--pad); display: flex; flex-direction: column; gap: 20px }
 .instructions { display: grid; gap: 16px }
 .instructions div { display: flex; align-items: baseline; gap: 12px }
 .instructions svg { color: var(--accent); transform: translateY(3px) }
-.instructions p { color: #c8d1e0; font-size: 14px }
+.instructions p { color: #c5c7c5; font-size: 14px }
 .instructions b { color: var(--ink); display: block; font-size: 15px; margin-bottom: 2px }
-.expanded { width: 95vw; height: 94dvh }
-.expanded .dialog-inner { height: 100%; gap: 12px; padding: 16px }
-.expanded .map-view { position: relative; flex: 1 }
-.expanded .timer { position: absolute; top: 18px; right: 68px; font-size: 18px }
-.expanded .primary { align-self: center; max-width: 320px }
 
-@media (max-width: 940px), (max-height: 820px) {
-  :root { --header: 54px; --gap: 12px; --pad: 16px }
-  .hero { min-height: clamp(145px, 28vh, 212px) }
-  .hero h1 { font-size: clamp(36px, 6vw, 55px) }
+@media (max-width: 940px), (max-height: 740px) {
+  :root { --header: 48px; --gap: 12px; --pad: 16px }
+  .lobby-grid { padding-block: 18px; --gutter: 24px }
+  .hero { min-height: 26dvh }
+  .hero h1 { font-size: clamp(38px, 6.2vw, 60px) }
   .hero p { font-size: 14px }
-  .postcards { width: min(40%, 55vh) }
-  .lobby-grid { grid-template-columns: 1.2fr 1fr }
-  h2 { font-size: 19px }
-  .toggle, .stepper { height: 43px }
+  .negatives { width: min(42%, 47dvh) }
+  .toggle, .stepper { height: 40px }
   .toggle button { font-size: 13px; gap: 5px }
-  .stepper label { font-size: 17px }
-  .rules fieldset { gap: 14px }
-  .roster .avatar { width: 32px; height: 32px; font-size: 15px }
-  .roster .player { padding-block: 5px }
-  .scores { min-height: 54px }
-  .guesses, .results { gap: 12px }
-  .guesses h2, .results h2 { font-size: 17px }
-  .board { grid-template-columns: minmax(0, 1fr) clamp(300px, 35%, 450px) }
-  .live, .reveal.board { min-height: 445px }
-  .caption { font-size: 14px; padding: 14px }
-  .primary { min-height: 44px; font-size: 15px }
+  .primary, .secondary { min-height: 41px; font-size: 14px }
+  .avatar { width: 30px; height: 30px; font-size: 14px }
+  .player { font-size: 14px }
+  .results { height: 45dvh; gap: 10px }
+  .results .player { padding-block: 8px; font-size: 14px; gap: 8px }
+  .caption { font-size: 14px }
+  .podium { margin-top: 42px }
+  .podium .avatar { width: 62px }
+  .podium > div > div { height: 50px; margin-top: 8px; padding-block: 6px; font-size: 24px }
+  .podium > div:first-child > div { height: 83px }
+  .podium > div:nth-child(2) > div { height: 66px }
+  .final h1 { font-size: 32px }
 }
-@media (max-width: 740px) {
-  .lobby-grid { grid-template-columns: 1fr }
-  .lobby { max-width: 520px }
-  .hero { padding-block: 18px; min-height: 0; position: relative }
-  .hero h1 { margin: 4px 0 }
-  .hero p { max-width: 245px }
-  .postcards { width: 31%; position: absolute; right: 0; aspect-ratio: 1.85 }
-  .postcards svg { display: none }
-  .postcard { padding: 2.5% 2.5% 5% }
-  .roster { gap: 10px }
-  .roster .players { flex: auto; max-height: 174px }
-  .brand { font-size: 16px; gap: 5px }
-  .brand svg { width: 26px }
-  .phase-playing .help span, .phase-reveal .help span { display: none }
-  .actions { gap: 6px }
-  .round { font-size: 15px; gap: 12px }
+@media (max-width: 820px) {
+  :root { --pad: 12px }
+  header .shell { gap: 6px }
+  .brand { font-size: 17px; gap: 5px }
+  .brand svg { width: 24px }
+  .round { gap: 10px; font-size: 14px }
   .timer { font-size: 17px }
-  .scores h3 { display: none }
-}
-@media (max-width: 655px) {
-  :root { --pad: 12px; --gap: 10px; --header: 50px }
-  .phase-playing .brand strong, .phase-reveal .brand strong { display: none }
-  .phase-playing header, .phase-reveal header { position: sticky; top: 0; background: var(--bg); z-index: 3 }
-  .board { grid-template-columns: 1fr; grid-template-rows: minmax(210px, 1fr) auto }
-  .live { min-height: 595px }
-  .reveal.board { min-height: 705px; grid-template-rows: minmax(280px, 1fr) minmax(390px, 1.25fr) }
-  .scores { min-height: 46px }
-  .scores > div { gap: 14px }
-  .guesses, .results { padding: 10px; gap: 10px }
-  .location { gap: 6px }
-  .guesses .map-panel { height: clamp(135px, 21vh, 250px); flex: none }
-  .year input[type=range] { margin-top: 6px }
-  .year .row:last-child { background: none; padding: 0 }
-  .zoom-tools { right: 6px; bottom: 6px }
-  .zoom-tools button { height: 30px; width: 32px }
-  .caption { padding: 10px 14px; font-size: 13px }
-  .results .map-panel { flex: 1.2 }
-}
-@media (max-width: 420px) {
-  .hero h1 { font-size: 7.3vw }
-  .hero p { font-size: 13px; max-width: 65% }
-  .postcards { width: 30% }
-  .rules h3 { font-size: 13px; margin-bottom: 6px }
-  .overline { font-size: 11px }
+  .progress, .help span { display: none }
+  .actions { gap: 4px }
+  .lobby-grid { --gutter: 16px }
   .settings-row { gap: 8px }
-  .stepper button { width: 27px }
-  .stepper button svg { width: 15px }
-  .toggle .lucide { height: 15px; width: 15px }
-  .expanded h2 { font-size: 16px }
-  .expanded .timer { top: 21px; right: 55px; font-size: 16px }
-  .expanded .timer svg { display: none }
+  .toggle svg { width: 15px }
+  .stepper button { width: 26px }
+  .board { grid-template-columns: minmax(0, 1fr) max(275px, 38%) }
+  .location .row small { font-size: 10px }
+  .location .row { gap: 4px; font-size: 11px }
+  .year .stepper input { font-size: 17px }
+  .year .stepper button { width: 25px }
+  .years small:nth-last-child(2) { display: none }
+}
+@media (max-height: 650px) {
+  :root { --header: 42px; --pad: 12px; --gap: 9px }
+  .hero { min-height: 0; padding-block: 14px }
+  .hero h1 { font-size: 44px; margin: 2px 0 4px }
+  .hero p { font-size: 13px }
+  .lobby-grid { padding-block: 14px }
+  h2 { font-size: 18px }
+  h3 { margin-bottom: 4px; font-size: 13px }
+  .roster { gap: 8px }
+  .primary, .secondary { min-height: 36px; padding: 6px 10px; font-size: 14px }
+  .board { --inset: 10px }
+  .year .stepper { height: 32px }
+  .year input[type=range] { margin-top: 5px }
+  .zoom-tools { bottom: 6px; right: 6px }
+  .zoom-tools button { height: 28px; width: 30px }
+  .zoom-tools button svg { width: 16px }
+  .scores { padding-top: 6px }
+  .scores h3 { display: none }
+  .scores > div { display: flex; gap: 14px }
+  .scores .player { flex: none; padding-block: 1px; font-size: 12px; gap: 5px }
+  .scores .avatar { width: 22px; height: 22px; font-size: 12px }
+  .scores .player strong { max-width: 82px }
+  .scores b { font-size: 13px }
+  .scores .player svg { width: 13px }
+  .results { height: clamp(205px, 45dvh, 265px); gap: 7px }
+  .results .player { padding-block: 6px }
+  .results .player small { margin-top: 0 }
+  .points b { font-size: 16px }
+  .caption { font-size: 13px; padding: 10px 14px }
+  .caption h1 { font-size: 22px; gap: 10px }
+  .caption p { margin-top: 4px }
+  .wait { padding-block: 4px; font-size: 13px }
+  .final { padding-block: 10px }
+  .final .players, .final .primary { margin-top: 10px }
+  .final .player { padding-block: 6px }
+}
+@media (max-height: 490px) {
+  :root { --header: 38px; --gap: 7px }
+  .brand { font-size: 17px }
+  .brand svg { width: 24px }
+  .hero { padding-block: 10px }
+  .hero .overline { display: none }
+  .hero h1 { font-size: 36px }
+  .negatives { width: 155px }
+  .lobby-grid { padding-block: 10px; border-bottom: 0 }
+  .toggle, .stepper { height: 34px }
+  .roster .player { padding-block: 4px }
+  .roster .avatar, .results .avatar { width: 26px; height: 26px; font-size: 13px }
+  .board { --inset: 8px }
+  .guesses h2 { font-size: 15px }
+  .years { display: none }
+  .year input[type=range] { margin-top: 3px }
+  .location .row { font-size: 12px }
+  .results { height: clamp(172px, 46dvh, 205px); gap: 4px }
+  .results .player { padding-block: 4px; font-size: 13px }
+  .results .player small { font-size: 11px }
+  .map-first .caption p { display: none }
+  .map-first .caption { padding-block: 6px }
+  .map-first .caption h1 { font-size: 16px }
+  .final h1 { font-size: 26px; margin: 0 }
+  .final .overline, .podium svg { display: none }
+  .podium { margin-top: 14px }
+  .podium strong { font-size: 14px; margin-top: 4px }
+  .podium b { font-size: 15px }
+  .podium .avatar { width: 48px; font-size: 20px }
+  .podium > div > div { height: 28px; font-size: 18px; padding-top: 2px }
+  .podium > div:first-child > div { height: 48px }
+  .podium > div:nth-child(2) > div { height: 38px }
+  .final .players { max-height: 18dvh }
+}
+@media (min-width: 661px) and (max-aspect-ratio: 1/1) {
+  .board {
+    --gap: 10px; --inset: 12px; grid-template-columns: minmax(0, 1fr) 43%;
+    grid-template-rows: minmax(0, 1fr) clamp(268px, 36dvh, 480px);
+    grid-template-areas: "viewer viewer" "map controls";
+  }
+  .map-first { grid-template-areas: "map map" "viewer controls" }
+  .country-mode { grid-template-areas: "viewer viewer" "controls controls" }
+  .results { height: auto }
+  .scores > div { max-height: 8dvh }
+  .scores h3 { display: none }
+  .country-mode .guesses { display: grid; grid-template-columns: 1fr 1fr; align-content: center }
+  .country-mode .scores { grid-column: 2; grid-row: 1 / span 3; border: none; padding: 0 }
+  .country-mode .scores > div { max-height: 26dvh }
+  .map-first .caption { padding-block: 6px }
+}
+@media (max-width: 660px) and (min-height: 501px) {
+  .lobby-grid { grid-template-columns: 1fr; gap: var(--gap); border-bottom: none }
+  .lobby { max-width: 480px }
+  .hero { min-height: 0; padding-block: 2.2dvh; gap: 8px }
+  .hero h1 { font-size: clamp(32px, 9vw, 46px) }
+  .hero p { font-size: 13px }
+  .negatives { flex: none; width: 32%; aspect-ratio: 1.2 }
+  .negatives img { width: 94%; left: 3% }
+  .negatives img + img { display: none }
+  .rules { border-right: none; padding: 0 0 var(--gap); border-bottom: 1px solid var(--line) }
+  .roster { padding: 0; gap: 8px }
+  .roster .players { flex: auto; max-height: 17dvh }
+  .roster .player { padding-block: 5px }
+  .board {
+    --inset: 12px; --gap: 10px; grid-template-columns: 100%;
+    grid-template-rows: minmax(0, 1.5fr) minmax(120px, 1fr) auto;
+    grid-template-areas: "viewer" "map" "controls";
+  }
+  .map-first { grid-template-areas: "map" "controls"; grid-template-rows: minmax(0, 1fr) auto }
+  .map-first .viewer { display: none }
+  .country-mode { grid-template-areas: "viewer" "controls"; grid-template-rows: minmax(0, 1fr) auto }
+  .scores > div { max-height: 9dvh }
+  .scores h3 { display: none }
+  .scores .player { padding: 3px 0; font-size: 13px }
+  .scores .avatar { width: 24px; height: 24px }
+  .caption { padding: 8px 12px; font-size: 12px }
+  .caption h1 { font-size: 20px }
+  .caption p { margin-top: 3px }
+  .year input[type=range] { margin-top: 4px }
+  .results { height: clamp(182px, 31dvh, 300px); gap: 6px }
+  .results .player { padding-block: 5px }
+}
+@media (max-width: 620px) {
+  :is(.phase-playing, .phase-reveal) .brand strong { display: none }
+  .round { font-size: 13px; gap: 8px }
+  .timer { font-size: 16px; gap: 4px }
+  .timer svg { width: 14px }
+  .settings-row h3 { font-size: 12px }
+  .toggle button { font-size: 12px }
+}
+@media (max-width: 660px) and (max-height: 614px) {
+  .years { display: none }
+  .board { --inset: 8px; --gap: 6px }
+  .results .player small { font-size: 11px }
+  .roster .avatar { width: 24px; height: 24px }
+  .roster .player { padding-block: 4px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
+}
+@media (max-height: 390px) {
+  .hero p { display: none }
+  .negatives { width: 106px }
+}
+@media (max-width: 660px) and (min-height: 501px) and (max-height: 650px) {
+  .hero { padding-block: 8px }
+  .hero p { display: none }
+  .negatives { width: 78px }
+  .toggle, .rules .stepper { height: 34px }
+  .roster .players { max-height: 13dvh }
 }

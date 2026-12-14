@@ -1,82 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
-import { Minus, Plus, Scan } from 'lucide-react'
+import { Crosshair, LoaderCircle, Minus, Plus, Scan } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import './map.css'
-import atlasUrl from './atlas.geojson?url'
+import { addAtlas, loadAtlas } from './atlas'
+import { Streets } from './Streets'
 import type { MapProps, Point } from './types'
 
-type Atlas = GeoJSON.FeatureCollection & {
-  labels: [number, string, number, number, 'country' | 'city'][]
-}
-
-const bounds = L.latLngBounds([-90, -180], [90, 180])
-const land = ['#eae5cd', '#f4ebd6', '#d7e4c6', '#dfebda', '#f5e6c8', '#e2e7cc', '#f4f0df']
-let atlas: Promise<Atlas> | undefined
-
-export function loadAtlas(): Promise<Atlas> {
-  return atlas ??= fetch(atlasUrl).then(response => {
-    if (!response.ok) throw Error()
-    return response.json()
-  }).catch(error => {
-    atlas = undefined
-    throw error
-  })
-}
-
-// Labels are sorted by importance. Leave room for the most prominent places
-// before adding smaller towns or countries nearby.
-function drawLabels(map: L.Map, labels: Atlas['labels'], group: L.LayerGroup) {
-  group.clearLayers()
-  const viewport = map.getBounds().pad(0.1)
-  const boxes: L.Bounds[] = []
-  const zoom = map.getZoom()
-  for (const [rank, name, lat, lng, kind] of labels) {
-    if (rank > zoom + 1.85) break
-    if (!viewport.contains([lat, lng])) continue
-    const city = kind === 'city'
-    if (!city && zoom > rank + 4) continue
-
-    const pos = map.latLngToContainerPoint([lat, lng])
-    const left = city ? -4 : -name.length * 4
-    const right = city ? 12 + name.length * 6.5 : -left
-    const box = L.bounds(pos.add([left, -8]), pos.add([right, 8]))
-    if (boxes.some(other => other.intersects(box))) continue
-    boxes.push(box)
-
-    const text = document.createElement('span')
-    text.textContent = name
-    const icon = L.divIcon({ className: 'atlas-' + kind, html: text, iconSize: [0, 0] })
-    L.marker([lat, lng], { icon, keyboard: false, interactive: false, zIndexOffset: -2000 })
-      .addTo(group)
-  }
-}
-
-function addAtlas(map: L.Map, data: Atlas) {
-  L.geoJSON(data, {
-    interactive: false, pane: 'tilePane',
-    style(feature) {
-      const { color, lake } = feature!.properties
-      return {
-        fillColor: lake ? '#aed7e6' : land[color - 1] ?? land[0],
-        fillOpacity: 1, color: '#8a9e9a', opacity: 0.9, weight: lake ? 0.4 : 0.8,
-      }
-    },
-  }).addTo(map)
-  const group = L.layerGroup().addTo(map)
-  const render = () => drawLabels(map, data.labels, group)
-  map.on('moveend', render)
-  render()
-}
+const bounds = L.latLngBounds([-85.05113, -180], [85.05113, 180])
+const overview = L.latLngBounds([-54, -180], [76, 180])
+const streetZoom = 8
 
 function frame(map: L.Map, { answer, pins }: MapProps) {
   if (answer) {
     const points = [answer, ...(pins ?? [])]
     map.fitBounds(L.latLngBounds(points), {
-      paddingTopLeft: [24, 40], paddingBottomRight: [48, 14], maxZoom: 6, animate: false,
+      paddingTopLeft: [28, 65], paddingBottomRight: [56, 22], maxZoom: 7, animate: false,
     })
   } else {
-    map.fitBounds([[-60, -180], [84, 180]], { animate: false })
+    map.fitBounds(overview, { animate: false })
   }
 }
 
@@ -84,7 +26,7 @@ function marker(point: Point, color: string, name: string, active = false) {
   const pin = document.createElement('span')
   pin.style.backgroundColor = color
   const icon = L.divIcon({ html: pin, className: 'atlas-pin', iconSize: [22, 22], iconAnchor: [11, 25] })
-  const marker = L.marker(point, { icon, title: name, interactive: !active, keyboard: !active })
+  const marker = L.marker(point, { icon, title: name, interactive: !active, keyboard: !active, autoPanOnFocus: false })
   if (active) return marker
   const label = document.createElement('span')
   label.textContent = name
@@ -101,22 +43,61 @@ function route(from: Point, to: Point): Point[][] {
 }
 
 export default function WorldMap(props: MapProps) {
-  const { point, onSelect, answer, pins } = props
+  const { point, onSelect, answer, pins, mapKey } = props
+  const focus = answer ?? point
+  const streets = useRef<Streets | null>(null)
+  const [detail, setDetail] = useState(false)
+  const [tiles, setTiles] = useState<'loading' | 'error' | 'ready'>('ready')
   const container = useRef<HTMLDivElement>(null)
   const ref = useRef<L.Map | null>(null)
+  const latest = useRef(props)
+  const autoFrame = useRef(true)
+  useEffect(() => { latest.current = props }, [props])
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     const map = L.map(container.current!, {
-      crs: L.CRS.EPSG4326, zoomControl: false, attributionControl: false,
-      maxBounds: bounds, maxBoundsViscosity: 1, minZoom: -1.5, maxZoom: 9,
-      zoomSnap: 0.25, preferCanvas: true, doubleClickZoom: false,
+      zoomControl: false, attributionControl: false,
+      maxBounds: bounds, maxBoundsViscosity: 1, minZoom: -2, maxZoom: mapKey ? 19 : 10, fadeAnimation: false,
+      zoomSnap: 0.125, doubleClickZoom: false, zoomAnimation: false,
+      wheelDebounceTime: 16, wheelPxPerZoomLevel: 115, trackResize: false,
     })
     ref.current = map
-    frame(map, props)
-    const observer = new ResizeObserver(() => map.invalidateSize())
+    map.on('dragstart zoomstart', () => { autoFrame.current = false })
+    // Follow the window until the player takes control of the view. Zoomed
+    // regions stay in place when switching between photo and map.
+    const resize = () => {
+      const fit = autoFrame.current || (!answer && map.getZoom() === map.getMinZoom())
+      map.setMinZoom(-2)
+      if (map.getZoom() !== undefined) map.invalidateSize()
+      map.setMinZoom(map.getBoundsZoom(overview))
+      if (fit) {
+        frame(map, latest.current)
+        autoFrame.current = true
+      } else if (latest.current.point) {
+        map.panInside(latest.current.point, {
+          paddingTopLeft: [30, 64], paddingBottomRight: [55, 30], animate: false,
+        })
+      }
+    }
+    autoFrame.current = true
+    setDetail(false)
+    resize()
+    const observer = new ResizeObserver(resize)
     observer.observe(container.current!)
+    if (mapKey) {
+      const layer = new Streets('/api/map/' + mapKey + '/{z}/{x}/{y}.png', {
+        minZoom: streetZoom, maxZoom: 19, noWrap: true, keepBuffer: 1,
+        updateWhenIdle: false, updateInterval: 150,
+      })
+      streets.current = layer
+      layer.on('loading', () => setTiles('loading'))
+      layer.on('tileerror', () => setTiles('error'))
+      layer.on('load', () => setTiles(status => status === 'error' ? status : 'ready'))
+      map.on('zoom', () => setDetail(Math.round(map.getZoom()) >= streetZoom))
+      layer.addTo(map)
+    }
     loadAtlas().then(data => {
       if (ref.current === map) addAtlas(map, data)
     }).catch(() => {
@@ -124,10 +105,11 @@ export default function WorldMap(props: MapProps) {
     })
     return () => {
       observer.disconnect()
+      streets.current = null
       map.remove()
       ref.current = null
     }
-  }, [retry, !!answer])
+  }, [retry, !!answer, mapKey])
 
   useEffect(() => {
     const map = ref.current!
@@ -140,12 +122,12 @@ export default function WorldMap(props: MapProps) {
       select(event.latlng)
     }
     const enter = (event: L.LeafletKeyboardEvent) => {
-      map.getContainer().classList.add('atlas-keyboard')
+      if (event.originalEvent.key.startsWith('Arrow')) map.getContainer().classList.add('atlas-keyboard')
       if (event.originalEvent.key === 'Enter') select(map.getCenter())
     }
     map.on('click', click).on('keydown', enter)
     return () => { map.off('click', click).off('keydown', enter) }
-  }, [onSelect, answer, retry])
+  }, [onSelect, answer, retry, mapKey])
 
   useEffect(() => {
     const group = L.layerGroup().addTo(ref.current!)
@@ -156,22 +138,39 @@ export default function WorldMap(props: MapProps) {
         }).addTo(group)
         marker(pin, pin.color, pin.name).addTo(group)
       }
-      marker(answer, '#ff8752', 'Local da foto').setZIndexOffset(1000).addTo(group)
+      marker(answer, '#f0501c', 'Local da foto').setZIndexOffset(1000).addTo(group)
     } else if (point) {
       marker(point, '#196de6', 'Seu palpite', true).addTo(group)
       if (!ref.current!.getBounds().contains(point)) ref.current!.panTo(point)
     }
     return () => { group.remove() }
-  }, [point, answer, pins, retry])
+  }, [point, answer, pins, retry, mapKey])
 
   return (
     <div className="world-map">
       <div ref={container} className={onSelect ? 'atlas selectable' : 'atlas'}
            role="region" aria-label={onSelect ? 'Mapa. Clique ou use as setas e Enter para marcar.' : 'Mapa da resposta'} />
+      {mapKey && focus && <button type="button" className="map-focus"
+        onClick={() => {
+          const map = ref.current!
+          map.setView(focus, Math.max(map.getZoom(), 16), { animate: false })
+        }}><Crosshair /> {answer ? 'Ver local' : 'Refinar ponto'}</button>}
+      {detail && <>
+        <a className="map-credit" href="https://www.openstreetmap.org/copyright"
+          target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+        {tiles === 'loading' && <span className="map-loading" role="status" aria-label="Carregando ruas"><LoaderCircle /></span>}
+        {tiles === 'error' && <button className="map-loading" type="button" onClick={() => {
+          setTiles('loading')
+          streets.current?.redraw()
+        }}>Recarregar ruas</button>}
+      </>}
       <div className="atlas-tools">
         <button type="button" aria-label="Aproximar" onClick={() => ref.current?.zoomIn()}><Plus /></button>
         <button type="button" aria-label="Afastar" onClick={() => ref.current?.zoomOut()}><Minus /></button>
-        <button type="button" aria-label="Reenquadrar mapa" onClick={() => frame(ref.current!, props)}><Scan /></button>
+        <button type="button" aria-label="Reenquadrar mapa" title="Reenquadrar mapa" onClick={() => {
+          frame(ref.current!, props)
+          autoFrame.current = true
+        }}><Scan /></button>
       </div>
       {failed && <button type="button" className="atlas-retry" onClick={() => {
         setFailed(false)

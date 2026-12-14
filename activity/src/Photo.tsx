@@ -29,7 +29,10 @@ export default function Photo({ src, onSettle, cover }: {
   function move(by: number, dx = 0, dy = 0, anchor?: Contact) {
     if (!frame.current || !image.current) return
     const rect = frame.current.getBoundingClientRect()
-    const { width, height } = image.current
+    const { naturalWidth, naturalHeight } = image.current
+    if (!naturalWidth || !naturalHeight || !rect.width || !rect.height) return
+    const fit = Math.min(rect.width / naturalWidth, rect.height / naturalHeight)
+    const width = naturalWidth * fit, height = naturalHeight * fit
     setView(old => {
       const zoom = Math.min(8, Math.max(1, old.zoom * by))
       const scale = zoom / old.zoom
@@ -104,8 +107,9 @@ export default function Photo({ src, onSettle, cover }: {
     </div> :
       <div className="zoom-tools">
         <button aria-label="Reduzir foto" disabled={view.zoom <= 1} onClick={() => move(1 / 1.5)}><Minus /></button>
-        <button aria-label="Enquadrar foto" onClick={() => setView(initial)}><Scan /></button>
+        <output>{Math.round(view.zoom * 100)}%</output>
         <button aria-label="Ampliar foto" disabled={view.zoom >= 8} onClick={() => move(1.5)}><Plus /></button>
+        <button aria-label="Enquadrar foto" title="Enquadrar foto" onClick={() => setView(initial)}><Scan /></button>
       </div>}
   </div>
 }

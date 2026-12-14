@@ -11,6 +11,7 @@ export type State = {
   type: 'state'; me: string; host: string
   phase: 'lobby' | 'loading' | 'playing' | 'reveal' | 'final'
   settings: Settings; players: Player[]
+  mapKey?: string | null
   round: number; roundId: string; photo: string | null
   next: string | null // the next round's photo, to download in advance
   remaining: number // milliseconds at receipt
@@ -25,6 +26,7 @@ export type Action =
   | { type: 'guess'; guess: Guess; roundId: string }
   | { type: 'ready'; roundId: string }
 export type MapProps = {
+  mapKey?: string | null
   point?: Point; onSelect?: (point: Point) => void
   answer?: Point; pins?: Pin[]
 }
