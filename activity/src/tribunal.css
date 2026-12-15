@@ -1968,7 +1968,11 @@ button.tribunal-secret:hover {
   .tribunal-panel { padding: 7px 9px; gap: 5px; border-radius: 12px }
   .dossier-header { padding-bottom: 5px; gap: 3px }
   .case-title { font-size: 15px }
+  /* The header already shows Caso 01 / 01, and long cases need the room for the record. */
+  .case-number { display: none }
   .cast-strip { padding: 4px 7px }
+  .cast-defendant-line { gap: 2px 6px }
+  .cast-role-badge { font-size: 10.5px; padding: 1px 5px }
   .cast-kicker { display: none }
   .cast-defendant .avatar { width: 22px; height: 22px; font-size: 10px }
   .cast-defendant-line { font-size: 11.5px }

@@ -574,7 +574,8 @@ export default function App(props: AppProps) {
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
     : quemRound ? 'quem' : state.phase)
     + (state.tribunal ? ' game-tribunal' : '')
-    + (state.codenames ? ' game-codenames' : '')}>
+    + (state.codenames ? ' game-codenames' : '')
+    + (state.quem ? ' game-quem' : '')}>
     <Deadline value={deadline}>
       {state.tribunal && <TribunalAudioSync state={state} />}
       {state.codenames && <CodenamesAudioSync state={state} />}

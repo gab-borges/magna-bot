@@ -38,6 +38,7 @@ async function checkLayout(page, scene) {
           if (text.scrollWidth > text.clientWidth + 1) return 'text overflows ' + label(text)
         }
         for (const panel of document.querySelectorAll('.qd-stage, .qd-side, .qd-list ul, .roster .players')) {
+          if (!panel.getClientRects().length) continue // inside a closed <details>
           if (panel.clientHeight < 32) return 'crushed panel ' + panel.className
         }
         const dialog = document.querySelector('dialog[open]')
@@ -134,7 +135,9 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await dani.locator('dialog[open] .qd-preview').getByText(SECOND).first().waitFor()
   await dani.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click()
   await bia.locator('.qd-deck-status', { hasText: '2 cartas prontas' }).waitFor()
-  await checkLayout(ana, 'sala')
+  // The host has the most controls in the lobby, such as Trocar jogo in the header.
+  await checkLayout(host, 'sala-anfitriao')
+  if (host !== ana) await checkLayout(ana, 'sala')
 
   const watcher = participants.find(p => p !== host)
   await host.getByRole('button', { name: 'Com calma', exact: true }).click()
