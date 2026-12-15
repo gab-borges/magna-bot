@@ -116,12 +116,61 @@ export type Codenames = {
   result?: Record<Team, CodenamesOutcome>
   winner?: Team | null
 }
+export type QuemLevel = 'warmup' | 'normal' | 'archive'
+export type QuemReaction = 'pearl' | 'meh' | 'context'
+export type QuemStep = 'votes' | 'author' | 'story' | 'points'
+export type QuemPerson = { name: string; avatar: string | null }
+export type QuemLine = { who: string; text: string }
+export type QuemDraft = {
+  quote: string; author: string; level: QuemLevel; year: number | null; topic: string
+  hint: string; story: QuemLine[]; gap: string; decoys: string[]; twist: boolean; note: string
+}
+export type QuemCard = Omit<QuemDraft, 'note'> & {
+  id: string; by: string
+  state: 'ready' | 'waiting' | 'review' | 'withdrawn'
+  reason: '' | 'refused' | 'match' | 'meh' | 'context'
+  missing: string[] // quoted people who still have to approve
+  plays: number
+  note?: string; stats?: Record<string, number> // only for whoever suggested the card
+}
+export type QuemOutcome =
+  | { role: 'investigator'; mark: string | null; right: boolean; hinted: boolean; points: number; switched: boolean }
+  | { role: 'accomplice'; mark: string | null }
+export type QuemRound = {
+  quote: string; level: QuemLevel; options: string[]; hasHint: boolean
+  role: 'investigator' | 'accomplice' | 'spectator'
+  mark: string | null; confirmed: boolean; hinted: boolean
+  participants: string[]; marked: string[]; done: string[]
+  year?: number | null; topic?: string; hint?: string
+  step?: QuemStep; votes?: Record<string, string>; reaction?: QuemReaction | null
+  author?: string; accomplices?: string[] // from the author step on
+  story?: QuemLine[]; gap?: string // from the story step on
+  result?: Record<string, QuemOutcome>; reactions?: Partial<Record<QuemReaction, number>> // points step
+}
+export type QuemScore = { points: number; possible: number; right: number }
+export type QuemHistory = {
+  round: number; quote: string; author: string; right: number; investigators: number; pearls: number
+}
+export type Quem = {
+  rounds: number; pace: 'normal' | 'relaxed'; seconds: { silent: number; debate: number }
+  total: number; scored: boolean; notice: 'replaced' | 'dropped' | null
+  people: Record<string, QuemPerson> // everyone named in what this player sees
+  deck?: {
+    ready: number; waiting: number; playable: number; planned: number; fair: boolean
+    mine: QuemCard[]; asks: QuemCard[]; approved: QuemCard[]
+  }
+  round?: QuemRound
+  scores?: Record<string, QuemScore>
+  history?: QuemHistory[]
+  awards?: { pearl: QuemHistory | null; accused: { id: string; votes: number } | null; switched: number }
+}
 export type State = {
   spy?: Spy
   tribunal?: Tribunal
   codenames?: Codenames
+  quem?: Quem
   type: 'state'; me: string; host: string
-  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'reveal' | 'final'
+  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'silent' | 'debate' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -134,7 +183,7 @@ export type State = {
 }
 export type Action =
   | { type: 'openMenu' }
-  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' | 'tribunal' | 'codenames' }
+  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' | 'tribunal' | 'codenames' | 'quemdisse' }
   | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
   | { type: 'clue'; speaker: string; roundId: string }
   | { type: 'vote'; target: string; roundId: string }
@@ -152,6 +201,12 @@ export type Action =
   | { type: 'intercept'; index: number | null; roundId: string }
   | { type: 'suggest' | 'pick'; index: number; roundId: string }
   | { type: 'lock' | 'skipIntercept' | 'confirm' | 'advance'; roundId: string }
+  | { type: 'quemSettings'; rounds: number; pace: Quem['pace'] }
+  | { type: 'quemCard'; card: QuemDraft; id?: string }
+  | { type: 'quemDelete' | 'quemApprove' | 'quemRefuse'; id: string }
+  | { type: 'quemMark'; option: string; roundId: string }
+  | { type: 'quemConfirm' | 'quemHint' | 'quemVeto'; roundId: string }
+  | { type: 'quemReact'; kind: QuemReaction | null; roundId: string }
   | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }
   | { type: 'ready'; roundId: string }

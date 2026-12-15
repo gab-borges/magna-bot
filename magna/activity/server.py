@@ -321,7 +321,8 @@ class Service:
             raise web.HTTPForbidden()
         if len(self.sockets) >= MAX_CONNECTIONS:
             raise web.HTTPServiceUnavailable()
-        ws = web.WebSocketResponse(heartbeat=25, max_msg_size=4096, compress=False)
+        # A full card of Quem disse isso? with accents and emoji is the largest message.
+        ws = web.WebSocketResponse(heartbeat=25, max_msg_size=12 * 1024, compress=False)
         self.sockets.add(ws)
         try:
             await ws.prepare(request)

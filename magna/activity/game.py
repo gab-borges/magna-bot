@@ -13,6 +13,7 @@ from cogs.timeguessr import (
 from magna import countries
 from magna.activity.codenames import Codenames
 from magna.activity.infiltrado import Infiltrado
+from magna.activity.quem_disse import QuemDisse
 from magna.activity.tribunal import Tribunal
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ class Room:
         self.spy = None
         self.tribunal = None
         self.codenames = None
+        self.quem = None
         self.host = ""
         self.settings = dict(mode="aleatorio", location="map", seconds=30, rounds=ROUNDS_PER_GAME)
         self.phase = "menu"
@@ -132,6 +134,8 @@ class Room:
             self.host = uid
         if self.codenames:
             self.codenames.update(self)
+        if self.quem:
+            self.quem.update(self)
         self.changed()
 
     def leave(self, uid):
@@ -142,6 +146,7 @@ class Room:
                 self.spy = None
                 self.tribunal = None
                 self.codenames = None
+                self._close_quem()
                 self.error = None
         else:
             self.players[uid].online = False
@@ -153,6 +158,8 @@ class Room:
             self.tribunal.check_votes(self)
         elif self.codenames:
             self.codenames.update(self)
+        elif self.quem:
+            self.quem.update(self)
         else:
             self._check_ready()
             self._check_complete()
@@ -181,17 +188,23 @@ class Room:
             self.spy = None
             self.tribunal = None
             self.codenames = None
+            self._close_quem()
             self.error = None
             self.changed()
             return
         if action == "selectGame":
             game = command.get("game")
-            if uid != self.host or self.phase != "menu" or game not in ("timeguessr", "infiltrado", "tribunal", "codenames"):
+            if uid != self.host or self.phase != "menu" or game not in (
+                    "timeguessr", "infiltrado", "tribunal", "codenames", "quemdisse"):
                 raise ValueError("Só o anfitrião pode escolher o jogo no menu.")
             self.phase = "lobby"
             self.spy = Infiltrado() if game == "infiltrado" else None
             self.tribunal = Tribunal() if game == "tribunal" else None
             self.codenames = Codenames() if game == "codenames" else None
+            self._close_quem()
+            if game == "quemdisse":
+                self.quem = QuemDisse(self)
+                self.quem.update(self)
             self.error = None
             self.changed()
             return
@@ -211,6 +224,12 @@ class Room:
             if not action:
                 raise ValueError("Ação inválida.")
             self.codenames.handle(self, uid, command)
+            self.changed()
+            return
+        if self.quem:
+            if not action:
+                raise ValueError("Ação inválida.")
+            self.quem.handle(self, uid, command)
             self.changed()
             return
         if action == "ready":
@@ -252,6 +271,11 @@ class Room:
             raise ValueError("Ação indisponível agora.")
         self.changed()
 
+    def _close_quem(self):
+        if self.quem:
+            self.quem.close(self)
+            self.quem = None
+
     def _lobby(self):
         if self.spy:
             self.spy.reset()
@@ -259,6 +283,8 @@ class Room:
             self.tribunal.reset()
         if self.codenames:
             self.codenames.reset()
+        if self.quem:
+            self.quem.reset()
         if self._loading:
             self._loading.cancel()
             self._loading = None
@@ -395,6 +421,11 @@ class Room:
             state["codenames"] = self.codenames.snapshot(self, uid)
             state["roundId"] = self.codenames.token
             state["remaining"] = self.codenames.remaining()
+            return state
+        if self.quem:
+            state["quem"] = self.quem.snapshot(self, uid)
+            state["roundId"] = self.quem.token
+            state["remaining"] = self.quem.remaining()
             return state
         if self.phase == "playing" and self._deadline is None:
             online = [p.id for p in self.players.values() if p.online]
