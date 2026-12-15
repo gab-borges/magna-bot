@@ -137,7 +137,7 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
 
   const watcher = participants.find(p => p !== host)
   await host.getByRole('button', { name: 'Com calma', exact: true }).click()
-  await watcher.getByText('25s em silêncio · 45s de debate').waitFor({ state: 'attached' })
+  for (const p of [host, watcher]) await p.getByText('25s em silêncio · 45s de debate').waitFor({ state: 'attached' })
   await host.getByLabel('rodadas', { exact: true }).fill('2')
   await host.getByLabel('rodadas', { exact: true }).blur()
   await watcher.waitForFunction(() => document.querySelector('input[aria-label="rodadas"]').value === '2')

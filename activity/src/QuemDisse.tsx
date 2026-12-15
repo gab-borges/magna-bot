@@ -384,7 +384,7 @@ export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 's
   return <section className="panel qd-deck" aria-label="Baralho">
     <h2>Baralho da WG <span className="count">{deck.ready}</span></h2>
     <p className="qd-deck-status">
-      <b>{plural(deck.playable, 'carta pronta', 'cartas prontas')}</b> pra esta call
+      <b>{deck.playable ? plural(deck.playable, 'carta pronta', 'cartas prontas') : 'Nenhuma carta pronta'}</b> pra esta call
       {deck.waiting > 0 && <> · {plural(deck.waiting, 'aguardando aprovação', 'aguardando aprovação')}</>}
     </p>
     {deck.asks.length > 0 && <div className="qd-asks">
