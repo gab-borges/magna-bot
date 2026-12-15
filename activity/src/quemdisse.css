@@ -64,7 +64,7 @@
 .qd-hero p { text-wrap: balance }
 .qd-art {
   position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-  height: 106%; width: 68%; object-fit: cover; object-position: 86% 32%;
+  height: 108%; width: auto; max-width: none; object-fit: cover; object-position: center;
   -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 34%);
   mask-image: linear-gradient(90deg, transparent 4%, #000 34%);
   pointer-events: none;
@@ -996,8 +996,13 @@ button.qd-option:disabled { opacity: .58; cursor: not-allowed }
 }
 
 @media (max-height: 650px) {
+  .qd-hero { min-height: clamp(124px, 24dvh, 180px) }
   .qd-final .final-crest { width: 62px; height: 62px }
   .qd-form { gap: 10px }
+}
+
+@media (max-height: 490px) {
+  .qd-hero { min-height: clamp(104px, 23dvh, 134px) }
 }
 
 /* Short landscape windows like 840x480 and 640x360: compact cards, still showing role art */
@@ -1075,7 +1080,7 @@ button.qd-option:disabled { opacity: .58; cursor: not-allowed }
   .qd-lobby .lobby-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "rules" "deck" "roster" }
   .qd-lobby .qd-with-source { grid-template-areas: "source" "roster" "rules" "deck" }
   .qd-lobby .hero { min-height: 130px }
-  .qd-art { width: 64% }
+  .qd-art { right: -16px; height: 108% }
   .qd-hero .hero-copy { max-width: 70% }
   .qd-pace-toggle button { padding-inline: 4px; font-size: 12px }
   .qd-options.n3 { grid-template-columns: minmax(0, 1fr) }

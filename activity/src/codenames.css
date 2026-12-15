@@ -50,8 +50,9 @@
 .cn-hero p { text-wrap: balance }
 .cn-art {
   position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-  height: 100%; width: 68%; object-fit: cover; object-position: 50% 35%;
-  mask-image: linear-gradient(90deg, transparent, #000 38%);
+  height: 108%; width: auto; max-width: none; object-fit: cover; object-position: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 36%);
+  mask-image: linear-gradient(90deg, transparent 4%, #000 36%);
   pointer-events: none;
 }
 .cn-hero::after {
@@ -524,7 +525,7 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-roster .player { padding-block: 2px; font-size: 13px }
   .cn-roster .avatar { width: 22px; height: 22px }
   .cn-column { padding: 7px }
-  .cn-column .players { max-height: 64px }
+  .cn-column .players { max-height: clamp(64px, calc(100dvh - 355px), 150px) }
   .cn-column .player { padding-block: 2px }
   .cn-column .avatar { width: 22px; height: 22px }
   .cn-join { min-height: 28px; margin-top: 4px }
@@ -545,6 +546,7 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-text { font-size: 11.5px }
   .cn-lobby .hero, .cn-lobby .cn-hint { display: none }
   .cn-lobby .lobby-grid { margin-top: var(--gap) }
+  .cn-column .players { max-height: clamp(44px, calc(100dvh - 245px), 96px) }
 }
 
 /* Portrait and narrow screens: one column, the page scrolls below the actions. */
@@ -571,7 +573,7 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-ring { --size: 46px }
   .cn-text { font-size: 13px }
   .cn-lobby .hero { min-height: 120px }
-  .cn-art { width: 62% }
+  .cn-art { right: -16px; height: 108% }
   .cn-pace-toggle button { padding-inline: 4px; font-size: 12px }
 }
 @media (max-width: 420px) {

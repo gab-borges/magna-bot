@@ -769,10 +769,18 @@ dialog .actions > :is(.primary, .secondary) { flex: 1 1 120px }
   .years small:nth-last-child(2) { display: none }
 }
 
+@media (min-width: 661px), (max-height: 500px) {
+  .lobby:not(.qd-lobby) .roster .players {
+    flex: 1 1 auto;
+    min-height: 88px;
+    max-height: clamp(100px, calc(100dvh - 580px), 360px);
+  }
+}
+
 @media (max-height: 650px) {
   :root { --header: 42px; --pad: 12px; --gap: 9px }
   .brand-mark { width: 26px; height: 26px; border-radius: 7px }
-  .hero { min-height: 0; padding: 14px 20px; margin-block: 10px }
+  .hero { min-height: clamp(118px, 24dvh, 174px); padding: 14px 22px; margin-block: 10px }
   .hero h1 { font-size: 34px; margin: 4px 0 }
   .hero p { font-size: 13px }
   .hero-eras { display: none }
@@ -809,6 +817,13 @@ dialog .actions > :is(.primary, .secondary) { flex: 1 1 120px }
   .final .player { padding-block: 6px }
 }
 
+@media (min-width: 661px) and (max-height: 650px) {
+  .lobby:not(.qd-lobby) .roster .players {
+    min-height: 80px;
+    max-height: clamp(84px, calc(100dvh - 385px), 240px);
+  }
+}
+
 @media (max-height: 540px) {
   .final-crest { display: none }
 }
@@ -817,10 +832,18 @@ dialog .actions > :is(.primary, .secondary) { flex: 1 1 120px }
   :root { --header: 38px; --gap: 7px }
   .brand-mark { width: 24px; height: 24px; border-radius: 6px }
   .brand strong { font-size: 16px }
-  .hero { padding: 10px 16px; margin-block: 8px }
+  .hero { min-height: clamp(104px, 24dvh, 134px); padding: 10px 18px; margin-block: 7px }
   .hero .overline { display: none }
-  .hero h1 { font-size: 28px; margin: 0 0 2px }
-  .lobby .panel { padding: 11px 14px }
+  .hero h1 { font-size: 28px; margin: 0 0 3px }
+  .hero p { font-size: 12.5px; line-height: 1.32 }
+  .lobby .panel { padding: 10px 14px }
+  .lobby .roster { gap: 7px }
+  .lobby .primary, .lobby .secondary { min-height: 34px; padding: 5px 10px; font-size: 13.5px }
+  .lobby .wait { padding-block: 2px; font-size: 13px }
+  .lobby:not(.qd-lobby) .roster .players {
+    min-height: 70px;
+    max-height: clamp(72px, calc(100dvh - 320px), 175px);
+  }
   .toggle, .stepper { height: 34px }
   .roster .player { padding-block: 4px }
   .roster .avatar, .results .avatar { width: 26px; height: 26px; font-size: 13px }
@@ -845,6 +868,24 @@ dialog .actions > :is(.primary, .secondary) { flex: 1 1 120px }
   .podium > div:first-child > div { height: 48px }
   .podium > div:nth-child(2) > div { height: 38px }
   .final .players { max-height: 18dvh }
+}
+
+@media (max-height: 420px) {
+  .hero { min-height: clamp(54px, 16dvh, 74px); padding: 6px 14px; margin-block: 5px }
+  .hero h1 { font-size: 24px; margin: 0 }
+  .hero p { display: none }
+  .lobby .panel { padding: 8px 11px }
+  .lobby .rules h2, .lobby .roster h2 { font-size: 16px; margin-bottom: 4px }
+  .lobby .roster { gap: 5px }
+  .lobby .toggle, .lobby .stepper { height: 30px }
+  .lobby .primary, .lobby .secondary { min-height: 30px; padding: 4px 10px; font-size: 13px }
+  .lobby .roster .player { padding-block: 3px; font-size: 13px }
+  .lobby .roster .avatar { width: 22px; height: 22px; font-size: 11px }
+  .lobby .roster .ping { display: none }
+  .lobby:not(.qd-lobby) .roster .players {
+    min-height: 44px;
+    max-height: clamp(44px, calc(100dvh - 262px), 112px);
+  }
 }
 
 @media (max-height: 350px) {
