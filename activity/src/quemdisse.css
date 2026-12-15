@@ -69,6 +69,16 @@
 .qd-small svg { width: 16px; height: 16px }
 .qd-list summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; font-size: 13.5px; margin-bottom: 6px }
 
+/* Header: the long name leaves no room for the host's button text on narrow phones. */
+@media (max-width: 420px) {
+  .game-quem .change-game span { display: none }
+  .game-quem .change-game { padding: 5px 7px }
+}
+@media (max-width: 380px) {
+  .game-quem .brand { gap: 6px }
+  .game-quem .brand strong { font-size: 14.5px }
+}
+
 /* Card form and previews */
 dialog.qd-dialog { width: min(660px, 96vw) }
 /* Scrolling to a field leaves room for the sticky buttons, which may wrap to two rows. */
