@@ -5,6 +5,7 @@ import logging
 import math
 import secrets
 import time
+from functools import partial
 from pathlib import Path
 
 import aiohttp
@@ -80,10 +81,10 @@ def _settle(task):
 class Table:
     """One broadcast loop and one photo cache per room."""
 
-    def __init__(self, cog, scope, session, streets):
+    def __init__(self, cog, scope, session, streets, source=None):
         self.map_key = secrets.token_urlsafe(24) if streets else None
         self.dirty = asyncio.Event()
-        self.game = Room(cog, scope, self.dirty.set)
+        self.game = Room(cog, scope, self.dirty.set, quotes=partial(source.fetch, session) if source else None)
         self.clients = {}
         self.empty_since = None
         self.session = session
@@ -191,7 +192,8 @@ class Table:
 
 
 class Service:
-    def __init__(self, cog, access, origin, streets=True):
+    def __init__(self, cog, access, origin, streets=True, quotes=None):
+        self.quotes = quotes if quotes and access.mode == "discord" else {}
         self.streets = streets
         self.cog, self.access, self.origin = cog, access, origin
         self.tables = {}
@@ -338,7 +340,8 @@ class Service:
                 expires, user = login
                 key = (user.scope, user.room)
                 if key not in self.tables:
-                    self.tables[key] = Table(self.cog, user.scope, self.session, self.streets)
+                    self.tables[key] = Table(self.cog, user.scope, self.session, self.streets,
+                                             self.quotes.get(user.scope))
                 try:
                     async with asyncio.timeout(expires - time.monotonic()):
                         await self.tables[key].play(ws, user)
@@ -361,8 +364,8 @@ async def headers(request, response):
     )
 
 
-def create_app(cog, access, origin="", dist=DIST, *, streets=True):
-    service = Service(cog, access, origin, streets)
+def create_app(cog, access, origin="", dist=DIST, *, streets=True, quotes=None):
+    service = Service(cog, access, origin, streets, quotes)
     app = web.Application(client_max_size=4096)
     app.cleanup_ctx.append(service.resources)
     app.on_shutdown.append(service.shutdown)

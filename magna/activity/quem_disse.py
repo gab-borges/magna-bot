@@ -140,6 +140,10 @@ class Card:
     stats: dict = field(default_factory=dict)
     created: float = 0.0
 
+    # Transient Discord cards override these. Never serialize them into the manual deck.
+    fingerprints = ()
+    quality = 0
+
     def speakers(self):
         return {line["who"] for line in self.story}
 
@@ -191,6 +195,7 @@ class Deck:
         self.version = 0
         try:
             data = load_json(path, {})
+            self.recent = data.get("recent", [])[-400:]
             self.people = {str(uid): dict(name=str(p.get("name", "")), avatar=p.get("avatar"))
                            for uid, p in data.get("people", {}).items()}
             self.cards = [Card(**{k: v for k, v in raw.items() if k in FIELDS}) for raw in data.get("cards", [])]
@@ -199,10 +204,10 @@ class Deck:
             moved = f"{path}.corrupt-{int(time.time())}"
             os.replace(path, moved)
             logger.exception("Unreadable deck moved to %s", moved)
-            self.people, self.cards = {}, []
+            self.people, self.cards, self.recent = {}, [], []
 
     def save(self):
-        save_json(self.path, dict(version=1, people=self.people, cards=[asdict(c) for c in self.cards]))
+        save_json(self.path, dict(version=1, people=self.people, recent=self.recent, cards=[asdict(c) for c in self.cards]))
         self.version += 1
         for room in list(self.rooms):
             room.changed()
@@ -222,30 +227,45 @@ class Deck:
         if changed:
             self.save()
 
-    def playable(self, online):
+    def remember(self, card):
+        if card.fingerprints:
+            self.recent = (self.recent + [key for key in card.fingerprints if key not in self.recent])[-400:]
+
+    def playable(self, online, extra=()):
         """Ready cards with enough people in the call who don't know the answer."""
         online = set(online)
         result = []
-        for card in self.cards:
+        for card in (*self.cards, *extra):
             if card.ready():
                 investigators = online - card.knows()
                 if len(investigators) >= MIN_INVESTIGATORS:
                     result.append((card, investigators))
         return result
 
-    def plan(self, online, rounds, rng=None):
+    def plan(self, online, rounds, rng=None, extra=()):
         """Up to `rounds` cards in playing order, and whether scoring is fair.
 
         Picks spread the rounds each person can score in. Scoring is fair when everyone
         in the call can score in at least half of them.
         """
-        pool = self.playable(online)
+        pool = self.playable(online, extra)
         count, authors, chosen = Counter(), Counter(), []
-        for _ in range(min(rounds, len(pool))):
+        total = min(rounds, len(pool))
+        for index in range(total):
+            # Don't spend a player's remaining turns as an accomplice too early.
+            needed = {uid for uid in online if index - count[uid] >= total // 2} if extra else set()
+
             def value(item):
                 card, investigators = item
                 spread = sum(1 / (1 + count[uid]) for uid in investigators)
-                return spread - 0.6 * authors[card.author] + (rng.random() * 0.2 if rng else 0), -card.created
+                # A reply costs an investigator. Give the best reveal a chance to close the match.
+                bonus = min(1.5, card.quality * 0.16)
+                if card.fingerprints and card.story and not any(c.story for c in chosen):
+                    bonus += 1
+                score = spread - 0.6 * authors[card.author] + bonus
+                if rng:
+                    score += rng.random() * 0.2
+                return len(investigators & needed), score, -card.created
             best = max(pool, key=value)
             pool.remove(best)
             card, investigators = best
@@ -253,8 +273,40 @@ class Deck:
             authors[card.author] += 1
             for uid in investigators:
                 count[uid] += 1
+        if extra and pool and any(2 * count[uid] < total for uid in online):
+            _balance(online, chosen, pool, count)
         fair = bool(chosen) and all(2 * count[uid] >= len(chosen) for uid in online)
         return arrange(chosen), fair
+
+
+def _balance(online, chosen, pool, count):
+    # Several punchlines can share the same speaker. Try a quieter card in
+    # place of one of those pairs before turning off scoring for the call.
+    minimum = (len(chosen) + 1) // 2
+    for uid in online:
+        while count[uid] < minimum:
+            swaps = []
+            for i, old in enumerate(chosen):
+                known = old.knows()
+                if uid not in known:
+                    continue
+                for j, (new, investigators) in enumerate(pool):
+                    if uid not in investigators:
+                        continue
+                    lost = set(online) - known - investigators
+                    if any(count[u] <= minimum for u in lost):
+                        continue
+                    gained = investigators & known
+                    rank = (bool(new.story) - bool(old.story), new.quality - old.quality)
+                    swaps.append((rank, i, j, lost, gained))
+            if not swaps:
+                break
+            _, i, j, lost, gained = max(swaps, key=lambda item: item[0])
+            old = chosen[i]
+            chosen[i] = pool[j][0]
+            pool[j] = (old, set(online) - old.knows())
+            count.update(gained)
+            count.subtract(lost)
 
 
 def _ease(card):
@@ -288,6 +340,11 @@ def arrange(cards):
 
 class QuemDisse:
     def __init__(self, room):
+        self.consent = set()
+        self.automatic = {}
+        self.search = None
+        self.search_note = ""
+        self.expiry = None
         self.deck = Deck.of(room.scope)
         self.deck.rooms.add(room)
         self.rounds = 7
@@ -300,6 +357,7 @@ class QuemDisse:
     def close(self, room):
         self.reset()
         self.deck.rooms.discard(room)
+        self._clear_search()
 
     def reset(self):
         self._cancel()
@@ -330,9 +388,72 @@ class QuemDisse:
     def _online(room):
         return [p.id for p in room.players.values() if p.online]
 
+    def _clear_search(self):
+        if self.search:
+            self.search.cancel()
+            self.search = None
+        if self.expiry:
+            self.expiry.cancel()
+            self.expiry = None
+        self.automatic.clear()
+        self.search_note = ""
+        self._plan = None
+
+    def _search(self, room, until):
+        if self.search:
+            raise ValueError("A busca já está em andamento.")
+        if len(self.consent) < MIN_PLAYERS:
+            raise ValueError("Pelo menos três pessoas precisam autorizar a busca.")
+        if not isinstance(until, str) or len(until) > 10:
+            raise ValueError("Data inválida.")
+        self.search_note = ""
+        authors = self.consent.copy()
+        players = set(self._online(room))
+
+        def expire():
+            self.expiry = None
+            if room.phase == "lobby":
+                self.automatic.clear()
+                self._plan = None
+                self.search_note = "A seleção expirou. Busque novamente."
+                room.changed()
+
+        async def load():
+            try:
+                cards = await room.quotes(authors, players, until)
+                if self.search is not asyncio.current_task():
+                    return
+                manual = {" ".join(c.quote.casefold().split()) for c in self.deck.cards}
+                self.automatic = {
+                    c.id: c for c in cards
+                    if " ".join(c.quote.casefold().split()) not in manual
+                    and c.knows() <= authors and set(c.fingerprints).isdisjoint(self.deck.recent)
+                }
+                if self.expiry:
+                    self.expiry.cancel()
+                    self.expiry = None
+                self.search_note = ""
+                if self.automatic:
+                    self.expiry = asyncio.get_running_loop().call_later(300, expire)
+                else:
+                    self.search_note = "Nenhuma pérola nova com contexto suficiente. Tente outra data."
+            except ValueError as exc:
+                if self.search is asyncio.current_task():
+                    self.search_note = str(exc)
+            finally:
+                if self.search is asyncio.current_task():
+                    self.search = None
+                    self._plan = None
+                    room.changed()
+
+        self.search = asyncio.create_task(load())
+
     def update(self, room):
         """After a join or a leave: remember the players and end a step nobody is waiting on."""
         self.deck.register(p for p in room.players.values() if p.online)
+        if room.phase == "lobby" and self.consent.difference(self._online(room)):
+            self.consent.intersection_update(self._online(room))
+            self._clear_search()
         if room.phase == "silent" and self._everyone(room, self.marks):
             self._advance(room)
         elif room.phase == "debate" and self._everyone(room, self.confirmed):
@@ -348,7 +469,19 @@ class QuemDisse:
         action = command.get("type")
         host = uid == room.host
         phase = room.phase
-        if action == "quemSettings" and host and phase == "lobby":
+        if action == "quemConsent" and room.quotes and phase == "lobby":
+            enabled = command.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError("Autorização inválida.")
+            if enabled != (uid in self.consent):
+                if enabled:
+                    self.consent.add(uid)
+                else:
+                    self.consent.discard(uid)
+                self._clear_search()
+        elif action == "quemSearch" and room.quotes and host and phase == "lobby":
+            self._search(room, command.get("until", ""))
+        elif action == "quemSettings" and host and phase == "lobby":
             rounds, pace = command.get("rounds"), command.get("pace")
             if type(rounds) is not int or not 1 <= rounds <= MAX_ROUNDS or pace not in PACES:
                 raise ValueError(f"Escolha de 1 a {MAX_ROUNDS} rodadas e um ritmo.")
@@ -359,9 +492,9 @@ class QuemDisse:
             self._edit(uid, action, command)
         elif action == "start" and host and phase == "lobby":
             self._start(room)
-        elif action == "stop" and host and phase in ACTIVE:
-            room._lobby()
-        elif action == "rematch" and host and phase == "final":
+        elif host and ((action == "stop" and phase in ACTIVE) or (action == "rematch" and phase == "final")):
+            self._clear_search()
+            self.consent.intersection_update(self._online(room))
             room._lobby()
         elif phase not in ACTIVE or command.get("roundId") != self.token:
             raise ValueError("Essa ação não vale para a rodada atual.")
@@ -435,8 +568,14 @@ class QuemDisse:
         online = self._online(room)
         if not MIN_PLAYERS <= len(online) <= MAX_PLAYERS:
             raise ValueError(f"Quem disse isso? precisa de {MIN_PLAYERS} a {MAX_PLAYERS} jogadores conectados.")
-        cards, fair = self.deck.plan(online, self.rounds, secrets.SystemRandom())
+        if self.search:
+            raise ValueError("Aguarde a busca no Discord.")
+        # Discord search is already randomized. Keep its scoring mode identical to the lobby preview.
+        rng = None if self.automatic else secrets.SystemRandom()
+        cards, fair = self.deck.plan(online, self.rounds, rng, self.automatic.values())
         if not cards:
+            if room.quotes:
+                raise ValueError("Ainda não há cartas para esta call. Busque pérolas do Discord.")
             raise ValueError("Nenhuma carta pronta pra esta call. Indiquem pérolas no baralho.")
         self.reset()
         self.queue = [card.id for card in cards]
@@ -448,8 +587,11 @@ class QuemDisse:
         rng = secrets.SystemRandom()
         online = set(self._online(room))
         while self.queue:
-            card = self.deck.find(self.queue.pop(0))
+            key = self.queue.pop(0)
+            card = self.automatic.get(key) or self.deck.find(key)
             if card and card.ready() and online - card.knows():
+                if card.fingerprints and len(online - card.knows()) < MIN_INVESTIGATORS:
+                    continue
                 break
         else:
             self._finish(room)
@@ -472,7 +614,8 @@ class QuemDisse:
         want = 2 if card.level == "warmup" else 3
         people = self.deck.people
         chosen = [uid for uid in card.decoys if uid in people and uid != card.author][:want]
-        rest = [uid for uid in people if uid != card.author and uid not in chosen]
+        candidates = self.consent if card.fingerprints else people
+        rest = [uid for uid in candidates if uid != card.author and uid not in chosen]
         rest.sort(key=lambda uid: (self.decoyed[uid], uid not in online, rng.random()))
         chosen += rest[:want - len(chosen)]
         self.decoyed.update(chosen)
@@ -549,6 +692,8 @@ class QuemDisse:
         card = self.card
         seen = set(card.seen) | set(self._online(room))
         if len(seen) > len(card.seen):
+            if not card.seen:
+                self.deck.remember(card)
             card.seen = sorted(seen)
             self.deck.save()
 
@@ -599,9 +744,11 @@ class QuemDisse:
         card = self.card
         if card.status != "withdrawn":
             card.status, card.reason = "withdrawn", "match"
+            self.deck.remember(card)
             self.deck.save()
         online = set(self._online(room))
-        spare = [c for c, _ in self.deck.playable(online) if c.id not in self.used and c.id not in self.queue]
+        spare = [c for c, _ in self.deck.playable(online, self.automatic.values())
+                 if c.id not in self.used and c.id not in self.queue]
         if spare:
             self.queue.insert(0, secrets.choice(spare).id)
         self.notice = "replaced" if spare else "dropped"
@@ -657,12 +804,15 @@ class QuemDisse:
         online = self._online(room)
         key = (self.deck.version, frozenset(online), self.rounds)
         if not self._plan or self._plan[0] != key:
-            cards, fair = self.deck.plan(online, self.rounds)
+            cards, fair = self.deck.plan(online, self.rounds, extra=self.automatic.values())
             self._plan = key, dict(
-                ready=sum(c.ready() for c in self.deck.cards),
+                ready=sum(c.ready() for c in self.deck.cards) + len(self.automatic),
                 waiting=sum(c.state() == "waiting" for c in self.deck.cards),
-                playable=len(self.deck.playable(online)), planned=len(cards), fair=fair)
+                playable=len(self.deck.playable(online, self.automatic.values())), planned=len(cards), fair=fair)
         view = dict(self._plan[1])
+        if room.quotes:
+            view["discord"] = dict(allowed=uid in self.consent, count=len(self.consent),
+                                   busy=bool(self.search), found=len(self.automatic), note=self.search_note)
         view["mine"] = [self._card_view(c, uid) for c in reversed(self.deck.cards) if c.by == uid]
         asks = [c for c in self.deck.cards if uid in c.needs() and c.status != "withdrawn"]
         view["asks"] = [self._card_view(c, uid) for c in asks if uid not in c.approved and c.status == "active"]

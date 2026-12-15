@@ -95,6 +95,8 @@ export function quemLimit(players: Player[], quem: Quem) {
   const missing = MIN_PLAYERS - online
   if (missing > 0) return missing === 1 ? 'Falta 1 jogador para começar.' : `Faltam ${missing} jogadores para começar.`
   if (online > MAX_PLAYERS) return `A sala comporta até ${MAX_PLAYERS} jogadores em ${TITLE}`
+  if (quem.deck?.discord?.busy) return 'Buscando pérolas no Discord…'
+  if (quem.deck?.discord && !quem.deck.playable) return 'Busquem pérolas do Discord ou usem cartas do baralho.'
   if (quem.deck && !quem.deck.playable) return 'Nenhuma carta pronta pra esta call. Indiquem pérolas no baralho.'
   return ''
 }
@@ -331,13 +333,13 @@ export function QuemHero() {
 export function QuemInstructions() {
   return <section className="instructions">
     <div><Inbox /><p><b>Um baralho feito pela WG</b>
-      Cada pessoa indica conversas no baralho. Uma carta só entra em jogo depois que todo mundo que aparece nela aprova.</p></div>
+      Onde a busca está ativa, o anfitrião pode trazer pérolas de quem autorizou nesta sala. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
     <div><Lock /><p><b>Primeiro, em silêncio</b>
       A frase aparece sem o nome do autor. Cada um marca um palpite sem ver o dos outros.</p></div>
     <div><Search /><p><b>Depois, o debate</b>
       Defenda sua teoria na call e confirme o palpite. Quem pedir a pista particular vale 1 ponto em vez de 2.</p></div>
     <div><VenetianMask /><p><b>Cúmplices despistam</b>
-      Quem indicou, aprovou ou já viu a carta conhece a resposta. Pode marcar qualquer nome, mas não pontua nela.</p></div>
+      Quem escreveu, indicou, aprovou ou já viu a carta conhece a resposta. Pode marcar qualquer nome, mas não pontua nela.</p></div>
     <div><MessageSquareQuote /><p><b>A revelação</b>
       Primeiro os votos, depois o autor e, por fim, o resto da conversa. O placar usa a porcentagem dos pontos possíveis.</p></div>
     <div><Flag /><p><b>Qualquer um pode retirar uma carta</b>
@@ -369,7 +371,7 @@ export function QuemSettings({ quem, send, disabled }: { quem: Quem; send: AppPr
       </div>
       <p className="qd-hint">{paceSummary}</p>
     </div>
-    {deck && deck.planned > 0 && !deck.fair && <p className="qd-warning" role="status">
+    {deck && !deck.discord && deck.planned > 0 && !deck.fair && <p className="qd-warning" role="status">
       Tem gente que já conhece cartas demais. Se continuar assim, a partida vai sem placar.
     </p>}
   </fieldset>
@@ -613,8 +615,41 @@ function status(card: QuemCard, people: People) {
   return REASONS[card.reason] || 'Fora do baralho'
 }
 
+export function QuemDiscord({ state, send, connected }: Pick<AppProps, 'state' | 'send' | 'connected'>) {
+  const discord = state.quem!.deck!.discord!
+  const [until, setUntil] = useState('')
+  const missing = MIN_PLAYERS - discord.count
+  return <section className="panel qd-source" aria-label="Pérolas do Discord">
+    <h2><MessageSquareQuote /> Pérolas do Discord</h2>
+    <p>A Magna busca conversas nos canais abertos à WG. Só entram falas de quem autorizar nesta sala.</p>
+    <label className="qd-opt">
+      <input type="checkbox" checked={discord.allowed} disabled={!connected}
+        onChange={e => send({ type: 'quemConsent', enabled: e.target.checked })} />
+      Usar minhas mensagens nesta sala
+    </label>
+    <p className="qd-permission">{plural(discord.count, 'pessoa autorizou', 'pessoas autorizaram')}
+      {missing > 0 && (missing === 1 ? ' · falta 1' : ' · faltam ' + missing)}</p>
+    {isHost(state) ? <>
+      <details>
+        <summary>Voltar no tempo{until && ' · até ' + until.split('-').reverse().join('/')}</summary>
+        <label className="qd-date">Buscar até (UTC)
+          <input type="date" min="2015-01-01" max={new Date().toISOString().slice(0, 10)}
+            value={until} disabled={discord.busy} onChange={e => setUntil(e.target.value)} />
+        </label>
+      </details>
+      <button className="secondary" disabled={!connected || discord.busy || missing > 0}
+        onClick={() => send({ type: 'quemSearch', until })}>
+        <Search /> {discord.busy ? 'Buscando…' : discord.found ? 'Buscar outras pérolas' : 'Buscar no Discord'}
+      </button>
+    </> : <p>A busca fica com {hostName(state)}.</p>}
+    <div role="status">{!discord.busy && (discord.note || (discord.found > 0 &&
+      <b>{plural(discord.found, 'pérola selecionada', 'pérolas selecionadas')} para esta partida.</b>))}</div>
+  </section>
+}
+
 export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 'send' | 'connected'>) {
   const deck = state.quem!.deck!
+  const discord = deck.discord
   const people = useMemo(() => directory(state), [state])
   const [editing, setEditing] = useState<QuemCard | 'new' | null>(null)
   const [asking, setAsking] = useState<QuemCard | null>(null)
@@ -646,7 +681,7 @@ export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 's
         <button className="icon-btn" aria-label="Apagar carta" title="Apagar" disabled={!connected}
           onClick={() => setRemoving(card)}><Trash2 /></button>
       </>))}</ul>
-    </div> : <p className="qd-hint">Lembrou de uma conversa que ainda rende risada? Indique até a call ter umas sete cartas boas.</p>}
+    </div> : !discord && <p className="qd-hint">Lembrou de uma conversa que ainda rende risada? Indique até a call ter umas sete cartas boas.</p>}
     {deck.approved.length > 0 && <details className="qd-list">
       <summary>Cartas que você aprovou ({deck.approved.length})</summary>
       <ul>{deck.approved.map(card => row(card, <button className="icon-btn" aria-label="Ver carta aprovada"
@@ -815,7 +850,7 @@ function Brief({ view }: { view: View }) {
     } else if (phase === 'silent') {
       title = round.role === 'accomplice' ? 'Você conhece essa' : 'Quem mandou essa?'
       text = round.role === 'accomplice'
-        ? 'Você indicou, aprovou ou já viu esta carta. Marque qualquer nome: seu palpite não conta. Despiste à vontade.'
+        ? 'Você participou da conversa, indicou ou já viu esta carta. Marque qualquer nome: seu palpite não conta. Despiste à vontade.'
         : 'Em silêncio, marque um palpite antes de ouvir a call. Ninguém vê o seu.'
     } else if (round.confirmed) {
       title = 'Palpite confirmado'
@@ -945,6 +980,8 @@ export function QuemRound(props: AppProps) {
   const step = state.phase === 'reveal' ? round.step! : state.phase
   const view: View = { ...props, quem, round, people, step }
   const revealed = !!round.author
+  // A short Activity may still be scrolled down to the lobby's start button.
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [state.roundId, revealed])
   return <main className={'qd-round qd-step-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
     <section className="qd-stage" aria-label="Carta da rodada">
       {quem.notice && <p className="qd-notice" role="status"><Flag />

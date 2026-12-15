@@ -93,7 +93,8 @@ class Room:
     fresh snapshot for each recipient whenever changed() is called.
     """
 
-    def __init__(self, cog, scope, changed):
+    def __init__(self, cog, scope, changed, *, quotes=None):
+        self.quotes = quotes
         self.cog = cog
         self.scope = scope
         self.changed = changed

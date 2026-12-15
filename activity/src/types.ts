@@ -157,6 +157,7 @@ export type Quem = {
   people: Record<string, QuemPerson> // everyone named in what this player sees
   deck?: {
     ready: number; waiting: number; playable: number; planned: number; fair: boolean
+    discord?: { allowed: boolean; count: number; busy: boolean; found: number; note: string }
     mine: QuemCard[]; asks: QuemCard[]; approved: QuemCard[]
   }
   round?: QuemRound
@@ -201,6 +202,8 @@ export type Action =
   | { type: 'intercept'; index: number | null; roundId: string }
   | { type: 'suggest' | 'pick'; index: number; roundId: string }
   | { type: 'lock' | 'skipIntercept' | 'confirm' | 'advance'; roundId: string }
+  | { type: 'quemConsent'; enabled: boolean }
+  | { type: 'quemSearch'; until: string }
   | { type: 'quemSettings'; rounds: number; pace: Quem['pace'] }
   | { type: 'quemCard'; card: QuemDraft; id?: string }
   | { type: 'quemDelete' | 'quemApprove' | 'quemRefuse'; id: string }

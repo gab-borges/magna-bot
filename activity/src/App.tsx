@@ -23,8 +23,8 @@ import {
   STEPS, codenamesLimit,
 } from './Codenames'
 import {
-  QuemAudioControl, QuemAudioSync, QuemDeck, QuemFinal, QuemHero, QuemInstructions,
-  QuemRound, QuemSettings, quemLimit, quemStepLabel,
+  QuemAudioControl, QuemAudioSync, QuemDeck, QuemDiscord, QuemFinal, QuemHero,
+  QuemInstructions, QuemRound, QuemSettings, quemLimit, quemStepLabel,
 } from './QuemDisse'
 import {
   TimeGuessrAudioControl, TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
@@ -245,7 +245,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     : codenames ? 'shell lobby cn-lobby' : quem ? 'shell lobby qd-lobby' : 'shell lobby'}>
     {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : codenames ? <CodenamesHero /> : quem ? <QuemHero />
       : <TimeGuessrHero />}
-    <div className="lobby-grid">
+    <div className={quem?.deck?.discord ? 'lobby-grid qd-with-source' : 'lobby-grid'}>
+      {quem?.deck?.discord && <QuemDiscord state={state} send={send} connected={connected} />}
       <section className="panel rules">
         <h2>Regras da partida</h2>
         {spy ? <fieldset disabled={!host || !connected}>
@@ -340,6 +341,10 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
         </div>}
         <Invite connected={connected} invite={invite} />
         {limit && <small>{limit}</small>}
+        {!limit && quem?.deck?.discord && <small role="status">
+          {quem.deck.planned} {quem.deck.planned === 1 ? 'rodada' : 'rodadas'} · {quem.deck.fair
+            ? 'Com placar' : 'Sem placar porque alguns jogadores já conhecem muitas respostas'}
+        </small>}
         {host ? <button className="primary" disabled={!connected || !!limit} onClick={() => send({ type: 'start' })}>
           <Play fill="currentColor" /> {tribunal ? 'Iniciar sessão' : 'Iniciar partida'}
         </button> : <p className="wait">Aguardando {hostName(state)} iniciar {tribunal ? 'a sessão' : 'a partida'}</p>}

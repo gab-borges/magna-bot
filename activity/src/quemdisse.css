@@ -73,6 +73,29 @@
 .qd-deck h3 { margin-bottom: 6px }
 .qd-deck-status { color: var(--ink-soft); font-size: 14px }
 .qd-deck-status b { color: var(--gold-bright) }
+.qd-lobby .qd-with-source { grid-template-areas: "source roster" "rules deck" }
+.qd-lobby .qd-source {
+  grid-area: source; display: grid; gap: 11px; min-width: 0; font-size: 14px;
+  background: linear-gradient(125deg, #231f43, #141f36); border-color: #504071;
+}
+.qd-source h2 svg, .qd-source summary { color: var(--qd-violet) }
+.qd-source h2 svg { flex-shrink: 0 }
+.qd-source p { color: var(--ink-soft); line-height: 1.45 }
+.qd-source .qd-permission { font-size: 13px; margin-top: -5px }
+.qd-source summary { cursor: pointer; font-weight: 650 }
+.qd-source [role=status] { font-size: 13.5px; color: #ffdcad }
+.qd-source [role=status]:empty { display: none }
+.qd-source b { color: var(--mint) }
+.qd-opt { min-height: 30px }
+.qd-date { margin-top: 8px }
+.qd-opt, .qd-date { display: flex; gap: 8px; align-items: center; font-weight: 600 }
+.qd-opt { cursor: pointer }
+.qd-opt input { width: 18px; height: 18px; flex: none; accent-color: var(--qd-violet) }
+.qd-date { justify-content: space-between; flex-wrap: wrap }
+.qd-date input {
+  min-width: 0; max-width: 100%; color-scheme: dark; background: var(--bg-void);
+  color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px; font: inherit;
+}
 .qd-asks {
   padding: 10px 12px; border-radius: 12px;
   border: 1px solid var(--line-brass-strong); background: rgba(229, 179, 90, 0.08);
@@ -535,11 +558,15 @@ button.qd-option:disabled { opacity: .55; cursor: not-allowed }
 @media (max-width: 660px) and (min-height: 501px) {
   .qd-lobby { max-height: none }
   .qd-lobby .lobby-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "rules" "deck" "roster" }
+  .qd-lobby .qd-with-source { grid-template-areas: "source" "roster" "rules" "deck" }
   .qd-lobby .hero { min-height: 120px }
   .qd-art { width: 62% }
   .qd-hero .hero-copy { max-width: 70% }
   .qd-pace-toggle button { padding-inline: 4px; font-size: 12px }
   .qd-options.n3 { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 380px) {
+  .app:has(.qd-lobby) .change-game span { display: none }
 }
 @media (max-width: 480px) {
   .qd-pair, .qd-line-edit { grid-template-columns: minmax(0, 1fr) }

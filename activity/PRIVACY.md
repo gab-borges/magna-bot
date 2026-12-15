@@ -31,6 +31,13 @@ it receives the cards players suggest: the text of a chat message, who wrote it
 and what came next, as typed by the player who suggests the card. It also
 receives approvals and refusals, guesses, hint requests and reactions. Until a
 card is played, only its sender and the people quoted in it can see it.
+
+With optional Discord search enabled, the host can request a selection from
+configured text channels readable by the whole server. Only players who opt
+in for this room can be quoted. The Activity bot uses Discord search with
+channel and author filters and can fetch the original message of a reply.
+It checks text, dates, pins, replies and reactions locally. The host cannot
+preview the results. There is no continuous monitoring or external AI service.
 Guesses stay private until the reveal. Audio settings for the games stay in
 your browser's local storage. The Activity does not record or process voice chat.
 
@@ -53,6 +60,13 @@ data, show ads, use analytics or tracking, or set cookies.
   game in that server. This data stays until the card is deleted. A quoted
   person can refuse a card or withdraw their approval at any time, which takes
   it out of play, and its sender can delete it.
+- **Discord search in Quem disse isso?** The selection is held in memory for
+  up to five minutes in the lobby and for the match if started. Returning to
+  the lobby clears the selection. Opt-in lasts for this game room. Uncheck
+  it in the lobby to clear the selection. Anyone can withdraw a card during
+  play. Edits and deletions on Discord do not update an existing selection.
+  The deck keeps up to 400 hashed message IDs per server to prevent repeats.
+  It does not save the text of search results.
 - **Access tokens** are used to verify your identity and are not stored.
 - **Photo history:** to avoid repeating photos, the server keeps a list of the
   photos already shown in each Discord server, identified by the Discord server

@@ -29,12 +29,14 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 
 ## Quem disse isso?
 
-- Reúna de 3 a 12 jogadores. O baralho é feito pela WG: em **Indicar uma pérola**, cada pessoa escreve a frase do jeito que foi mandada, quem disse, até 3 nomes que a call levaria a sério, a dificuldade, uma pista opcional e o que veio depois. Antes de enviar, a prévia mostra a carta como a call vai ver na rodada e na revelação.
-- Uma carta só entra em jogo depois que todo mundo que aparece nela aprova. Quem aprova vê a carta inteira. Recusar ou retirar a autorização tira a carta de vez. Quem indicou pode editar, o que pede as aprovações de novo, ou apagar. Ninguém mais vê o conteúdo antes da rodada. Valem só conversas de canais que toda a WG vê, sem DM, desabafo ou briga de verdade.
+- Reúna de 3 a 12 jogadores. Com a busca do Discord configurada, pelo menos três pessoas marcam **Usar minhas mensagens nesta sala**. O anfitrião clica em **Buscar no Discord** e pode começar a partida sem cadastrar cartas. Quem preferir só adivinhar pode deixar a opção desmarcada.
+- A busca procura falas pessoais, fixadas e respostas diretas entre participantes. Para revisitar conversas antigas, escolha uma data limite em UTC. As cartas da busca valem para uma partida e expiram após cinco minutos na sala de espera. A autorização vale enquanto você permanecer nessa sala do jogo e pode ser desmarcada na espera.
+- O baralho manual continua opcional. Em **Indicar uma pérola**, cada pessoa escreve a frase do jeito que foi mandada, quem disse, até 3 nomes que a call levaria a sério, a dificuldade, uma pista opcional e o que veio depois. Antes de enviar, a prévia mostra a carta como a call vai ver na rodada e na revelação.
+- Uma carta manual só entra em jogo depois que todo mundo que aparece nela aprova. Quem aprova vê a carta inteira. Recusar ou retirar a autorização tira a carta de vez. Quem indicou pode editar, o que pede as aprovações de novo, ou apagar. Ninguém mais vê o conteúdo antes da rodada. Valem só conversas de canais que toda a WG vê, sem DM, desabafo ou briga de verdade.
 - O baralho fica salvo por servidor do Discord e é o mesmo em todas as calls dele. A Magna escolhe até 12 rodadas, 7 por padrão, entre as cartas que têm pelo menos 2 pessoas na call sem saber a resposta. A partida abre com uma carta fácil, deixa uma difícil no meio, guarda uma reviravolta pro final e evita o mesmo autor duas vezes seguidas. Se não houver cartas boas suficientes, a partida fica menor.
 - Cada rodada começa com 15 segundos em silêncio, em que cada um marca um palpite sem ver o dos outros, e segue com 20 segundos de debate na call. O ritmo **Com calma** dá 25 e 45 segundos, e **Sem tempo** remove o relógio (avançando quando todos concluírem, com botão de avanço para o anfitrião se alguém travar). Quem não conhece a resposta pode pedir uma pista particular. Quem indicou, aprovou ou já viu a carta joga como cúmplice: pode marcar qualquer nome pra despistar, mas não pontua nela. Os cúmplices só aparecem na revelação. O botão **Som** no topo controla a trilha e os efeitos locais.
 - A revelação mostra uma coisa de cada vez: os votos, depois o autor e por fim o resto da conversa. O anfitrião avança para os pontos e para a próxima rodada. Acertar vale 2 pontos, ou 1 com pista. O placar usa a porcentagem dos pontos possíveis de cada um. Se alguém conhecer cartas demais para pontuar em pelo menos metade das rodadas, a partida vai sem placar.
-- Depois da revelação, cada um pode marcar **Pérola**, **Sem graça** ou **Faltou contexto**. Cartas que a call achou sem graça ou confusas voltam para quem indicou. Quem viu uma resposta passa a ser cúmplice dela, então a carta sai das próximas partidas com as mesmas pessoas. No fim, a Magna mostra a pérola da partida, o inocente mais acusado e quantas vezes o debate fez alguém trocar a resposta certa pela errada.
+- Depois da revelação, cada um pode marcar **Pérola**, **Sem graça** ou **Faltou contexto**. Cartas manuais que a call achou sem graça ou confusas voltam para quem indicou. Quem viu uma resposta passa a ser cúmplice dela, então a carta sai das próximas partidas com as mesmas pessoas. No fim, a Magna mostra a pérola da partida, o inocente mais acusado e quantas vezes o debate fez alguém trocar a resposta certa pela errada.
 - Qualquer pessoa pode retirar a carta da rodada sem explicar. A rodada é anulada e trocada por outra, se houver, e a carta sai do baralho. Quem entra no meio assiste e joga a partir da próxima rodada. A reconexão preserva o palpite e a pista.
 
 ## TimeGuessr
@@ -43,6 +45,17 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 2. **Integração implementada e simulada.** O Embedded App SDK pede apenas `identify`. O serviço confirma a conta, a aplicação, a participação na instância e a lista de servidores. Amigos que entram na mesma Activity compartilham a sala.
 3. **Testado no Discord real.** Partida completa no servidor pessoal, com convite, avatares, mapa, fim da rodada e revanche funcionando.
 4. **Hospedado.** Roda num servidor próprio, separado do bot, com endereço HTTPS fixo (ver [Hospedagem](#hospedagem)).
+
+## Busca opcional do Quem disse isso?
+
+A busca vem desligada. Ela usa o bot da própria aplicação da Activity e a [busca oficial do Discord](https://docs.discord.com/developers/resources/message#search-guild-messages). O login dos jogadores continua pedindo apenas `identify`.
+
+1. Em **Bot > Privileged Gateway Intents** no [Developer Portal](https://discord.com/developers/applications), habilite **Message Content Intent** na aplicação da Activity.
+2. Em **Installation > Guild Install**, inclua o escopo `bot` e instale ou atualize a aplicação no servidor. Garanta **View Channel** e **Read Message History** nos canais escolhidos. A busca dispensa permissões de escrita e de administrador.
+3. Configure `QUEM_DISCORD=ID_DO_SERVIDOR,ID_DO_CANAL,ID_DE_OUTRO_CANAL` no ambiente da Activity e reinicie o serviço. Informe um servidor de `GAME_GUILDS` e de um a três canais de texto abertos a todos. Deixe em branco para desativar. O modo navegador e a demonstração continuam com o baralho manual.
+4. Valide na sala de espera com pelo menos três pessoas. A busca rejeita canais com restrição de idade ou exceções que neguem leitura a membros ou cargos. Use apenas canais de conversa adequados à turma. O filtro de informações sensíveis é parcial e qualquer pessoa pode retirar uma carta.
+
+Cada busca consulta até oito páginas independentes de até 25 resultados e até seis mensagens originais de respostas, com intervalo de 30 segundos entre buscas por servidor. O jogo não percorre o histórico inteiro. A seleção usa regras locais e pode render menos rodadas que o solicitado. Para evitar repetições, apenas os últimos 400 identificadores de mensagens exibidas na revelação ou retiradas ficam registrados como hashes. Uma edição ou exclusão no Discord após a busca não atualiza uma partida em andamento.
 
 ## Mapa e foto
 
