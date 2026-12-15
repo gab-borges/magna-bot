@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import os
 import tempfile
 import time
@@ -371,6 +372,54 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         await self.state(host, "lobby")
         await host.send_json(dict(type="openMenu"))
         self.assertNotIn("codenames", await self.state(host, "menu"))
+
+    async def test_quem_disse_keeps_cards_private_and_shares_the_guild_deck(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        env = patch.dict(os.environ, {"DATA_DIR": directory.name})
+        env.start()
+        self.addCleanup(env.stop)
+        clients = {}
+        for uid in (44, 45, 46):
+            ws = await self.connect(ticket=await self.invite(uid))
+            self.assertEqual((await ws.receive_json(timeout=2))["type"], "session")
+            await self.state(ws, "menu")
+            clients[str(uid)] = ws
+        host = clients["44"]
+        await host.send_json(dict(type="selectGame", game="quemdisse"))
+        lobby = await self.state(host, "lobby")
+        self.assertEqual(set(lobby["quem"]["people"]), set(clients))
+        # The longest card, written in accents and emoji, still fits in one message.
+        quote = "😂" * 280
+        story = [dict(who="44", text="🤡" * 200) for _ in range(3)]
+        card = dict(quote=quote, author="44", hint="ã" * 160, story=story, note="ê" * 240,
+                    topic="ô" * 60, gap="ú" * 40, level="normal")
+        # Sent as the browser does, in UTF-8 instead of escapes.
+        message = json.dumps(dict(type="quemCard", card=card), ensure_ascii=False)
+        self.assertGreater(len(message.encode()), 4096)
+        await host.send_str(message)
+        while not (state := await self.state(host, "lobby"))["quem"]["deck"]["mine"]:
+            pass
+        self.assertEqual(state["quem"]["deck"]["mine"][0]["quote"], quote)
+        guest = await self.state(clients["45"], "lobby")
+        while guest["quem"]["deck"]["ready"] < 1:
+            guest = await self.state(clients["45"], "lobby")
+        self.assertNotIn("😂", str(guest))
+        # Another call in the same server sees the card in its counts at once.
+        other = await self.connect(ticket=await self.invite(47, 13))
+        await other.receive_json(timeout=2)
+        await self.state(other, "menu")
+        await other.send_json(dict(type="selectGame", game="quemdisse"))
+        self.assertEqual((await self.state(other, "lobby"))["quem"]["deck"]["ready"], 1)
+        await host.send_json(dict(type="start"))
+        for uid, ws in clients.items():
+            shown = (await self.state(ws, "silent"))["quem"]["round"]
+            self.assertEqual(shown["quote"], quote)
+            self.assertNotIn("author", shown)
+            self.assertNotIn("story", shown)
+            self.assertEqual(shown["role"], "accomplice" if uid == "44" else "investigator")
+        await host.send_json(dict(type="stop"))
+        await self.state(host, "lobby")
 
     def test_large_photos_are_reencoded_smaller(self):
         photo_bytes = io.BytesIO()
