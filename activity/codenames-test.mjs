@@ -37,7 +37,7 @@ async function checkLayout(page, scene) {
         }
         return null
       })
-      const name = 'conexoes-' + scene + '-' + width + 'x' + height
+      const name = 'codenames-' + scene + '-' + width + 'x' + height
       if (process.env.PREVIEW_DIR) {
         await page.screenshot({ path: process.env.PREVIEW_DIR + '/' + name + '.png', animations: 'disabled' })
       }
@@ -74,12 +74,24 @@ export async function testCodenames(host, guest, player) {
     await host.getByRole('button', { name: 'Trocar jogo' }).click()
   }
   await guest.locator('.game-menu').waitFor()
-  await host.getByRole('button', { name: 'Conexões', exact: true }).click()
-  await guest.getByRole('heading', { name: 'Conexões' }).waitFor()
+  await host.getByRole('button', { name: 'Codenames', exact: true }).click()
+  await guest.getByRole('heading', { name: 'Codenames' }).waitFor()
   for (const p of [host, guest]) {
     await p.locator('.cn-art[src="/conexoes-banner.webp"]').evaluate(img => img.decode())
     await p.locator('.brand-mark[src="/conexoes-mark.webp"]').evaluate(img => img.decode())
   }
+  // Verify header audio popover and track switch work cleanly in Codenames.
+  await host.getByRole('button', { name: /Controles de áudio|Áudio mudo/ }).click()
+  const audioDialog = host.getByRole('dialog', { name: 'Controles de áudio' })
+  await audioDialog.waitFor()
+  const initialTrack = await audioDialog.locator('.audio-track-meta strong').textContent()
+  await audioDialog.getByRole('button', { name: 'Próxima faixa' }).click()
+  await host.waitForFunction((prev) => {
+    const el = document.querySelector('.audio-popover .audio-track-meta strong')
+    return el && el.textContent !== prev
+  }, initialTrack)
+  await host.keyboard.press('Escape')
+  await audioDialog.waitFor({ state: 'hidden' })
   for (const name of ['Caio', 'Dani'].slice(participants.length - 2)) {
     participants.push(await player(name, name === 'Caio' ? 840 : 640, name === 'Caio' ? 480 : 360))
   }
@@ -92,6 +104,9 @@ export async function testCodenames(host, guest, player) {
     await host.getByRole('region', { name: 'Time ' + team }).getByText(name, { exact: true }).waitFor()
   }
   // Each setting waits for the echo, since a change sends both values.
+  // Verify untimed mode ("Sem tempo") then switch to "Com calma" for timed layout check.
+  await host.getByRole('button', { name: 'Sem tempo', exact: true }).click()
+  await guest.getByText('Sem limite de tempo: avança quando os dois times concluírem.').waitFor({ state: 'attached' })
   await host.getByRole('button', { name: 'Com calma', exact: true }).click()
   await guest.getByText('Pista 1min30 · interceptação 30s · debate 2min').waitFor({ state: 'attached' })
   await host.getByLabel('rodadas', { exact: true }).fill('1')
@@ -113,6 +128,9 @@ export async function testCodenames(host, guest, player) {
   assert.equal(new Set([...red.targets, ...blue.targets]).size, 6)
   for (const p of [red.speaker, blue.speaker]) assert.equal(await p.locator('.cn-card.target').count(), 0)
   const decoys = board.filter(word => !red.targets.includes(word) && !blue.targets.includes(word))
+  // Verify custom role portrait artwork decodes cleanly on desktop host & guest.
+  await host.locator('.cn-role-art').evaluate(img => img.decode())
+  await red.captain.locator('.cn-focus-box .cn-words b').first().waitFor({ state: 'attached' })
 
   // Clues stay sealed until both captains send them.
   const input = red.captain.getByLabel('Sua pista')
@@ -128,8 +146,10 @@ export async function testCodenames(host, guest, player) {
   await blue.captain.getByLabel('Sua pista').fill('Oceano')
   await blue.captain.getByLabel('Sua pista').press('Enter')
 
-  // Silent interception: red bets on a blue target, blue on a decoy.
+  // Silent interception: rival's clue card is spotlighted; red bets on a blue target, blue on a decoy.
   for (const p of participants) await p.locator('.cn-clue-card.cn-blue .cn-clue', { hasText: 'Oceano' }).waitFor()
+  await red.speaker.locator('.cn-clue-card.cn-blue.target-clue').waitFor()
+  await red.speaker.locator('.cn-focus-box .cn-focus-clue', { hasText: 'Oceano' }).waitFor({ state: 'attached' })
   await card(red.speaker, blue.targets[0]).click()
   await red.speaker.locator('.cn-card.aimed').waitFor()
   await red.captain.locator('.cn-card.aimed').waitFor()
@@ -159,14 +179,32 @@ export async function testCodenames(host, guest, player) {
   for (const p of participants) await count(p, '.cn-card.owned', 6)
   assert.equal((await host.locator('.cn-tally-team.cn-red h3 b').textContent()).trim(), '+4')
   assert.equal((await host.locator('.cn-tally-team.cn-blue h3 b').textContent()).trim(), '+1')
-  await checkLayout(guest, 'apuracao')
-  await host.getByRole('button', { name: /Ver placar final/ }).click()
+  // If host drew red.speaker, reloading transferred host to another player; locate the active host cleanly.
+  let activeHost = host
+  for (const p of participants) {
+    if (await p.getByRole('button', { name: /Ver placar final/ }).count()) {
+      activeHost = p
+      break
+    }
+  }
+  const activeGuest = participants.find(p => p !== activeHost)
+  await checkLayout(activeGuest, 'apuracao')
+  await activeHost.getByRole('button', { name: /Ver placar final/ }).click()
   for (const p of participants) await p.getByRole('heading', { name: 'Vitória do Vermelho' }).waitFor()
-  await host.locator('.final-crest[src="/conexoes-red.webp"]').evaluate(img => img.decode())
-  await checkLayout(host, 'final')
-  await host.getByText('Jogar de novo').click()
-  await guest.locator('.cn-lobby').waitFor()
-  await host.getByRole('button', { name: 'Trocar jogo' }).click()
-  await guest.locator('.game-menu').waitFor()
-  console.log('OK: Conexões teams, sealed clues, secret targets, interception, reload, reveal and final.')
+  await activeHost.locator('.final-crest[src="/conexoes-red.webp"]').evaluate(img => img.decode())
+  await checkLayout(activeHost, 'final')
+  // Verify untimed mode ("Sem tempo") end-to-end before returning to menu.
+  await activeHost.getByText('Jogar de novo').click()
+  await activeGuest.locator('.cn-lobby').waitFor()
+  await activeHost.getByRole('button', { name: 'Sem tempo', exact: true }).click()
+  await activeGuest.getByText('Sem limite de tempo: avança quando os dois times concluírem.').waitFor({ state: 'attached' })
+  await activeHost.getByText('Iniciar partida').click()
+  await activeHost.locator('.cn-clock.cn-untimed').waitFor()
+  await checkLayout(activeHost, 'sem-tempo')
+  await activeHost.getByRole('button', { name: 'Encerrar partida' }).click()
+  await activeHost.getByRole('button', { name: 'Encerrar', exact: true }).click()
+  await activeGuest.locator('.cn-lobby').waitFor()
+  await activeHost.getByRole('button', { name: 'Trocar jogo' }).click()
+  await activeGuest.locator('.game-menu').waitFor()
+  console.log('OK: Codenames teams, balanced deck, untimed mode, audio controls, rival focus, reload, reveal and final.')
 }

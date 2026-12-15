@@ -84,7 +84,7 @@ try {
   await testTribunal(host, guest, player)
   await testCodenames(host, guest, player)
   assert.deepEqual(errors, [])
-  console.log('OK: TimeGuessr, Infiltrado, Tribunal da WG, Conexões and Discord embedded menu.')
+  console.log('OK: TimeGuessr, Infiltrado, Tribunal da WG, Codenames and Discord embedded menu.')
 } finally {
   await browser.close()
 }
