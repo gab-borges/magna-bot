@@ -18,8 +18,9 @@ import {
 } from './Tribunal'
 import { playCourtSfx } from './tribunalAudio'
 import {
-  CodenamesFinal, CodenamesHero, CodenamesInstructions, CodenamesRound, CodenamesSettings,
-  CodenamesTeams, STEPS, codenamesLimit,
+  CodenamesAudioControl, CodenamesAudioSync, CodenamesFinal, CodenamesHero,
+  CodenamesInstructions, CodenamesRound, CodenamesSettings, CodenamesTeams,
+  STEPS, codenamesLimit,
 } from './Codenames'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
@@ -131,7 +132,7 @@ function Header({ state, send, connected }: AppProps) {
             : <img className="brand-mark" src={codenames ? '/conexoes-mark.webp' : '/logo-mark.webp'} alt="" />}
         <span className="brand-lockup">
           <strong>{spy ? 'Infiltrado' : tribunal ? <>Tribunal <span>da WG</span></>
-            : codenames ? <>Cone<span>xões</span></> : <>Time<span>Guessr</span></>}</strong>
+            : codenames ? <>Code<span>names</span></> : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
       {inGame && <div className="round">
@@ -157,6 +158,7 @@ function Header({ state, send, connected }: AppProps) {
             <LayoutGrid /><span>Trocar jogo</span>
           </button>}
         {tribunal && <TribunalAudioControl />}
+        {codenames && <CodenamesAudioControl />}
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
           <CircleHelp /><span>Como jogar</span>
         </button>
@@ -559,9 +561,11 @@ export default function App(props: AppProps) {
   const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)
   const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames' : 'timeguessr'
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames' : state.phase)
-    + (state.tribunal ? ' game-tribunal' : '')}>
+    + (state.tribunal ? ' game-tribunal' : '')
+    + (state.codenames ? ' game-codenames' : '')}>
     <Deadline value={deadline}>
       {state.tribunal && <TribunalAudioSync state={state} />}
+      {state.codenames && <CodenamesAudioSync state={state} />}
       {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + gameKey} {...props} />}
       {message && <div role="alert">{message}</div>}
       {state.phase === 'lobby' && <Lobby key={gameKey} {...props} />}

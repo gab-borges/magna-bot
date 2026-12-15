@@ -1,4 +1,4 @@
-/* Conexões: two teams around one board of word cards */
+/* Codenames: starry observatory backdrop, role cards, two teams around one board */
 :root {
   --cn-red: #FF7B6B;
   --cn-red-deep: #A3303C;
@@ -11,6 +11,22 @@
 }
 .cn-red { --team: var(--cn-red); --team-deep: var(--cn-red-deep) }
 .cn-blue { --team: var(--cn-blue); --team-deep: var(--cn-blue-deep) }
+
+/* Atmospheric starry observatory backdrop across Lobby, Round, and Final */
+.app.game-codenames {
+  background-color: #08101f;
+  background-image:
+    linear-gradient(180deg, rgba(8, 14, 28, 0.80) 0%, rgba(10, 17, 34, 0.74) 48%, rgba(7, 12, 24, 0.88) 100%),
+    radial-gradient(ellipse 65% 45% at 15% 15%, rgba(255, 123, 107, 0.08), transparent 64%),
+    radial-gradient(ellipse 65% 45% at 85% 18%, rgba(99, 180, 255, 0.09), transparent 64%),
+    url("/codenames-bg.webp");
+  background-size: auto, auto, auto, cover;
+  background-position: center, center, center, center 40%;
+  background-repeat: no-repeat;
+}
+.cn-audio-popover {
+  background: linear-gradient(165deg, rgba(16, 26, 48, 0.98) 0%, rgba(9, 17, 32, 0.99) 100%);
+}
 
 /* Lobby */
 .cn-hero {
@@ -38,6 +54,8 @@
 .cn-shuffle:hover:enabled { color: var(--gold-bright); border-color: var(--line-brass-strong) }
 .cn-shuffle:disabled { opacity: .55 }
 .cn-shuffle svg { width: 16px; height: 16px }
+.cn-pace-toggle { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.cn-pace-toggle button { padding-inline: 8px; white-space: nowrap; font-size: 13.5px }
 .cn-hint { margin-top: 10px; color: var(--ink-soft); font-size: 13.5px; line-height: 1.5 }
 .cn-lobby-teams { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1 1 auto }
 .cn-columns {
@@ -71,7 +89,7 @@
 .cn-round {
   width: min(100% - 2 * var(--pad), 1500px); margin-inline: auto; min-height: 0;
   padding-block: var(--gap); display: grid; gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr) clamp(270px, 27vw, 380px);
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 28vw, 392px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "score side" "board side";
   animation: enter .25s ease-out;
@@ -84,20 +102,37 @@
   min-width: 0; padding: 10px 14px; border-radius: 14px; display: grid; gap: 3px; align-content: center;
   border: 1px solid color-mix(in srgb, var(--team) 45%, transparent);
   background: linear-gradient(110deg, color-mix(in srgb, var(--team) 20%, var(--surface-1)), var(--surface-1) 72%);
+  transition: box-shadow .2s, border-color .2s;
 }
 .cn-clue-card.cn-blue {
   text-align: right;
   background: linear-gradient(250deg, color-mix(in srgb, var(--team) 20%, var(--surface-1)), var(--surface-1) 72%);
 }
-.cn-clue-card.mine { box-shadow: 0 0 0 1px var(--team), 0 0 24px color-mix(in srgb, var(--team) 28%, transparent) }
-.cn-clue-head {
-  display: flex; align-items: center; gap: 7px; color: var(--team);
-  font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .08em;
+.cn-clue-card.mine {
+  box-shadow: 0 0 0 1px var(--team), 0 0 24px color-mix(in srgb, var(--team) 28%, transparent);
 }
-.cn-clue-head svg { width: 16px; height: 16px }
-.cn-clue-head b { margin-left: auto; color: var(--ink); font: 700 14px var(--display); letter-spacing: 0; text-transform: none; white-space: nowrap }
-.cn-blue .cn-clue-head { flex-direction: row-reverse }
-.cn-blue .cn-clue-head b { margin: 0 auto 0 0 }
+.cn-clue-card.target-clue {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1.5px var(--gold-bright), 0 0 28px rgba(240, 190, 91, 0.32);
+}
+.cn-clue-head {
+  display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--team);
+  font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .07em;
+}
+.cn-clue-head svg { width: 15px; height: 15px; flex: none }
+.cn-team-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cn-aim-tag {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; flex: none;
+  font: 700 10px var(--mono); font-style: normal; letter-spacing: .06em; text-transform: uppercase;
+  background: rgba(240, 190, 91, 0.18); color: var(--gold-bright); border: 1px solid rgba(240, 190, 91, 0.52);
+}
+.cn-aim-tag svg { width: 11px; height: 11px }
+.cn-clue-head b {
+  margin-left: auto; flex: none; color: var(--ink);
+  font: 700 14px var(--display); letter-spacing: 0; text-transform: none; white-space: nowrap;
+}
+.cn-clue-card.cn-blue .cn-clue-head { flex-direction: row-reverse }
+.cn-clue-card.cn-blue .cn-clue-head b { margin: 0 auto 0 0 }
 .cn-clue {
   font: 800 clamp(18px, 2.4vw, 34px)/1.1 var(--display); color: var(--ivory-cream);
   text-transform: uppercase; letter-spacing: .02em; overflow-wrap: anywhere;
@@ -105,7 +140,7 @@
 .cn-clue.empty { color: var(--muted); font-weight: 600; letter-spacing: .06em }
 .cn-clue-card small { display: flex; align-items: center; gap: 6px; min-width: 0 }
 .cn-clue-card small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.cn-blue small { justify-content: flex-end }
+.cn-clue-card.cn-blue small { justify-content: flex-end }
 .cn-clue-card small .avatar { width: 18px; height: 18px; font-size: 10px }
 .cn-clock { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 64px }
 .cn-ring {
@@ -121,6 +156,11 @@
   color: #FF757B;
   background: radial-gradient(closest-side, var(--bg-void) 80%, transparent 83%),
               conic-gradient(#FF757B calc(var(--share, 1) * 1turn), #3A1A26 0);
+}
+.cn-clock.cn-untimed .cn-ring {
+  background: radial-gradient(closest-side, var(--bg-void) 80%, transparent 83%),
+              conic-gradient(rgba(240, 190, 91, 0.72), rgba(99, 180, 255, 0.55), rgba(255, 123, 107, 0.55), rgba(240, 190, 91, 0.72));
+  color: var(--gold-bright);
 }
 .cn-final-score .cn-ring { background: radial-gradient(closest-side, var(--bg-void) 80%, transparent 83%), conic-gradient(var(--cn-red) 50%, var(--cn-blue) 0) }
 .cn-final-score .cn-ring b { font-size: calc(var(--size) * .3); color: var(--ivory-cream) }
@@ -148,7 +188,7 @@
   color: var(--cn-ink); box-shadow: 0 3px 0 #B49F74, 0 8px 18px #02081766;
 }
 .cn-word {
-  font: 700 clamp(9px, calc(100cqi / (var(--len) * .74)), 34px)/1 var(--display);
+  font: 700 clamp(9px, calc(100cqi / (var(--len) * .76)), 34px)/1 var(--display);
   text-transform: uppercase; letter-spacing: .02em; white-space: nowrap;
 }
 button.cn-card { transition: transform .12s, box-shadow .12s, border-color .12s }
@@ -162,21 +202,22 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
 }
 .cn-card.backed { border-color: var(--gold-deep); box-shadow: inset 0 0 0 2px var(--gold-mid), 0 3px 0 #B49F74, 0 8px 18px #02081766 }
 .cn-card.picked { outline: 3px solid var(--team); outline-offset: 2px }
-.cn-card.aimed { outline: 3px dashed var(--team); outline-offset: 2px }
+.cn-card.aimed { outline: 3px dashed var(--gold-bright); outline-offset: 2px }
 .cn-card.owned {
   color: #fff; border-color: var(--team); text-shadow: 0 1px 3px #0008;
   background: linear-gradient(160deg, var(--team), var(--team-deep));
   box-shadow: 0 3px 0 color-mix(in srgb, var(--team-deep) 70%, #000), 0 0 26px color-mix(in srgb, var(--team) 45%, transparent);
   animation: enter .45s ease-out both;
 }
-.cn-card.decoy { opacity: .5; filter: saturate(.5) }
+.cn-card.decoy { opacity: .48; filter: saturate(.45) }
 .cn-owner, .cn-badge {
-  position: absolute; top: 4px; display: grid; place-items: center;
-  width: clamp(15px, 20cqi, 26px); aspect-ratio: 1; border-radius: 50%;
+  position: absolute; top: 3px; display: grid; place-items: center;
+  width: clamp(12px, 16cqi, 24px); aspect-ratio: 1; border-radius: 50%;
 }
-.cn-owner { left: 4px; color: var(--team) }
+.cn-owner { left: 3px; color: var(--team) }
 .cn-card.owned .cn-owner { color: #fff }
-.cn-badge { right: 4px; background: var(--team); color: var(--cn-ink); box-shadow: 0 1px 4px #0005 }
+.cn-badge { right: 3px; background: var(--team); color: var(--cn-ink); box-shadow: 0 1px 4px #0005 }
+.cn-card.aimed .cn-badge { background: var(--gold-bright); color: var(--cn-ink) }
 .cn-owner svg, .cn-badge svg { width: 72%; height: 72%; stroke-width: 2.6 }
 .cn-fans { position: absolute; right: 4px; bottom: 4px; display: flex; align-items: center }
 .cn-fans .avatar {
@@ -195,37 +236,110 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
 .cn-mark.miss svg:last-child { color: #FF8B8B }
 .cn-round.paused .cn-grid { filter: grayscale(.5) brightness(.7) }
 
-/* Role, actions and teams */
+/* Role, step bar, context spotlight, actions and teams */
 .cn-side { grid-area: side; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--gap); scrollbar-width: thin }
 .cn-side > section {
-  border: 1px solid var(--line-brass); border-radius: 14px; padding: clamp(12px, 1.5vw, 20px);
-  background: linear-gradient(135deg, var(--surface-2), var(--surface-1));
+  border: 1px solid var(--line-brass); border-radius: 14px; padding: clamp(12px, 1.4vw, 18px);
+  background: linear-gradient(145deg, rgba(20, 32, 56, 0.94), rgba(11, 20, 38, 0.96));
 }
-.cn-brief { display: flex; flex-direction: column; gap: 10px; flex: none }
+.cn-brief { display: flex; flex-direction: column; gap: 9px; flex: none }
 /* When the panel scrolls on short screens, the main action stays in view. */
-.cn-brief > .primary { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px var(--surface-1) }
-.cn-role {
-  display: flex; align-items: center; gap: 7px; color: var(--gold-bright);
-  font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .1em;
+.cn-brief > .primary, .cn-action-stack { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px rgba(11, 20, 38, 0.94) }
+.cn-action-stack { display: flex; flex-direction: column; gap: 6px; background: rgba(11, 20, 38, 0.95); padding-top: 2px }
+.cn-skip-btn { align-self: center; font-size: 12.5px; color: var(--ink-soft); padding: 4px 10px }
+.cn-skip-btn:hover:enabled { color: var(--gold-bright) }
+.cn-host-advance {
+  align-self: stretch; justify-content: center; font-size: 12.5px; padding: 6px 10px;
+  border: 1px dashed rgba(240, 190, 91, 0.34); border-radius: 9px; color: var(--ink-soft);
 }
-.cn-role svg { width: 16px; height: 16px }
+.cn-host-advance:hover:enabled { color: var(--gold-bright); border-color: var(--line-brass-strong) }
+.cn-host-advance svg { width: 14px; height: 14px }
+
+/* Compact 4-step progress strip */
+.cn-steps {
+  display: grid; grid-template-columns: auto minmax(0, 1.45fr) auto auto; gap: 4px;
+  list-style: none; margin: 0; padding: 0;
+}
+.cn-steps li {
+  text-align: center; padding: 3px 5px; border-radius: 6px;
+  font: 700 9.5px var(--mono); text-transform: uppercase; letter-spacing: .02em;
+  color: var(--muted); background: rgba(8, 16, 30, 0.55); border: 1px solid rgba(159, 179, 200, 0.14);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cn-steps li.done { color: var(--mint); border-color: rgba(110, 231, 168, 0.25); background: rgba(23, 63, 51, 0.26) }
+.cn-steps li.active {
+  color: var(--gold-bright); border-color: rgba(240, 190, 91, 0.55);
+  background: rgba(240, 190, 91, 0.14);
+}
+
+/* Personal role card with Nano Banana portrait */
+.cn-role-card {
+  display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--team, var(--gold-bright)) 34%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--team, var(--gold-bright)) 12%, rgba(8, 15, 29, 0.88)), rgba(8, 15, 29, 0.85));
+}
+.cn-role-art {
+  width: 56px; height: 42px; flex: none; border-radius: 8px; object-fit: cover; object-position: center 22%;
+  border: 1px solid rgba(240, 190, 91, 0.42); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.cn-role-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
+.cn-role {
+  display: flex; align-items: center; gap: 6px; color: var(--gold-bright);
+  font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .09em;
+}
+.cn-role svg { width: 15px; height: 15px; flex: none }
 .cn-role .cn-chip { margin-left: auto }
 .cn-chip {
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
   color: var(--team); border: 1px solid color-mix(in srgb, var(--team) 50%, transparent);
   background: color-mix(in srgb, var(--team) 12%, transparent);
-  font: 700 12px var(--display); letter-spacing: 0; text-transform: none;
+  font: 700 11.5px var(--display); letter-spacing: 0; text-transform: none; white-space: nowrap;
 }
-.cn-chip svg { width: 14px; height: 14px }
-.cn-brief h2 { font-size: clamp(18px, 1.7vw, 23px); text-wrap: balance }
-.cn-text { color: var(--ink-soft); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere }
+.cn-chip svg { width: 13px; height: 13px }
+.cn-voice-pill {
+  display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
+  padding: 2px 8px; border-radius: 999px; font: 700 10.5px var(--mono);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.cn-voice-pill svg { width: 12px; height: 12px; flex: none }
+.cn-voice-pill.can-talk {
+  color: var(--mint); background: rgba(23, 63, 51, 0.55); border: 1px solid rgba(110, 231, 168, 0.42);
+}
+.cn-voice-pill.quiet-mode {
+  color: #FFC68A; background: rgba(84, 42, 22, 0.5); border: 1px solid rgba(255, 173, 102, 0.36);
+}
+
+/* Context spotlight box (captain targets / rival clue / own clue) */
+.cn-focus-box {
+  display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--team, var(--gold-bright)) 46%, transparent);
+  background: color-mix(in srgb, var(--team, var(--gold-bright)) 12%, rgba(8, 15, 29, 0.85));
+}
+.cn-focus-box small {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 700 10.5px var(--mono); text-transform: uppercase; letter-spacing: .07em;
+  color: var(--team, var(--gold-bright));
+}
+.cn-focus-box small svg { width: 13px; height: 13px }
+.cn-focus-clue {
+  font: 800 clamp(17px, 1.8vw, 22px)/1.15 var(--display);
+  color: var(--ivory-cream); text-transform: uppercase; letter-spacing: .03em;
+}
+.cn-focus-clue.muted { color: var(--muted); font-weight: 600; font-size: 15px; text-transform: none }
+
+.cn-brief h2 { font-size: clamp(17px, 1.6vw, 21px); text-wrap: balance; margin: 0 }
+.cn-text { color: var(--ink-soft); font-size: 13.5px; line-height: 1.48; overflow-wrap: anywhere }
 .cn-text b { color: var(--team, var(--gold-bright)) }
 .cn-current { display: grid; gap: 5px }
-.cn-current small, .cn-tally p small { font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .08em }
+.cn-current small, .cn-tally p small { font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; flex: none; white-space: nowrap }
 .cn-words { display: flex; flex-wrap: wrap; gap: 5px }
 .cn-words b {
   display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 6px;
-  background: var(--cn-card); color: var(--cn-ink); font: 700 13px var(--display); text-transform: uppercase;
+  background: var(--cn-card); color: var(--cn-ink); font: 700 12.5px var(--display); text-transform: uppercase;
+}
+.cn-words b.target-word {
+  background: color-mix(in srgb, var(--team) 22%, rgba(11, 20, 38, 0.9));
+  color: var(--ivory-cream); border: 1px solid color-mix(in srgb, var(--team) 48%, transparent);
 }
 .cn-words i { color: var(--muted); font-size: 13px }
 .cn-words svg { width: 13px; height: 13px; stroke-width: 3 }
@@ -248,8 +362,12 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   border: 1px solid color-mix(in srgb, var(--team) 38%, transparent);
   background: color-mix(in srgb, var(--team) 9%, var(--bg-void));
 }
-.cn-tally-team h3 { margin: 0; color: var(--team) }
-.cn-tally-team h3 b { margin-left: auto; color: var(--mint); font: 700 17px var(--display) }
+.cn-tally-team h3 { margin: 0; color: var(--team); gap: 6px; min-width: 0 }
+.cn-tally-clue {
+  font: 700 11.5px var(--mono); font-style: normal; text-transform: uppercase;
+  color: var(--ivory-cream); opacity: .88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cn-tally-team h3 b { margin-left: auto; flex: none; color: var(--mint); font: 700 17px var(--display) }
 .cn-tally p { display: grid; gap: 3px }
 .cn-roster { display: grid; gap: 10px; align-content: start }
 .cn-roster-team h3 { margin-bottom: 0; color: var(--team) }
@@ -286,45 +404,66 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
 .cn-history tbody th { color: var(--muted); font-weight: 600; width: 1%; white-space: nowrap }
 .cn-history td span { font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere }
 .cn-history td b { margin-left: 8px; color: var(--mint) }
+.cn-final-actions {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px;
+}
+.cn-final-actions .primary, .cn-final-actions .secondary { width: auto; min-width: 152px; margin: 0 }
 
 /* Header */
 .phase-codenames header .shell { width: min(100% - 2 * var(--pad), 1500px) }
+@media (max-width: 820px) {
+  .game-codenames .audio-btn, .game-codenames .help { padding: 5px 7px }
+}
 @media (max-width: 700px) {
   .phase-codenames .round b { display: none }
 }
 @media (max-width: 620px) {
   .phase-codenames .brand-lockup { display: none }
 }
+@media (max-width: 420px) {
+  .game-codenames .change-game span { display: none }
+  .game-codenames .change-game { padding: 5px 7px }
+}
 
 /* Medium screens and short landscape calls */
 @media (max-width: 940px), (max-height: 740px) {
   .cn-final .final-crest { width: 76px; height: 76px }
-  .cn-round { grid-template-columns: minmax(0, 1fr) clamp(240px, 32vw, 320px) }
+  .cn-round { grid-template-columns: minmax(0, 1fr) clamp(248px, 32vw, 330px) }
   .cn-clue-card { padding: 8px 12px }
-  .cn-text { font-size: 13px; line-height: 1.45 }
+  .cn-text { font-size: 13px; line-height: 1.44 }
   .cn-side > section { padding: 12px }
-  .cn-brief { gap: 8px }
+  .cn-brief { gap: 7px }
+  .cn-role-art { width: 46px; height: 35px }
 }
 @media (max-height: 650px) {
   .cn-final .final-crest { width: 56px; height: 56px }
+  .cn-steps { display: none }
 }
 @media (max-height: 520px) {
   .cn-clue-card { padding: 5px 10px; gap: 1px }
   .cn-clue { font-size: clamp(15px, 2.2vw, 20px) }
   .cn-clue-head { font-size: 10.5px }
   .cn-clue-head b { font-size: 12.5px }
+  .cn-aim-tag { display: none }
   .cn-clue-card small { display: none }
   .cn-ring { --size: 42px }
   .cn-clock small { font-size: 9.5px }
-  .cn-side > section { padding: 10px }
-  .cn-brief { gap: 6px }
+  .cn-side > section { padding: 9px 10px }
+  .cn-brief { gap: 5px }
+  .cn-role-card { padding: 5px 7px; gap: 7px }
+  .cn-role-art { width: 38px; height: 29px }
   .cn-role { font-size: 10.5px }
-  .cn-brief h2 { font-size: 16px }
-  .cn-text { font-size: 12.5px; line-height: 1.38 }
+  .cn-voice-pill { font-size: 9.5px; padding: 1px 6px }
+  .cn-focus-box { padding: 5px 8px; gap: 2px }
+  .cn-focus-clue { font-size: 15px }
+  .cn-brief h2 { font-size: 15.5px }
+  .cn-text { font-size: 12px; line-height: 1.35 }
+  .cn-clue-form { gap: 5px }
   .cn-clue-form input { padding: 6px 10px; font-size: 15px }
-  .cn-words b { font-size: 12px; padding: 2px 6px }
+  .cn-words b { font-size: 11.5px; padding: 2px 6px }
   .cn-tally-team { padding: 5px 8px; gap: 3px }
   .cn-tally p { display: flex; gap: 6px; align-items: center }
+  .cn-tally p.cn-tally-targets { display: none }
   .cn-roster .player { padding-block: 2px; font-size: 13px }
   .cn-roster .avatar { width: 22px; height: 22px }
   .cn-column { padding: 7px }
@@ -339,10 +478,14 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-note { margin-bottom: 6px; font-size: 13px }
   .final .cn-history { margin-top: 8px; min-height: 52px }
   .cn-history th, .cn-history td { padding: 3px 8px; font-size: 12.5px }
+  .cn-final-actions { margin-top: 8px; gap: 8px }
+  .cn-final-actions .primary, .cn-final-actions .secondary { min-width: 126px; padding-block: 7px; font-size: 13.5px }
 }
 @media (max-height: 400px) {
   .cn-clock small { display: none }
-  .cn-text { font-size: 12px }
+  .cn-role-art, .cn-voice-pill, .cn-focus-box { display: none }
+  .cn-role-card { padding: 0; border: 0; background: none }
+  .cn-text { font-size: 11.5px }
   .cn-lobby .hero { display: none }
   .cn-lobby .lobby-grid { margin-top: var(--gap) }
 }
@@ -360,27 +503,40 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-columns .players { max-height: 17dvh }
 }
 @media (max-width: 700px) and (min-height: 501px) {
-  .cn-scoreline { gap: 8px }
-  .cn-clue-card { padding: 7px 9px }
-  .cn-clue { font-size: clamp(15px, 4.6vw, 22px) }
-  .cn-clue-head { gap: 5px; font-size: 10.5px; letter-spacing: .05em }
-  .cn-clue-head svg { width: 14px; height: 14px }
-  .cn-clue-head b { font-size: 12.5px }
+  .cn-scoreline { gap: 6px }
+  .cn-clue-card { padding: 6px 8px }
+  .cn-clue { font-size: clamp(14px, 4.4vw, 22px) }
+  .cn-clue-head { gap: 4px; font-size: 10px; letter-spacing: .03em }
+  .cn-clue-head svg { width: 13px; height: 13px }
+  .cn-clue-head b { font-size: 11.5px }
+  .cn-aim-tag { display: none }
   .cn-clock { min-width: 0 }
-  .cn-ring { --size: 50px }
+  .cn-ring { --size: 46px }
   .cn-text { font-size: 13px }
   .cn-lobby .hero { min-height: 120px }
   .cn-art { width: 62% }
+  .cn-pace-toggle button { padding-inline: 4px; font-size: 12px }
+}
+@media (max-width: 420px) {
+  .cn-clue-card { padding: 5px 6px }
+  .cn-clue-head { gap: 3px; font-size: 9.5px; letter-spacing: .01em }
+  .cn-clue-head svg { width: 12px; height: 12px }
+  .cn-clue-head b { font-size: 11px }
+  .cn-final-actions { gap: 8px }
+  .cn-final-actions .primary, .cn-final-actions .secondary { flex: 1 1 120px; min-width: 0; padding-inline: 10px; font-size: 13px }
 }
 @media (max-width: 700px) and (min-height: 501px) and (max-height: 650px) {
   .cn-clue-card small { display: none }
   .cn-ring { --size: 42px }
   .cn-clock small { font-size: 9.5px }
   .cn-grid { aspect-ratio: 1.55 }
-  .cn-brief { gap: 6px }
-  .cn-brief h2 { font-size: 17px }
-  .cn-text { font-size: 12.5px; line-height: 1.38 }
-  .cn-clue-form input { padding: 7px 10px; font-size: 16px }
+  .cn-steps, .cn-role-art, .cn-voice-pill, .cn-focus-box, .cn-tally-targets { display: none }
+  .cn-role-card { padding: 0; border: 0; background: none }
+  .cn-brief { gap: 5px; padding: 10px }
+  .cn-brief h2 { font-size: 16px }
+  .cn-text { font-size: 12px; line-height: 1.35 }
+  .cn-clue-form { gap: 6px }
+  .cn-clue-form input { padding: 7px 10px; font-size: 15px }
   .cn-lobby .hero, .cn-hint { display: none }
   .cn-lobby .lobby-grid { margin-top: var(--gap) }
   .cn-column { padding: 7px }
@@ -390,8 +546,10 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   .cn-join { min-height: 30px }
   .cn-tally-team { padding: 5px 8px; gap: 3px }
   .cn-tally p { display: flex; gap: 6px; align-items: center }
+  .cn-tally p.cn-tally-targets { display: none }
   .cn-total { padding: 8px }
   .cn-total small { font-size: 11.5px }
   .cn-total .menu-faces { display: none }
   .cn-note { margin-bottom: 8px; font-size: 13.5px }
+  .cn-final-actions { margin-top: 8px }
 }

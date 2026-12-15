@@ -100,7 +100,7 @@ export type CodenamesOutcome = {
   intercept: number | null; intercepted: boolean; points: number
 }
 export type Codenames = {
-  rounds: number; pace: 'normal' | 'relaxed'
+  rounds: number; pace: 'normal' | 'relaxed' | 'free'
   seconds: Record<Exclude<CodenamesStep, 'reveal'>, number>
   teams: Record<string, Team> // membership for the next deal
   pending: Record<string, Team> // changes made mid-round, applied in the next one
@@ -151,7 +151,7 @@ export type Action =
   | { type: 'clue'; clue: string; roundId: string }
   | { type: 'intercept'; index: number | null; roundId: string }
   | { type: 'suggest' | 'pick'; index: number; roundId: string }
-  | { type: 'lock' | 'confirm'; roundId: string }
+  | { type: 'lock' | 'skipIntercept' | 'confirm' | 'advance'; roundId: string }
   | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }
   | { type: 'ready'; roundId: string }

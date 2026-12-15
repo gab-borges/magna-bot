@@ -1,20 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
-  Check, ChevronRight, Crosshair, Eye, Flame, Lightbulb, LockKeyhole, Megaphone,
-  MessagesSquare, Pause, RotateCcw, Search, Send, Shuffle, Snowflake, Star, Trophy, X,
+  Check, ChevronRight, Crosshair, Eye, FastForward, Flame, Infinity as InfinityIcon,
+  LayoutGrid, Lightbulb, LockKeyhole, Megaphone, MessagesSquare, Mic, MicOff, Music,
+  Pause, RotateCcw, Search, Send, Shuffle, SkipForward, Snowflake, Sparkles, Star,
+  Trophy, Volume2, VolumeX, X,
 } from 'lucide-react'
 import Avatar from './Avatar'
 import Stepper from './Stepper'
 import type { AppProps, Codenames, CodenamesSide, CodenamesStep, Player, State, Team } from './types'
+import {
+  getCodenamesAudioSettings, getCurrentCodenamesTrack, nextCodenamesTrack,
+  playCodenamesSfx, setCodenamesMusicMood, stopCodenamesAudio,
+  subscribeCodenamesAudioSettings, subscribeCodenamesTrack, unlockCodenamesAudio,
+  updateCodenamesAudioSettings,
+} from './codenamesAudio'
+import type { CodenamesAudioSettings, CodenamesMusicMood, CodenamesTrackInfo } from './codenamesAudio'
 
-// The name players see. The doc calls the game Codenames for now.
-export const TITLE = 'Conexões'
+export const TITLE = 'Codenames'
 const TEAMS: Team[] = ['red', 'blue']
 const NAMES: Record<Team, string> = { red: 'Vermelho', blue: 'Azul' }
 const MIN_PLAYERS = 4
 const MAX_PLAYERS = 16
 const TARGETS = 3
+const STEP_ORDER: CodenamesStep[] = ['hint', 'intercept', 'guess', 'reveal']
 export const STEPS: Record<CodenamesStep, string> = {
   hint: 'Pistas', intercept: 'Interceptação', guess: 'Debate', reveal: 'Apuração',
 }
@@ -33,9 +42,36 @@ function TeamChip({ team }: { team: Team }) {
   return <span className={'cn-chip cn-' + team}><TeamIcon team={team} />{NAMES[team]}</span>
 }
 
-// Same comparison as the server: case, accents, hyphens and simple plurals.
+function rolePortrait(role?: 'captain' | 'speaker' | 'investigator'): string | null {
+  switch (role) {
+    case 'captain': return '/codenames-role-captain.webp'
+    case 'speaker': return '/codenames-role-speaker.webp'
+    case 'investigator': return '/codenames-role-investigator.webp'
+    default: return null
+  }
+}
+
+// Same comparison as the server: case, accents, hyphens and Portuguese plurals.
 const fold = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-const same = (a: string, b: string) => a === b || a === b + 's' || a === b + 'es' || b === a + 's' || b === a + 'es'
+function forms(key: string): Set<string> {
+  const out = new Set([key, key + 's', key + 'es'])
+  if (key.length > 3 && key.endsWith('ao')) {
+    const stem = key.slice(0, -2)
+    out.add(stem + 'oes')
+    out.add(stem + 'aes')
+    out.add(stem + 'aos')
+  }
+  if (key.length > 2 && key.endsWith('m')) out.add(key.slice(0, -1) + 'ns')
+  if (key.length > 3 && (key.endsWith('al') || key.endsWith('el') || key.endsWith('ol') || key.endsWith('ul'))) {
+    out.add(key.slice(0, -1) + 'is')
+  }
+  return out
+}
+function same(a: string, b: string): boolean {
+  const fb = forms(b)
+  for (const x of forms(a)) if (fb.has(x)) return true
+  return false
+}
 
 function clueProblem(text: string, board: string[]) {
   const value = text.trim()
@@ -63,13 +99,231 @@ export function codenamesLimit(players: Player[], cn: Codenames) {
   return Math.min(count.red, count.blue) < 2 ? 'Cada time precisa de pelo menos 2 pessoas.' : ''
 }
 
+// ---------------------------------------------------------------------------
+// Audio sync & header audio popover (matching Tribunal da WG)
+// ---------------------------------------------------------------------------
+
+function codenamesMood(phase: State['phase'], paused?: boolean): CodenamesMusicMood {
+  if (paused) return 'off'
+  if (phase === 'lobby') return 'lobby'
+  if (phase === 'hint') return 'hint'
+  if (phase === 'intercept') return 'intercept'
+  if (phase === 'guess') return 'guess'
+  return 'off'
+}
+
+export function CodenamesAudioSync({ state }: { state: State }) {
+  const phase = state.phase
+  const round = state.round
+  const roundId = state.roundId
+  const cn = state.codenames
+  const paused = !!cn?.paused
+  const myTeam = cn?.me?.team
+  const myPoints = myTeam && cn?.result ? cn.result[myTeam].points : null
+  const myIntercepted = myTeam && cn?.result ? cn.result[myTeam].intercepted : false
+  const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
+
+  useEffect(() => {
+    const unlock = () => unlockCodenamesAudio()
+    window.addEventListener('pointerdown', unlock, { passive: true })
+    window.addEventListener('keydown', unlock, { passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+      stopCodenamesAudio()
+    }
+  }, [])
+
+  useEffect(() => {
+    setCodenamesMusicMood(codenamesMood(phase, paused), trackVariant)
+  }, [phase, paused, trackVariant])
+
+  const prevRef = useRef<{ phase: State['phase']; roundId: string } | null>(null)
+  useEffect(() => {
+    const prev = prevRef.current
+    prevRef.current = { phase, roundId }
+    if (!prev) return
+    if (prev.phase === phase && prev.roundId === roundId) return
+
+    if (phase === 'intercept' && prev.phase === 'hint') {
+      playCodenamesSfx('clues_reveal')
+    } else if (phase === 'guess' && prev.phase === 'intercept') {
+      playCodenamesSfx('intercept_lock')
+    } else if (phase === 'reveal' && prev.phase !== 'reveal') {
+      playCodenamesSfx(myIntercepted || (myPoints !== null && myPoints >= 2) ? 'reveal_good' : 'reveal_even')
+    } else if (phase === 'final' && prev.phase !== 'final') {
+      playCodenamesSfx('victory')
+    }
+  }, [phase, roundId, myPoints, myIntercepted])
+
+  return null
+}
+
+export function CodenamesAudioControl() {
+  const [settings, setSettings] = useState<CodenamesAudioSettings>(() => getCodenamesAudioSettings())
+  const [track, setTrack] = useState<CodenamesTrackInfo | null>(() => getCurrentCodenamesTrack())
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setSettings(getCodenamesAudioSettings())
+    return subscribeCodenamesAudioSettings(setSettings)
+  }, [])
+  useEffect(() => {
+    setTrack(getCurrentCodenamesTrack())
+    return subscribeCodenamesTrack(setTrack)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx)
+  const volPercent = Math.round(settings.volume * 100)
+
+  return <div className="audio-control" ref={wrapRef}>
+    <button
+      type="button"
+      className={'quiet audio-btn' + (isMuted ? ' is-muted' : '')}
+      aria-label={isMuted ? 'Áudio mudo - abrir controles' : 'Controles de áudio'}
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      title="Áudio do Codenames"
+      onClick={() => {
+        unlockCodenamesAudio()
+        setOpen(v => !v)
+      }}
+    >
+      {isMuted ? <VolumeX /> : <Volume2 />}
+      <span>Som</span>
+    </button>
+
+    {open && (
+      <div className="audio-popover cn-audio-popover" role="dialog" aria-label="Controles de áudio">
+        <div className="audio-pop-head">
+          <strong>Áudio do Codenames</strong>
+          <button
+            type="button"
+            className={'audio-master-pill' + (settings.enabled ? ' is-on' : '')}
+            aria-pressed={settings.enabled}
+            onClick={() => {
+              unlockCodenamesAudio()
+              updateCodenamesAudioSettings({ enabled: !settings.enabled })
+            }}
+          >
+            {settings.enabled ? <><Volume2 /> Ligado</> : <><VolumeX /> Mudo</>}
+          </button>
+        </div>
+
+        <div className="audio-toggles">
+          <button
+            type="button"
+            className="audio-toggle-row"
+            aria-pressed={settings.enabled && settings.music}
+            onClick={() => {
+              unlockCodenamesAudio()
+              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, music: true })
+              else updateCodenamesAudioSettings({ music: !settings.music })
+            }}
+          >
+            <span><Music /> Música</span>
+            <b className={'audio-state' + (settings.enabled && settings.music ? ' is-on' : '')}>
+              {settings.enabled && settings.music ? 'ON' : 'OFF'}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className="audio-toggle-row"
+            aria-pressed={settings.enabled && settings.sfx}
+            onClick={() => {
+              unlockCodenamesAudio()
+              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, sfx: true })
+              else updateCodenamesAudioSettings({ sfx: !settings.sfx })
+            }}
+          >
+            <span><Sparkles /> Efeitos</span>
+            <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
+              {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
+            </b>
+          </button>
+        </div>
+
+        <label className="audio-volume">
+          <span className="audio-volume-head">
+            <span>Volume</span>
+            <b>{volPercent}%</b>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            aria-label="Volume do áudio"
+            value={volPercent}
+            style={{ '--p': volPercent + '%' } as CSSProperties}
+            onChange={e => {
+              unlockCodenamesAudio()
+              const nextVol = Number(e.target.value) / 100
+              updateCodenamesAudioSettings({
+                volume: nextVol,
+                enabled: nextVol > 0 ? true : settings.enabled,
+              })
+            }}
+          />
+        </label>
+
+        {track && (
+          <div className="audio-track">
+            <div className="audio-track-meta">
+              <small>Faixa ({track.index + 1}/{track.total})</small>
+              <strong title={track.title}>{track.title}</strong>
+            </div>
+            {track.total > 1 && (
+              <button
+                type="button"
+                className="audio-track-next"
+                aria-label="Próxima faixa"
+                title="Trocar faixa"
+                onClick={() => {
+                  unlockCodenamesAudio()
+                  nextCodenamesTrack()
+                }}
+              >
+                <SkipForward />
+                <span>Trocar</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+}
+
+// ---------------------------------------------------------------------------
+// Lobby Hero, Instructions, Settings & Teams
+// ---------------------------------------------------------------------------
+
 export function CodenamesHero() {
   return <section className="hero cn-hero">
     <div className="hero-copy">
       <div className="overline">Sala de espera</div>
-      <h1>Cone<span>xões</span></h1>
-      <p>Uma palavra de pista, três alvos secretos e o outro time ouvindo tudo.</p>
-      <div className="hero-eras">4 a 16 jogadores <i>·</i> 2 times</div>
+      <h1>Code<span>names</span></h1>
+      <p>Uma palavra de pista, três alvos secretos e o outro time tentando interceptar.</p>
+      <div className="hero-eras">4 a 16 jogadores <i>·</i> 2 times <i>·</i> Simultâneo</div>
     </div>
     <img className="cn-art" src="/conexoes-banner.webp" alt="" />
   </section>
@@ -78,15 +332,15 @@ export function CodenamesHero() {
 export function CodenamesInstructions() {
   return <section className="instructions">
     <div><LockKeyhole /><p><b>Três alvos secretos por time</b>
-      Todos veem as mesmas 16 palavras. A cada rodada, só o capitão de cada time vê os 3 alvos do próprio time.</p></div>
+      Todos veem as mesmas 16 palavras. Só o capitão de cada time vê os 3 alvos do próprio time, que sempre têm ligação entre si.</p></div>
     <div><Lightbulb /><p><b>Uma palavra de pista</b>
-      Os dois capitães escrevem ao mesmo tempo. As pistas aparecem juntas, e o outro time também lê.</p></div>
+      Os dois capitães escrevem ao mesmo tempo. As pistas são reveladas juntas, e o outro time também lê.</p></div>
     <div><Crosshair /><p><b>Interceptação em silêncio</b>
-      Antes do debate, o porta-voz de cada time aposta numa palavra do adversário. Ninguém fala nessa etapa.</p></div>
-    <div><MessagesSquare /><p><b>Debate e palpites</b>
-      Discutam na call. Investigadores sugerem com cliques e o porta-voz confirma até 3 palavras. O capitão só assiste.</p></div>
+      Ninguém fala na call! Olhe a pista do adversário e aposte em 1 palavra que você acha que é alvo dele.</p></div>
+    <div><MessagesSquare /><p><b>Debate e palpites na call</b>
+      Agora vale falar! Investigadores sugerem com cliques e o porta-voz confirma até 3 palavras. Errar não tira ponto, e o capitão faz cara de paisagem.</p></div>
     <div><Trophy /><p><b>Até 4 pontos por rodada</b>
-      Cada alvo do próprio time vale 1 ponto e a interceptação certa vale mais 1. Empate no fim leva a uma rodada extra.</p></div>
+      Cada alvo certo do seu time vale 1 ponto e a interceptação certa vale +1 ponto. Empate no fim leva a uma rodada extra.</p></div>
   </section>
 }
 
@@ -95,6 +349,9 @@ export function CodenamesSettings({ cn, send, disabled }: {
 }) {
   const configure = (rounds: number, pace: Codenames['pace']) => send({ type: 'codenamesSettings', rounds, pace })
   const { hint, intercept, guess } = cn.seconds
+  const paceSummary = cn.pace === 'free'
+    ? 'Sem limite de tempo: avança quando os dois times concluírem.'
+    : `Pista ${duration(hint)} · interceptação ${duration(intercept)} · debate ${duration(guess)}`
   return <fieldset disabled={disabled}>
     <div className="settings-row">
       <div>
@@ -110,11 +367,12 @@ export function CodenamesSettings({ cn, send, disabled }: {
     </div>
     <div>
       <h3>Ritmo</h3>
-      <div className="toggle">
+      <div className="toggle cn-pace-toggle">
         <button aria-pressed={cn.pace === 'normal'} onClick={() => configure(cn.rounds, 'normal')}>Padrão</button>
         <button aria-pressed={cn.pace === 'relaxed'} onClick={() => configure(cn.rounds, 'relaxed')}>Com calma</button>
+        <button aria-pressed={cn.pace === 'free'} onClick={() => configure(cn.rounds, 'free')}>Sem tempo</button>
       </div>
-      <p className="cn-hint">Pista {duration(hint)} · interceptação {duration(intercept)} · debate {duration(guess)}</p>
+      <p className="cn-hint">{paceSummary}</p>
     </div>
   </fieldset>
 }
@@ -150,6 +408,10 @@ export function CodenamesTeams({ state, send, connected }: Pick<AppProps, 'state
   </div>
 }
 
+// ---------------------------------------------------------------------------
+// Match Components: Clock, Scoreline, Board, Brief, Roster
+// ---------------------------------------------------------------------------
+
 // Counts down locally from each server update, ending early by this player's round trip.
 function useRemaining(state: State, latency: number | null) {
   const paused = !!state.codenames?.paused
@@ -165,7 +427,29 @@ function useRemaining(state: State, latency: number | null) {
 }
 
 function Clock({ ms, seconds, paused, label }: { ms: number; seconds: number; paused: boolean; label: string }) {
-  const secs = Math.ceil(ms / 1000)
+  const untimed = seconds <= 0
+  const secs = untimed ? 0 : Math.ceil(ms / 1000)
+  const lastTick = useRef<number | null>(null)
+  useEffect(() => {
+    if (untimed || paused || secs <= 0 || secs > 5) {
+      lastTick.current = null
+      return
+    }
+    if (lastTick.current !== secs) {
+      lastTick.current = secs
+      playCodenamesSfx('tick')
+    }
+  }, [secs, paused, untimed])
+
+  if (untimed) {
+    return <div className={'cn-clock cn-untimed' + (paused ? ' is-paused' : '')}>
+      <span className="cn-ring" role="status" aria-label={paused ? 'Partida pausada' : 'Sem limite de tempo'}>
+        {paused ? <Pause /> : <InfinityIcon />}
+      </span>
+      <small>{paused ? 'Pausa' : label}</small>
+    </div>
+  }
+
   const text = secs >= 60 ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') : String(secs)
   return <div className={'cn-clock' + (!paused && secs <= 5 ? ' urgent' : '')}
     style={{ '--share': Math.min(1, ms / (seconds * 1000)) } as CSSProperties}>
@@ -187,15 +471,22 @@ function Scoreline({ view, ms }: { view: View; ms: number }) {
   const card = (team: Team) => {
     const side = sides[team]
     const own = view.team === team
+    const isInterceptTarget = step === 'intercept' && !!view.team && !own
+    const isActiveFocus = (step === 'hint' || step === 'guess') && own
     const clue = step === 'hint' ? (own && cn.myClue) || null : side.clue
     const status = step === 'hint' ? (side.sent ? 'Pista enviada' : 'Escrevendo…')
       : step === 'intercept' ? (side.locked ? 'Aposta travada' : 'Interceptando…')
       : step === 'guess' ? (side.confirmed ? 'Palpites confirmados' : 'Debatendo…')
       : '+' + points(result![team].points) + ' na rodada'
     const captain = byId.get(side.captain)
-    return <div className={'cn-clue-card cn-' + team + (own ? ' mine' : '')}>
+    return <div className={'cn-clue-card cn-' + team
+      + (isActiveFocus ? ' mine' : '')
+      + (isInterceptTarget ? ' target-clue' : '')}>
       <div className="cn-clue-head">
-        <TeamIcon team={team} /><span>{NAMES[team]}</span><b>{points(total(cn, team))}</b>
+        <TeamIcon team={team} />
+        <span className="cn-team-name">{NAMES[team]}</span>
+        {isInterceptTarget && <em className="cn-aim-tag"><Crosshair /> Alvo</em>}
+        <b>{points(total(cn, team))}</b>
       </div>
       <strong className={'cn-clue' + (clue ? '' : ' empty')} aria-live="polite">
         {clue ?? (step === 'hint' ? '• • •' : 'Sem pista')}
@@ -226,6 +517,7 @@ function Board({ view, mode }: { view: View; mode: Mode }) {
   const fans = (i: number) => Object.entries(cn.suggestions ?? {})
     .filter(([, marks]) => marks.includes(i)).flatMap(([uid]) => byId.get(uid) ?? [])
   function choose(index: number) {
+    playCodenamesSfx('card_tap')
     if (mode === 'intercept') send({ type: 'intercept', index: cn.intercept === index ? null : index, roundId: state.roundId })
     else if (mode) send({ type: mode, index, roundId: state.roundId })
   }
@@ -281,6 +573,15 @@ function Words({ indices, board, empty }: { indices: number[]; board: string[]; 
   </span>
 }
 
+function StepBar({ step }: { step: CodenamesStep }) {
+  const current = STEP_ORDER.indexOf(step)
+  return <ol className="cn-steps" aria-label="Etapas da rodada">
+    {STEP_ORDER.map((s, idx) => <li key={s} className={idx < current ? 'done' : idx === current ? 'active' : ''}>
+      <span>{STEPS[s]}</span>
+    </li>)}
+  </ol>
+}
+
 function ClueForm({ view }: { view: View }) {
   const { board, send, state, connected, error, cn } = view
   const [text, setText] = useState('')
@@ -292,9 +593,10 @@ function ClueForm({ view }: { view: View }) {
     e.preventDefault()
     if (!clue || problem) return
     setSending(true)
+    playCodenamesSfx('clue_send')
     send({ type: 'clue', clue, roundId: state.roundId })
   }}>
-    <input aria-label="Sua pista" placeholder="Uma palavra" maxLength={24} value={text} autoComplete="off"
+    <input aria-label="Sua pista" placeholder="Digite 1 palavra de pista" maxLength={24} value={text} autoComplete="off"
       spellCheck={false} enterKeyHint="send" onChange={e => setText(e.target.value)} />
     {problem && <small className="cn-problem" role="status">{problem}</small>}
     <button className="primary" disabled={!connected || cn.paused || !clue || !!problem || sending}>
@@ -316,13 +618,22 @@ function JoinButtons({ view, teams, label }: { view: View; teams: Team[]; label:
 }
 
 function Tally({ view }: { view: View }) {
-  const { cn, board } = view
+  const { cn, board, sides } = view
   const result = cn.result!
   return <div className="cn-tally">
     {TEAMS.map(team => {
       const r = result[team]
+      const clue = sides[team].clue
       return <div key={team} className={'cn-tally-team cn-' + team}>
-        <h3><TeamIcon team={team} /> {NAMES[team]} <b>+{r.points}</b></h3>
+        <h3>
+          <TeamIcon team={team} />
+          <span>{NAMES[team]}</span>
+          <em className="cn-tally-clue">{clue ?? 'Sem pista'}</em>
+          <b>+{r.points}</b>
+        </h3>
+        <p className="cn-tally-targets"><small>Alvos</small><span className="cn-words">
+          {r.targets.map(i => <b key={i} className="target-word">{board[i]}</b>)}
+        </span></p>
         <p><small>Palpites</small><span className="cn-words">
           {r.picks.length ? r.picks.map(i => <b key={i} className={r.hits.includes(i) ? 'ok' : 'miss'}>
             {r.hits.includes(i) ? <Check /> : <X />}{board[i]}</b>) : <i>Nenhum</i>}
@@ -337,19 +648,39 @@ function Tally({ view }: { view: View }) {
 }
 
 function Brief({ view }: { view: View }) {
-  const { cn, step, state, send, connected, byId, team, side, board } = view
+  const { cn, step, state, send, connected, byId, team, side, sides, board } = view
   const me = cn.me
   const name = (uid?: string) => uid === state.me ? 'você' : byId.get(uid ?? '')?.name ?? 'alguém'
-  const enemy = team && NAMES[rival(team)]
+  const enemyTeam = team ? rival(team) : undefined
+  const enemy = enemyTeam && NAMES[enemyTeam]
+  const rivalClue = enemyTeam ? sides[enemyTeam].clue : null
+  const ownClue = team ? sides[team].clue : null
+
   let icon: ReactNode = <Eye />
   let role = 'Assistindo'
   if (me) {
     icon = me.role === 'captain' ? <Star /> : me.role === 'speaker' ? <Megaphone /> : <Search />
     role = me.role === 'captain' ? 'Capitão' : me.role === 'speaker' ? 'Porta-voz' : 'Investigador'
   }
+  const portrait = rolePortrait(me?.role)
+
+  // Clear voice-call speaking badge so nobody accidentally blurts out during silence!
+  let voiceBadge: { talk: boolean; label: string } | null = null
+  if (me && !cn.paused) {
+    if (step === 'hint') voiceBadge = { talk: false, label: 'Silêncio - pensando' }
+    else if (step === 'intercept') voiceBadge = { talk: false, label: 'Silêncio na call' }
+    else if (step === 'guess') {
+      voiceBadge = me.role === 'captain'
+        ? { talk: false, label: 'Silêncio - cara de paisagem' }
+        : { talk: true, label: 'Pode falar na call' }
+    }
+  }
+
   let title: string
   let text: ReactNode
+  let focus: ReactNode = null
   let action: ReactNode = null
+
   if (step === 'reveal') {
     const last = state.round >= cn.rounds
     const tie = total(cn, 'red') === total(cn, 'blue')
@@ -366,7 +697,7 @@ function Brief({ view }: { view: View }) {
     const canCover = short.filter(t => !side || (team !== t && me?.role !== 'captain' && present(side) >= 3))
     title = 'Partida pausada'
     text = <>{short.length > 1 ? 'Os dois times precisam' : 'O time ' + NAMES[short[0]] + ' precisa'} de pelo menos
-      2 pessoas conectadas. O relógio volta quando alguém reconectar ou entrar.</>
+      2 pessoas conectadas. A rodada retoma quando alguém reconectar ou entrar.</>
     if (canCover.length) action = <JoinButtons view={view} teams={canCover} label={t => 'Entrar no ' + NAMES[t]} />
   } else if (!me || !side || !team) {
     const pending = cn.pending[state.me]
@@ -377,54 +708,116 @@ function Brief({ view }: { view: View }) {
   } else if (step === 'hint') {
     if (me.role === 'captain' && !side.sent) {
       title = 'Sua vez de dar a pista'
-      text = <>Uma palavra que ligue as <b>3 palavras destacadas</b>. O time {enemy} também vai ler.</>
+      text = <>Digite <b>1 palavra</b> que ligue seus 3 alvos. O time {enemy} também vai ler!</>
+      if (cn.targets && cn.targets.length > 0) {
+        focus = <div className={'cn-focus-box cn-' + team}>
+          <small>Seus 3 alvos secretos</small>
+          <Words indices={cn.targets} board={board} empty="" />
+        </div>
+      }
       action = <ClueForm view={view} />
     } else if (me.role === 'captain') {
       title = 'Pista enviada'
-      text = <>As duas pistas aparecem juntas. A partir de agora, cara de paisagem.</>
+      text = <>As duas pistas serão reveladas juntas. A partir de agora, cara de paisagem.</>
+      if (cn.myClue) {
+        focus = <div className={'cn-focus-box cn-' + team}>
+          <small>Sua pista secreta</small>
+          <strong className="cn-focus-clue">{cn.myClue}</strong>
+        </div>
+      }
     } else {
-      title = 'Capitães escrevendo'
-      text = <>{name(side.captain)} escreve a pista do seu time. As duas aparecem juntas quando ficarem prontas.</>
+      title = 'Capitães criando pistas'
+      text = <>{name(side.captain)} está escrevendo a pista do seu time. As duas pistas aparecem juntas quando ambos confirmarem.</>
     }
   } else if (step === 'intercept') {
     const aim = cn.intercept ?? null
+    focus = <div className={'cn-focus-box cn-' + enemyTeam}>
+      <small><Crosshair /> Pista do {enemy} (alvo)</small>
+      <strong className={'cn-focus-clue' + (rivalClue ? '' : ' muted')}>
+        {rivalClue ?? 'Sem pista'}
+      </strong>
+    </div>
     if (me.role === 'speaker' && !side.locked) {
       title = 'Intercepte o time ' + enemy
-      text = <>Em silêncio, marque um provável alvo do {enemy} e trave a aposta.</>
+      text = rivalClue
+        ? <>Leia a pista <b>{rivalClue.toUpperCase()}</b> e clique em 1 palavra que você acha que pertence ao {enemy}.</>
+        : <>O time {enemy} não enviou pista. Você pode chutar 1 palavra ou pular esta etapa.</>
       action = <>
-        <p className="cn-current"><small>Aposta</small><Words indices={aim === null ? [] : [aim]} board={board} empty="Nenhuma palavra marcada" /></p>
-        <button className="primary" disabled={!connected || aim === null}
-          onClick={() => send({ type: 'lock', roundId: state.roundId })}>Travar interceptação <LockKeyhole /></button>
+        <p className="cn-current"><small>Aposta</small><Words indices={aim === null ? [] : [aim]} board={board} empty="Clique numa palavra do tabuleiro" /></p>
+        <div className="cn-action-stack">
+          <button className="primary" disabled={!connected || aim === null}
+            onClick={() => {
+              playCodenamesSfx('intercept_lock')
+              send({ type: 'lock', roundId: state.roundId })
+            }}>Travar interceptação <LockKeyhole /></button>
+          {(cn.pace === 'free' || !rivalClue) && (
+            <button type="button" className="quiet cn-skip-btn" disabled={!connected}
+              onClick={() => send({ type: 'skipIntercept', roundId: state.roundId })}>
+              Pular interceptação
+            </button>
+          )}
+        </div>
       </>
     } else {
       title = 'Silêncio na call'
-      text = me.role === 'speaker' ? 'Aposta travada. Agora é esperar o outro time.'
-        : me.role === 'captain' ? <>{name(side.speaker)} escolhe a interceptação do seu time. Capitães não participam.</>
-        : <>Clique numa palavra do {enemy} para sugerir. {name(side.speaker)} decide a aposta.</>
+      text = me.role === 'speaker' ? 'Aposta travada! Aguarde o outro time concluir.'
+        : me.role === 'captain' ? <>{name(side.speaker)} está tentando interceptar o {enemy}. Capitães não ajudam.</>
+        : <>Clique em 1 palavra do {enemy} para sugerir. {name(side.speaker)} trava a aposta final.</>
       action = <p className="cn-current"><small>Aposta do time</small><Words indices={aim === null ? [] : [aim]} board={board} empty="Nenhuma ainda" /></p>
     }
   } else {
     const picks = cn.picks ?? []
+    focus = <div className={'cn-focus-box cn-' + team}>
+      <small>Pista do seu time</small>
+      <strong className={'cn-focus-clue' + (ownClue ? '' : ' muted')}>
+        {ownClue ?? 'Sem pista'}
+      </strong>
+    </div>
     const list = <p className="cn-current"><small>Palpites do time</small><Words indices={picks} board={board} empty="Nenhum ainda" /></p>
     if (me.role === 'speaker' && !side.confirmed) {
       title = 'Registre os palpites'
-      text = 'Ouça o time e escolha até 3 palavras. Vale mudar de ideia até confirmar.'
+      text = <>Debata com o time e clique em até <b>3 palavras</b>. Errar não tira ponto!</>
       action = <>{list}<button className="primary" disabled={!connected || !picks.length}
-        onClick={() => send({ type: 'confirm', roundId: state.roundId })}>
+        onClick={() => {
+          playCodenamesSfx('confirm')
+          send({ type: 'confirm', roundId: state.roundId })
+        }}>
         Confirmar palpites ({picks.length}/{TARGETS}) <Check /></button></>
     } else {
       title = side.confirmed ? 'Palpites confirmados' : me.role === 'captain' ? 'Cara de paisagem' : 'Debatam em voz alta'
-      text = side.confirmed ? 'Agora é esperar o outro time.'
-        : me.role === 'captain' ? 'Você vê as sugestões do time, mas não pode ajudar. Nem suspirar.'
-        : <>Clique para sugerir. {name(side.speaker)} confirma até 3 palavras.</>
+      text = side.confirmed ? 'Agora é aguardar o outro time confirmar.'
+        : me.role === 'captain' ? 'Você vê as escolhas do time, mas não pode dar dica - nem suspirar!'
+        : <>Discuta na call e clique para sugerir. {name(side.speaker)} confirma até 3 palavras (errar não tira ponto).</>
       action = list
     }
   }
-  return <section className="cn-brief">
-    <div className="cn-role">{icon}<span>{role}</span>{team && <TeamChip team={team} />}</div>
+
+  const showHostAdvance = cn.pace === 'free' && isHost(state) && step !== 'reveal' && !cn.paused
+
+  return <section className={'cn-brief' + (team ? ' cn-' + team : '')}>
+    <StepBar step={step} />
+    <div className="cn-role-card">
+      {portrait && <img className="cn-role-art" src={portrait} alt="" />}
+      <div className="cn-role-meta">
+        <div className="cn-role">{icon}<span>{role}</span>{team && <TeamChip team={team} />}</div>
+        {voiceBadge && (
+          <span className={'cn-voice-pill' + (voiceBadge.talk ? ' can-talk' : ' quiet-mode')}>
+            {voiceBadge.talk ? <Mic /> : <MicOff />}
+            {voiceBadge.label}
+          </span>
+        )}
+      </div>
+    </div>
     <h2>{title}</h2>
+    {focus}
     <div className="cn-text">{text}</div>
     {action}
+    {showHostAdvance && (
+      <button type="button" className="quiet cn-host-advance" disabled={!connected}
+        onClick={() => send({ type: 'advance', roundId: state.roundId })}>
+        <FastForward /> Avançar etapa (anfitrião)
+      </button>
+    )}
   </section>
 }
 
@@ -516,8 +909,13 @@ export function CodenamesFinal({ state, send, connected }: AppProps) {
         </tr>)}</tbody>
       </table>
     </div>}
-    {isHost(state) ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
-      <RotateCcw /> Jogar de novo
-    </button> : <p className="wait">Aguardando {hostName(state)} pedir revanche</p>}
+    {isHost(state) ? <div className="cn-final-actions">
+      <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
+        <RotateCcw /> Jogar de novo
+      </button>
+      <button className="secondary" disabled={!connected} onClick={() => send({ type: 'openMenu' })}>
+        <LayoutGrid /> Trocar jogo
+      </button>
+    </div> : <p className="wait">Aguardando {hostName(state)} pedir revanche</p>}
   </main>
 }
