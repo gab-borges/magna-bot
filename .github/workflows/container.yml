@@ -59,7 +59,12 @@ jobs:
           game=$!
           trap 'kill "$game"' EXIT
           curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/ >/dev/null
-          CHROMIUM="$(command -v google-chrome)" node activity/smoke.mjs
+          set -o pipefail
+          if ! CHROMIUM="$(command -v google-chrome)" node activity/smoke.mjs 2>&1 | tee "$RUNNER_TEMP/smoke.log"; then
+            # Job logs need admin rights, but anyone can read an annotation.
+            echo "::error title=Browser test::$(tail -n 25 "$RUNNER_TEMP/smoke.log" | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          fi
 
       - name: Save demo screenshots for visual review
         if: always()
