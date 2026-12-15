@@ -1,8 +1,8 @@
-# Magna TimeGuessr - Privacy Policy
+# Magna Games - Privacy Policy
 
 Effective: December 14, 2026
 
-Magna TimeGuessr is a free, non-commercial Discord Activity made by a hobbyist
+Magna Games is a free, non-commercial Discord Activity made by a hobbyist
 for a small group of friends. It is maintained in the public repository
 [gab-borges/magna-bot](https://github.com/gab-borges/magna-bot). This policy
 describes what the Activity does with your data.

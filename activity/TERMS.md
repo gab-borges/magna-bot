@@ -1,8 +1,8 @@
-# Magna TimeGuessr - Terms of Service
+# Magna Games - Terms of Service
 
 Effective: December 14, 2026
 
-Magna TimeGuessr is a free, non-commercial Discord Activity made by a hobbyist
+Magna Games is a free, non-commercial Discord Activity made by a hobbyist
 for a small group of friends. It is maintained in the public repository
 [gab-borges/magna-bot](https://github.com/gab-borges/magna-bot). By using it,
 you agree to these terms.

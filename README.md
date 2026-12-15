@@ -89,7 +89,7 @@ fila, ou 2 minutos depois que todo mundo saiu do canal.
 
 ## Magna Games no Discord
 
-A [Activity do Magna](activity/README.md) abre dentro da call em **Apps**. Em **Magna TimeGuessr**, o anfitrião escolhe o jogo da sala. No **TimeGuessr**, marque um lugar e um ano para cada foto. No **Infiltrado**, deem dicas em voz alta e votem em quem recebeu uma palavra diferente. A Activity usa um serviço separado e é opcional. O bot continua funcionando sozinho.
+A [Activity do Magna](activity/README.md) abre dentro da call em **Apps**. O anfitrião escolhe o jogo da sala no menu do **Magna Games**. No **TimeGuessr**, marque um lugar e um ano para cada foto. No **Infiltrado**, deem dicas em voz alta e votem em quem recebeu uma palavra diferente. A Activity usa um serviço separado e é opcional. O bot continua funcionando sozinho.
 
 ## TimeGuessr 🌍
 

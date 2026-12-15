@@ -1,6 +1,6 @@
 # Magna Games
 
-Abra **Magna TimeGuessr** em Apps dentro da call. O anfitrião escolhe **TimeGuessr** ou **Infiltrado** no topo da sala de espera. Ambos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Para trocar depois de uma partida, clique em **Jogar de novo**.
+Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr** ou **Infiltrado** no menu inicial. Ambos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do pódio, use **Jogar de novo** para voltar à sala do mesmo jogo.
 
 ## Infiltrado
 
@@ -25,11 +25,19 @@ Marque uma região e use **Refinar ponto** para centralizar a rua. Clique de nov
 
 O atlas local permanece sob a camada de ruas. A partir do zoom 8, o serviço da partida repassa as imagens visíveis do OpenStreetMap pelo mesmo endereço da Activity. O servidor precisa de acesso HTTPS a `tile.openstreetmap.org`. Não é necessário configurar outra rota no Discord. O cache em memória é compartilhado entre jogadores, limitado a 32 MiB de imagens. Para uso em escala maior, reveja a [política de uso do serviço](https://operations.osmfoundation.org/policies/tiles/).
 
+## Cartão da Activity no Discord
+
+Para atualizar o cartão, abra a **aplicação existente** no [Developer Portal](https://discord.com/developers/applications) e edite **General Information**. Mantenha o ID, as credenciais e o URL Mapping atuais.
+
+- **Name**: Magna Games
+- **App Icon**: [magna-games.png](public/magna-games.png) (512 × 512). A abertura e o menu usam a [versão WebP](public/magna-games.webp) da mesma arte.
+- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando.
+
 ## Teste dentro do Discord
 
 A [regra para Activities não verificadas](https://support-dev.discord.com/hc/en-us/articles/26576097154199-What-are-Verified-and-Unverified-Activities) exige servidor com menos de 25 membros no total. Com 33, a WG excede o limite mesmo em um canal privado. Para manter o teste privado, use um servidor menor. Para a WG, consulte a [lista de requisitos em App Verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified). A verificação amplia a visibilidade. Discovery é uma opção separada. A lista GAME_GUILDS continua restringindo as partidas no serviço. Reveja permissões das fotos antes de distribuir o jogo a um público mais amplo.
 
-1. No [Developer Portal](https://discord.com/developers/applications), crie uma aplicação separada chamada **Magna TimeGuessr**. Assim o registro dos comandos do bot não interfere no comando de abertura da Activity. Deixe a ativação de Activities para depois do Root Mapping. Em **OAuth2 > Redirects**, adicione `https://127.0.0.1`, conforme o [guia do Discord](https://docs.discord.com/developers/activities/building-an-activity). Deixe Discovery desligado.
+1. No [Developer Portal](https://discord.com/developers/applications), crie uma aplicação separada chamada **Magna Games**. Assim o registro dos comandos do bot não interfere no comando de abertura da Activity. Deixe a ativação de Activities para depois do Root Mapping. Em **OAuth2 > Redirects**, adicione `https://127.0.0.1`, conforme o [guia do Discord](https://docs.discord.com/developers/activities/building-an-activity). Deixe Discovery desligado.
 2. Ative **Configurações de usuário > Avançado > Modo desenvolvedor** no Discord. Copie o ID do servidor pessoal pelo menu do servidor. Em um terminal local, a partir da raiz, crie um arquivo privado, uma única vez.
 
 ```sh
@@ -55,7 +63,7 @@ podman run --rm --name magna-timeguessr-teste \
 cloudflared tunnel --url http://127.0.0.1:8787
 ```
 
-6. Em **Activities > URL Mappings**, mapeie `/` para o hostname temporário recebido, sem `https://`. O endereço precisa permitir WebSocket. Salve o Root Mapping. Em **Activities > Settings**, ative **Enable Activities**, mantenha o comando de abertura padrão e salve. Abra uma call no servidor pessoal e selecione **Apps > Magna TimeGuessr**. Autorize a identidade quando solicitado. Os outros jogadores entram na atividade já aberta, sem navegador externo e sem VPN.
+6. Em **Activities > URL Mappings**, mapeie `/` para o hostname temporário recebido, sem `https://`. O endereço precisa permitir WebSocket. Salve o Root Mapping. Em **Activities > Settings**, ative **Enable Activities**, mantenha o comando de abertura padrão e salve. Abra uma call no servidor pessoal e selecione **Apps > Magna Games**. Autorize a identidade quando solicitado. Os outros jogadores entram na atividade já aberta, sem navegador externo e sem VPN.
 7. [Convide os amigos pelo menu App Testers](https://support-dev.discord.com/hc/en-us/articles/21204493235991-How-Can-Users-Discover-and-Play-My-Activity). Cada um deve aceitar por e-mail, ativar o Modo desenvolvedor e, em Avançado, habilitar Application Test Mode com o ID da aplicação. O convite da sala não substitui essa autorização.
 8. Remova o mapeamento temporário ao terminar e encerre o túnel e o container. O hostname muda quando o túnel reinicia. O servidor mantém partidas em memória e grava o histórico de fotos em seu próprio volume.
 
