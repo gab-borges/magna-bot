@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { testInfiltrado } from './infiltrado-test.mjs'
 import { testTribunal } from './tribunal-test.mjs'
 import { testCodenames } from './codenames-test.mjs'
+import { testQuemDisse } from './quemdisse-test.mjs'
 import { testEmbedded } from './embedded-test.mjs'
 import { checkBoard, mockStreets, refinePoint } from './board-test.mjs'
 import { chromium } from 'playwright-core'
@@ -39,7 +40,7 @@ try {
   const guest = await player('Ana', 390, 844)
   await host.getByText('2 pessoas na sala').waitFor()
   await guest.getByText('Aguardando Bia escolher um jogo').waitFor()
-  assert.equal(await guest.locator('.game-tile:disabled').count(), 4)
+  assert.equal(await guest.locator('.game-tile:disabled').count(), 5)
   await snapshot(host, 'menu')
   await snapshot(guest, 'menu-celular')
   await host.getByRole('button', {name: 'TimeGuessr', exact: true}).click()
@@ -83,8 +84,9 @@ try {
   await testInfiltrado(host, guest, player)
   await testTribunal(host, guest, player)
   await testCodenames(host, guest, player)
+  await testQuemDisse(host, guest, player)
   assert.deepEqual(errors, [])
-  console.log('OK: TimeGuessr, Infiltrado, Tribunal da WG, Codenames and Discord embedded menu.')
+  console.log('OK: TimeGuessr, Infiltrado, Tribunal da WG, Codenames, Quem disse isso? and Discord embedded menu.')
 } finally {
   await browser.close()
 }
