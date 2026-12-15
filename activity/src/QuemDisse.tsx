@@ -1312,12 +1312,12 @@ export function QuemFinal({ state, send, connected }: AppProps) {
 
   const finalStinger = useMemo<StingerSpec>(() => ({
     id: 'final:' + state.roundId,
-    eyebrow: 'Sessão encerrada',
+    eyebrow: 'Encerrado',
     title: 'Fim de jogo!',
-    badge: quem.scored && scores.length ? 'Placar final' : 'Fim da sessão',
+    badge: 'Confira os destaques',
     portrait: '/quem-logo.webp',
     accent: 'gold',
-  }), [state.roundId, quem.scored, scores.length])
+  }), [state.roundId])
 
   return <main className="shell final qd-final">
     <PhaseStinger spec={finalStinger} />

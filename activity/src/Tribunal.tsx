@@ -946,7 +946,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
   const stinger: StingerSpec | null = phase === 'reveal' && verdict
     ? {
         id: `${roundId}:verdict:${verdict.convicted ? 'g' : 'i'}`,
-        eyebrow: 'Veredito do Magna',
+        eyebrow: 'Decisão do júri',
         title: verdict.convicted ? 'Culpado!' : verdict.tie ? 'Absolvido!' : 'Inocente!',
         badge: formatVerdictTally(verdict),
         portrait: verdict.convicted ? '/tribunal-guilty.webp' : '/tribunal-innocent.webp',
