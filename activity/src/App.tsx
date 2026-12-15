@@ -11,11 +11,17 @@ import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
 import { SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
+import {
+  TribunalAudioControl, TribunalAudioSync, TribunalFinal, TribunalHero,
+  TribunalInstructions, TribunalRound, tribunalPlayerLimit, tribunalStageLabel,
+} from './Tribunal'
+import { playCourtSfx } from './tribunalAudio'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
 import './infiltrado.css'
+import './tribunal.css'
 import './menu.css'
 
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
@@ -57,7 +63,9 @@ function Modal({ title, children, onClose }: {
 // While players load the photo, the clock is paused at the full round time.
 const Deadline = createContext({ end: 0, paused: false })
 
-function Timer({ state }: { state: State }) {
+function Timer({ state, totalSeconds, onUrgentTick }: {
+  state: State; totalSeconds?: number; onUrgentTick?: (secs: number) => void
+}) {
   const { end, paused } = useContext(Deadline)
   const left = () => paused ? state.remaining : Math.max(0, end - performance.now())
   const [ms, setMs] = useState(left)
@@ -68,20 +76,43 @@ function Timer({ state }: { state: State }) {
     return () => window.clearInterval(timer)
   }, [end, paused])
   const secs = Math.ceil(ms / 1000)
+  const lastTick = useRef<number | null>(null)
+  useEffect(() => {
+    if (!onUrgentTick || paused) {
+      lastTick.current = null
+      return
+    }
+    if (secs <= 10 && secs > 0) {
+      if (lastTick.current !== secs) {
+        lastTick.current = secs
+        onUrgentTick(secs)
+      }
+    } else {
+      lastTick.current = null
+    }
+  }, [secs, paused, onUrgentTick])
+  const total = totalSeconds ?? state.settings.seconds
+  const urgentAt = total <= 20 ? 5 : 10
   const pad = (n: number) => String(n).padStart(2, '0')
   return <>
-    <span className={'timer' + (secs <= 10 ? ' urgent' : '')} role="timer">
+    <span className={'timer' + (secs <= urgentAt ? ' urgent' : '')} role="timer">
       <Clock3 />{pad(Math.floor(secs / 60))}:{pad(secs % 60)}
     </span>
-    <div className="time-line"><span style={{ width: (100 * ms / (state.settings.seconds * 1000)) + '%' }} /></div>
+    <div className="time-line"><span style={{ width: (total > 0 ? Math.min(100, 100 * ms / (total * 1000)) : 0) + '%' }} /></div>
   </>
+}
+
+const playTribunalTick = () => playCourtSfx('tick')
+
+function TribunalTimer({ state }: { state: State }) {
+  return <Timer state={state} totalSeconds={state.tribunal!.stageSeconds} onUrgentTick={playTribunalTick} />
 }
 
 function Header({ state, send, connected }: AppProps) {
   const [modal, setModal] = useState<'rules' | 'stop' | null>(null)
-  const { spy } = state
+  const { spy, tribunal } = state
   const inGame = !['lobby', 'loading', 'final'].includes(state.phase)
-  const rounds = spy?.rounds ?? state.settings.rounds
+  const rounds = spy?.rounds ?? tribunal?.rounds ?? state.settings.rounds
   const close = () => setModal(null)
   const map = state.settings.location === 'map'
   return <header>
@@ -89,24 +120,33 @@ function Header({ state, send, connected }: AppProps) {
       <div className="brand">
         {spy
           ? <span className="brand-mark spy-mark"><img src="/infiltrado-logo.webp" alt="" /></span>
-          : <img className="brand-mark" src="/logo-mark.webp" alt="" />}
+          : tribunal
+            ? <span className="brand-mark tribunal-mark"><img src="/tribunal-logo.webp" alt="" /></span>
+            : <img className="brand-mark" src="/logo-mark.webp" alt="" />}
         <span className="brand-lockup">
-          <strong>{spy ? 'Infiltrado' : <>Time<span>Guessr</span></>}</strong>
+          <strong>{spy ? 'Infiltrado' : tribunal ? <>Tribunal <span>da WG</span></> : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
       {inGame && <div className="round">
-        <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>
+        <span>{tribunal ? 'Caso' : 'Rodada'} {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>
         <div className="progress" aria-hidden>
           {Array.from({ length: rounds }, (_, i) =>
             <i key={i} className={i < state.round ? 'lit' : ''} />)}
         </div>
-        {state.phase === 'playing' ? <Timer state={state} /> : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
+        {state.phase === 'playing'
+          ? <Timer state={state} />
+          : tribunal
+            ? (state.phase === 'trial' && tribunal.stage !== 'prep' && tribunal.timed && tribunal.stageSeconds > 0
+              ? <TribunalTimer state={state} />
+              : <b>{tribunalStageLabel(state.phase, tribunal.stage)}</b>)
+            : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
         {state.phase === 'lobby' && isHost(state) &&
-          <button className="quiet change-game" disabled={!connected} onClick={() => send({type: 'openMenu'})}>
-            <LayoutGrid /> Trocar jogo
+          <button className="quiet change-game" aria-label="Trocar jogo" title="Trocar jogo" disabled={!connected} onClick={() => send({type: 'openMenu'})}>
+            <LayoutGrid /><span>Trocar jogo</span>
           </button>}
+        {tribunal && <TribunalAudioControl />}
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
           <CircleHelp /><span>Como jogar</span>
         </button>
@@ -116,7 +156,7 @@ function Header({ state, send, connected }: AppProps) {
       </div>
     </div>
     {modal === 'rules' && <Modal title="Como jogar" onClose={close}>
-      {spy ? <SpyInstructions mode={spy.mode} /> : <section className="instructions">
+      {spy ? <SpyInstructions mode={spy.mode} /> : tribunal ? <TribunalInstructions /> : <section className="instructions">
         <div><ImageIcon /><p><b>Procure pistas na foto</b>
           Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
         <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
@@ -172,10 +212,19 @@ function Stepper({ name, value, min, max, step = 1, onChange, unit = '' }: {
 }
 
 function Lobby({ state, send, connected, error, invite }: AppProps) {
-  const { players, spy } = state
-  const limit = spy && playerLimit(players)
+  const { players, spy, tribunal } = state
+  const limit = spy ? playerLimit(players) : tribunal ? tribunalPlayerLimit(players) : ''
   function spySettings(mode: 'similar' | 'blank', rounds: number) {
     send({ type: 'spySettings', mode, rounds })
+  }
+  function tribunalSettings(patch: Partial<{ rounds: number; twists: boolean; timed: boolean }>) {
+    if (!tribunal) return
+    send({
+      type: 'tribunalSettings',
+      rounds: patch.rounds ?? tribunal.rounds,
+      twists: patch.twists ?? tribunal.twists,
+      timed: patch.timed ?? tribunal.timed,
+    })
   }
   const host = isHost(state)
   // Consecutive clicks can precede the first server echo. Compose them locally.
@@ -193,8 +242,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     setPending(next)
     send({ type: 'configure', settings: next })
   }
-  return <main className={spy ? 'shell lobby spy-lobby' : 'shell lobby'}>
-    {spy ? <SpyHero /> : <section className="hero">
+  return <main className={spy ? 'shell lobby spy-lobby' : tribunal ? 'shell lobby tribunal-lobby' : 'shell lobby'}>
+    {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : <section className="hero">
       <div className="hero-art" aria-hidden="true">
         <img src="/banner.webp" alt="" />
       </div>
@@ -227,6 +276,34 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
             <h3>Rodadas</h3>
             <Stepper name="rodadas" value={spy.rounds} min={1} max={10}
               onChange={n => spySettings(spy.mode, n)} />
+          </div>
+        </fieldset> : tribunal ? <fieldset disabled={!host || !connected}>
+          <div className="tribunal-rounds">
+            <h3>Casos</h3>
+            <Stepper name="casos" value={tribunal.rounds} min={1} max={10}
+              onChange={n => tribunalSettings({ rounds: n })} />
+          </div>
+          <div>
+            <h3>Reviravoltas</h3>
+            <div className="toggle">
+              <button aria-pressed={tribunal.twists}
+                onClick={() => tribunalSettings({ twists: true })}>Ativadas</button>
+              <button aria-pressed={!tribunal.twists}
+                onClick={() => tribunalSettings({ twists: false })}>Desativadas</button>
+            </div>
+            <p className="tribunal-hint">A Magna abre uma prova surpresa antes das alegações finais.</p>
+          </div>
+          <div>
+            <h3>Cronômetro</h3>
+            <div className="toggle">
+              <button aria-pressed={tribunal.timed}
+                onClick={() => tribunalSettings({ timed: true })}>Oficial</button>
+              <button aria-pressed={!tribunal.timed}
+                onClick={() => tribunalSettings({ timed: false })}>Livre</button>
+            </div>
+            <p className="tribunal-hint">{tribunal.timed
+              ? 'Preparo sem tempo. Falas de 1m a 1m30s, 2m no júri e 45s na reviravolta.'
+              : 'Sem relógio, no ritmo da call.'}</p>
           </div>
         </fieldset> : <fieldset disabled={!host || !connected}>
           <div>
@@ -272,8 +349,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
         <Invite connected={connected} invite={invite} />
         {limit && <small>{limit}</small>}
         {host ? <button className="primary" disabled={!connected || !!limit} onClick={() => send({ type: 'start' })}>
-          <Play fill="currentColor" /> Iniciar partida
-        </button> : <p className="wait">Aguardando {hostName(state)} iniciar a partida</p>}
+          <Play fill="currentColor" /> {tribunal ? 'Iniciar sessão' : 'Iniciar partida'}
+        </button> : <p className="wait">Aguardando {hostName(state)} iniciar {tribunal ? 'a sessão' : 'a partida'}</p>}
       </section>
     </div>
   </main>
@@ -494,11 +571,14 @@ export default function App(props: AppProps) {
   const ahead = state.phase === 'reveal' || state.phase === 'playing' && !state.waiting ? state.next : null
   useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
-  return <div className={'app phase-' + (spyRound ? 'spy' : state.phase)}>
+  const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
+  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : 'timeguessr'
+  return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : state.phase) + (state.tribunal ? ' game-tribunal' : '')}>
     <Deadline value={deadline}>
-      {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + !!state.spy} {...props} />}
+      {state.tribunal && <TribunalAudioSync state={state} />}
+      {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + gameKey} {...props} />}
       {message && <div role="alert">{message}</div>}
-      {state.phase === 'lobby' && <Lobby key={state.spy ? "infiltrado" : "timeguessr"} {...props} />}
+      {state.phase === 'lobby' && <Lobby key={gameKey} {...props} />}
       {state.phase === 'loading' && <main className="preparing">
         <img className="splash-logo" src="/logo.webp" alt="" />
         <div className="preparing-status">
@@ -508,8 +588,9 @@ export default function App(props: AppProps) {
       </main>}
       {state.phase === 'playing' && <Round key={state.roundId} {...props} />}
       {spyRound && <SpyRound key={state.roundId} {...props} />}
-      {!state.spy && state.phase === 'reveal' && <Reveal {...props} />}
-      {state.phase === 'final' && <Final {...props} />}
+      {tribunalRound && <TribunalRound key={state.roundId} {...props} />}
+      {!state.spy && !state.tribunal && state.phase === 'reveal' && <Reveal {...props} />}
+      {state.phase === 'final' && (state.tribunal ? <TribunalFinal {...props} /> : <Final {...props} />)}
     </Deadline>
   </div>
 }

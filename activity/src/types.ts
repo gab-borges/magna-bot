@@ -17,10 +17,82 @@ export type Spy = {
     totals: Record<string, number>; caught: boolean; tie: boolean
   }
 }
+export type TribunalRole = 'prosecutor' | 'defendant' | 'defense' | 'jury' | 'spectator'
+export type TribunalStage =
+  | 'prep'
+  | 'prosecution'
+  | 'defendant'
+  | 'defense'
+  | 'interrogation'
+  | 'twist_prosecution'
+  | 'twist_defense'
+
+export type TribunalCards = {
+  evidence: [string, string]
+  confession: string
+  thesis: string
+  phrase: string
+}
+
+export type TribunalSecret =
+  | { role: 'prosecutor'; evidence: [string, string] }
+  | { role: 'defendant'; confession: string }
+  | { role: 'defense'; thesis: string; phrase: string }
+  | { role: 'jury' }
+  | { role: 'spectator' }
+
+export type TribunalVerdict = {
+  guilty: number
+  innocent: number
+  convicted: boolean
+  tie: boolean
+  sentence: string
+  winners: string[]
+}
+
+export type TribunalHistoryItem = {
+  caseNumber: number
+  title: string
+  category: string
+  defendantRole: string
+  charge: string
+  accusation: string
+  roles: { prosecutor: string; defendant: string; defense: string }
+  verdict: TribunalVerdict
+  twist?: string | null
+}
+
+export type Tribunal = {
+  rounds: number
+  twists: boolean
+  timed: boolean
+  stage: TribunalStage | null
+  stageSeconds: number
+  speaker: string | null
+  case?: {
+    number: number
+    id: string
+    title: string
+    category: string
+    defendantRole: string
+    charge: string
+    accusation: string
+  }
+  roles?: { prosecutor: string; defendant: string; defense: string; jury: string[] }
+  ready?: string[]
+  secret?: TribunalSecret
+  twist?: string | null
+  revealedCards?: TribunalCards
+  voted?: string[]
+  myVote?: 'guilty' | 'innocent' | null
+  verdict?: TribunalVerdict
+  history: TribunalHistoryItem[]
+}
 export type State = {
   spy?: Spy
+  tribunal?: Tribunal
   type: 'state'; me: string; host: string
-  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'reveal' | 'final'
+  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -33,10 +105,16 @@ export type State = {
 }
 export type Action =
   | { type: 'openMenu' }
-  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' }
+  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' | 'tribunal' }
   | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
   | { type: 'clue'; speaker: string; roundId: string }
   | { type: 'vote'; target: string; roundId: string }
+  | { type: 'tribunalSettings'; rounds: number; twists: boolean; timed: boolean }
+  | { type: 'tribunalReady'; roundId: string }
+  | { type: 'tribunalSwapCase'; roundId: string }
+  | { type: 'tribunalAdvance'; roundId: string; stage: TribunalStage }
+  | { type: 'tribunalVote'; roundId: string; verdict: 'guilty' | 'innocent' }
+  | { type: 'tribunalCloseVote'; roundId: string }
   | { type: 'configure'; settings: Settings }
   | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }

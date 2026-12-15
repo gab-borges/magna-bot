@@ -20,6 +20,8 @@ const games = [
     description: 'Descubra onde e em que ano a foto foi tirada.' },
   { id: 'infiltrado', title: 'Infiltrado', cover: '/infiltrado-banner.webp', players: '3 a 12 jogadores',
     description: 'Dê pistas na call e descubra quem está blefando.' },
+  { id: 'tribunal', title: 'Tribunal da WG', cover: '/tribunal-banner.webp', players: '4 a 12 jogadores',
+    description: 'Defenda o indefensável no banco dos réus e convença o júri.' },
 ] as const
 
 export default function GameMenu({ state, send, connected, invite }: AppProps) {

@@ -1,0 +1,2024 @@
+/* Tribunal da WG - courtroom atmosphere, role clarity, audio popover, dossier checklists, and 5-viewport layout */
+
+.app.game-tribunal {
+  background-color: #091220;
+  background-image:
+    linear-gradient(180deg, rgba(10, 16, 28, 0.84) 0%, rgba(12, 16, 27, 0.78) 46%, rgba(8, 13, 24, 0.9) 100%),
+    radial-gradient(ellipse 68% 48% at 80% 8%, rgba(124, 34, 52, 0.28), transparent 66%),
+    radial-gradient(ellipse 52% 42% at 14% 92%, rgba(229, 179, 90, 0.1), transparent 66%),
+    url("/tribunal-courtroom-bg.webp");
+  background-size: auto, auto, auto, cover;
+  background-position: center, center, center, center 35%;
+  background-repeat: no-repeat;
+}
+
+.phase-tribunal {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.phase-tribunal header .shell {
+  width: calc(100% - 2 * var(--pad));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.tribunal-mark {
+  overflow: hidden;
+  background: #2b121c;
+}
+.tribunal-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Header Audio Controls & Popover */
+.audio-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.audio-btn {
+  white-space: nowrap;
+}
+.audio-btn.is-muted {
+  color: var(--muted);
+}
+.audio-btn.is-muted svg {
+  color: #ff8e88;
+}
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(252px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-brass-strong);
+  background: linear-gradient(165deg, rgba(28, 18, 30, 0.98) 0%, rgba(12, 24, 42, 0.99) 100%);
+  box-shadow: 0 18px 44px rgba(3, 8, 18, 0.78), inset 0 1px 0 rgba(253, 234, 160, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: enter .14s ease-out;
+}
+.audio-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.audio-pop-head strong {
+  font: 700 13px var(--display);
+  color: var(--ivory-cream);
+}
+.audio-master-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: 700 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border: 1px solid rgba(159, 179, 200, 0.28);
+  background: rgba(9, 20, 36, 0.72);
+  color: var(--muted);
+}
+.audio-master-pill svg { width: 13px; height: 13px }
+.audio-master-pill.is-on {
+  color: var(--mint);
+  border-color: rgba(110, 231, 168, 0.42);
+  background: rgba(23, 63, 51, 0.56);
+}
+.audio-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.audio-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(9, 20, 36, 0.72);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.audio-toggle-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.audio-toggle-row svg { width: 14px; height: 14px; color: var(--gold-bright) }
+.audio-toggle-row[aria-pressed=true] {
+  border-color: var(--line-brass-strong);
+  background: rgba(44, 28, 36, 0.62);
+  color: var(--ivory-cream);
+}
+.audio-state {
+  font: 800 10px var(--mono);
+  color: var(--muted);
+}
+.audio-state.is-on {
+  color: var(--gold-bright);
+}
+.audio-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.audio-volume-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.audio-volume-head b {
+  font: 700 11.5px var(--mono);
+  color: var(--gold-bright);
+}
+.audio-volume input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.audio-volume input[type=range]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--gold-deep) 0%,
+    var(--gold-bright) var(--vol, 45%),
+    var(--bg-void) var(--vol, 45%),
+    #162B45 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(229, 181, 86, 0.28);
+}
+.audio-volume input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFF6D2 0%, #F8D67B 45%, #C98B33 100%);
+  border: 2px solid var(--bg-void);
+  box-shadow: 0 0 0 1.5px var(--gold-bright);
+}
+.audio-volume input[type=range]::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-void);
+  border: 1px solid rgba(229, 181, 86, 0.28);
+}
+.audio-volume input[type=range]::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+}
+.audio-volume input[type=range]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFF6D2 0%, #F8D67B 45%, #C98B33 100%);
+  border: 2px solid var(--bg-void);
+  box-shadow: 0 0 0 1.5px var(--gold-bright);
+}
+.audio-now-playing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(243, 196, 107, 0.22);
+  background: rgba(9, 20, 36, 0.72);
+}
+.audio-track-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.audio-track-copy small {
+  font: 700 9.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--gold-bright);
+}
+.audio-track-copy strong {
+  font-size: 12px;
+  color: var(--ivory-cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audio-next-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line-brass);
+  background: rgba(44, 28, 36, 0.68);
+  color: var(--gold-bright);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.audio-next-btn svg { width: 13px; height: 13px }
+.audio-next-btn:hover {
+  border-color: var(--gold-highlight);
+  background: rgba(68, 36, 48, 0.85);
+}
+
+/* Lobby Hero & Rules */
+.tribunal-hero {
+  min-height: clamp(204px, 34dvh, 290px);
+  background:
+    radial-gradient(ellipse at 78% 58%, rgba(114, 32, 48, 0.52) 0, transparent 56%),
+    linear-gradient(115deg, #1b0f1b 0%, #0b1628 54%, #3c1724 100%);
+  border-color: rgba(243, 196, 107, 0.36);
+}
+.tribunal-hero .hero-copy { max-width: 58% }
+.tribunal-hero h1 span { white-space: nowrap }
+.tribunal-hero p { text-wrap: balance }
+.tribunal-art {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 74% 34%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 8%, rgba(0, 0, 0, 0.45) 38%, #000 62%);
+  mask-image: linear-gradient(90deg, transparent 8%, rgba(0, 0, 0, 0.45) 38%, #000 62%);
+}
+.tribunal-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(14, 16, 30, 0.92) 34%, rgba(14, 16, 30, 0.42) 52%, transparent 72%);
+}
+
+.tribunal-hint {
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.tribunal-rounds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.tribunal-rounds h3 { margin: 0 }
+.tribunal-rounds .stepper { width: 156px; flex: none }
+.tribunal-lobby .panel {
+  border-top-color: rgba(243, 196, 107, 0.32);
+  background: linear-gradient(180deg, rgba(26, 28, 46, 0.84) 0%, rgba(14, 26, 44, 0.94) 100%);
+  backdrop-filter: blur(8px);
+}
+@media (min-width: 661px) and (min-height: 651px) {
+  .tribunal-lobby .players {
+    flex: 1 1 auto;
+    max-height: clamp(100px, 100dvh - 600px, 265px);
+  }
+}
+
+/* Main Courtroom 2-Column Board */
+.tribunal-board {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.92fr);
+  gap: var(--gap);
+  padding-block: var(--gap);
+  animation: enter .22s ease-out;
+}
+.tribunal-panel {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border: 1px solid var(--line-brass);
+  border-radius: 16px;
+  background:
+    linear-gradient(155deg, rgba(48, 22, 34, 0.56) 0%, rgba(16, 30, 50, 0.9) 48%, rgba(10, 21, 38, 0.95) 100%);
+  backdrop-filter: blur(8px);
+  padding: clamp(14px, 1.7vw, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  box-shadow: 0 16px 40px rgba(3, 8, 18, 0.52), inset 0 1px 0 rgba(253, 234, 160, 0.1);
+}
+
+/* Left Column: Case Dossier, Cast Strip, Stages, Voting, Verdict */
+.dossier-header {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(243, 196, 107, 0.24);
+}
+.dossier-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.case-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--gold-bright);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.case-number svg { width: 14px; height: 14px }
+.category-pill {
+  font: 700 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--ivory-cream);
+  background: rgba(161, 42, 52, 0.28);
+  border: 1px solid rgba(243, 196, 107, 0.34);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.swap-inline {
+  margin-left: auto;
+  padding: 3px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+}
+.swap-inline svg { width: 14px; height: 14px }
+.case-title {
+  font: 800 clamp(18px, 2.1vw, 26px)/1.14 var(--serif);
+  letter-spacing: .01em;
+  color: var(--ivory-cream);
+}
+
+/* Cast Strip: Connects real friends to courtroom characters */
+.cast-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(9, 19, 34, 0.72);
+  border: 1px solid rgba(243, 196, 107, 0.22);
+}
+.cast-defendant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 210px;
+}
+.cast-defendant .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12.5px;
+  border: 1.5px solid rgba(248, 214, 123, 0.52);
+}
+.cast-defendant-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cast-kicker {
+  font: 700 9.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--gold-bright);
+}
+.cast-defendant-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.cast-defendant-line strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.cast-role-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ivory-cream);
+  background: rgba(229, 179, 90, 0.14);
+  border: 1px solid rgba(243, 196, 107, 0.34);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.cast-counsel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.cast-mini b {
+  font-weight: 700;
+}
+.cast-mini.prosecutor b { color: #ff9994 }
+.cast-mini.defense b { color: #96cbff }
+
+.tribunal-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4f6e transparent;
+}
+.tribunal-scroll > * { flex: none }
+
+/* Stage Stepper with Player Names */
+.stage-stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.stage-stepper li {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgba(9, 20, 36, 0.68);
+  border: 1px solid rgba(159, 179, 200, 0.14);
+}
+.stage-stepper .step-label {
+  font: 700 10.5px var(--mono);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.stage-stepper .step-actor {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  opacity: .82;
+}
+.stage-stepper li.done {
+  color: var(--ink-soft);
+  border-color: rgba(229, 179, 90, 0.28);
+  background: rgba(229, 179, 90, 0.1);
+}
+.stage-stepper li.active {
+  color: #181006;
+  background: linear-gradient(180deg, #f8d67b 0%, #e5b35a 100%);
+  border-color: var(--gold-highlight);
+  box-shadow: 0 0 14px rgba(248, 214, 123, 0.28);
+}
+.stage-stepper li.active .step-actor {
+  color: #2b1804;
+  opacity: .92;
+}
+
+/* Structured Autos do Processo Card */
+.accusation-box,
+.autos-card {
+  background: linear-gradient(135deg, rgba(245, 230, 196, 0.08) 0%, rgba(16, 26, 44, 0.78) 100%);
+  border: 1px solid rgba(243, 196, 107, 0.28);
+  border-left: 3px solid var(--gold-mid);
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.autos-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.accusation-box small,
+.autos-card small {
+  font: 700 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--gold-bright);
+}
+.accusation-box p,
+.autos-card p {
+  color: var(--ivory-cream);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.autos-charge {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(161, 42, 52, 0.22);
+  border: 1px solid rgba(229, 98, 76, 0.38);
+}
+.autos-charge small {
+  color: #ffaaa5;
+}
+.autos-charge strong {
+  color: #fff3eb;
+  font: 700 14px/1.35 var(--display);
+}
+.golden-rule-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(243, 196, 107, 0.24);
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  color: var(--parchment-light) !important;
+}
+.golden-rule-note svg {
+  width: 14px;
+  height: 14px;
+  color: var(--gold-bright);
+  flex: none;
+  margin-top: 2px;
+}
+.accusation-box.compact { padding: 8px 12px; gap: 4px }
+.accusation-box.compact p { font-size: 13px; line-height: 1.4 }
+.compact-charge {
+  color: #ffc2bd;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+/* Twist Envelope Banner */
+.twist-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(235, 114, 96, 0.55);
+  background: linear-gradient(125deg, #3b141f 0%, #24101c 62%, #190d16 100%);
+  box-shadow: 0 10px 26px rgba(95, 18, 28, 0.35), inset 0 1px 0 rgba(255, 196, 160, 0.16);
+  padding: 12px 14px;
+  animation: enter .28s ease-out;
+}
+.twist-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 52%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% 52%;
+  opacity: .42;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 52%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 52%);
+}
+.twist-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.twist-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 11.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: #ffb894;
+}
+.twist-tag svg { width: 15px; height: 15px; color: #ff7a70 }
+.twist-copy p {
+  color: #fff3e6;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.48;
+}
+
+/* Illustrated Live Stage Spotlight ("AGORA NA CALL") */
+.stage-cue {
+  border-radius: 12px;
+  background: rgba(9, 20, 36, 0.78);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stage-cue.your-turn {
+  border-color: var(--gold-bright);
+  background: linear-gradient(135deg, rgba(229, 179, 90, 0.2) 0%, rgba(36, 22, 34, 0.86) 52%, rgba(13, 25, 44, 0.92) 100%);
+  box-shadow: 0 0 0 1px rgba(248, 214, 123, 0.24), 0 8px 24px rgba(201, 139, 51, 0.16);
+}
+.cue-art {
+  flex: none;
+  width: 82px;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(248, 214, 123, 0.36);
+  background: #140d18;
+  box-shadow: 0 6px 16px rgba(4, 9, 20, 0.45);
+}
+.cue-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cue-body {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cue-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.cue-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cue-overline {
+  font: 700 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--gold-bright);
+}
+.stage-cue h2 {
+  font-size: clamp(15.5px, 1.55vw, 19px);
+  color: var(--ink);
+}
+.cue-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cue-desc {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.cue-personal-tip {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--gold-highlight);
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(248, 214, 123, 0.09);
+  border: 1px solid rgba(248, 214, 123, 0.24);
+}
+.untimed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 11px var(--mono);
+  color: var(--gold-highlight);
+  background: rgba(229, 179, 90, 0.15);
+  border: 1px solid rgba(248, 214, 123, 0.36);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.untimed-pill svg { width: 12px; height: 12px }
+.ready-pill {
+  font: 700 11px var(--mono);
+  color: var(--mint);
+  background: rgba(110, 231, 168, 0.12);
+  border: 1px solid rgba(110, 231, 168, 0.32);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.turn-badge.is-you {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fdeaa0 0%, #e5b35a 100%);
+  color: #1a1004;
+  font: 800 11px var(--mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  box-shadow: 0 0 18px rgba(248, 214, 123, 0.42);
+  animation: turnPulse 1.9s ease-in-out infinite;
+}
+.turn-badge.is-you svg { width: 13px; height: 13px }
+@keyframes turnPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(248, 214, 123, 0.32) }
+  50% { box-shadow: 0 0 22px rgba(253, 234, 160, 0.65) }
+}
+.speaker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
+  background: rgba(248, 214, 123, 0.14);
+  border: 1px solid var(--line-brass-strong);
+  color: var(--gold-highlight);
+  font-size: 12.5px;
+}
+.speaker-chip strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speaker-chip .avatar { width: 22px; height: 22px; font-size: 10.5px }
+.speaker-chip svg { width: 14px; height: 14px; color: var(--gold-bright); flex: none }
+
+/* Verdict Vote Banner & Revealed Cards */
+.vote-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vote-kicker, .verdict-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--gold-bright);
+}
+.vote-kicker svg { width: 15px; height: 15px }
+.vote-banner h2 { font-size: clamp(17px, 1.7vw, 21px) }
+.vote-banner p { color: var(--ink-soft); font-size: 13.5px }
+
+.revealed-cards {
+  display: grid;
+  gap: 9px;
+}
+.revealed-card {
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(9, 19, 34, 0.78);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.revealed-card.prosecutor { border-left: 3px solid #e5624c }
+.revealed-card.defendant { border-left: 3px solid #e5b35a }
+.revealed-card.defense { border-left: 3px solid #76a9db }
+.revealed-card.twist-note {
+  border-left: 3px solid #ff7a70;
+  background: rgba(59, 20, 31, 0.45);
+}
+.revealed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.revealed-card ol {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.revealed-card p {
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.revealed-phrase {
+  margin: 2px 0 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(248, 214, 123, 0.1);
+  border: 1px dashed rgba(248, 214, 123, 0.36);
+  color: var(--gold-highlight);
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* Verdict Reveal Showcase */
+.verdict-hero {
+  display: grid;
+  grid-template-columns: minmax(112px, 178px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-brass);
+  background: linear-gradient(135deg, rgba(48, 18, 28, 0.72), rgba(11, 24, 42, 0.92));
+}
+.verdict-hero.guilty {
+  border-color: rgba(229, 98, 76, 0.52);
+  background: linear-gradient(135deg, rgba(102, 22, 32, 0.62), rgba(14, 24, 42, 0.92));
+}
+.verdict-hero.innocent {
+  border-color: rgba(110, 231, 168, 0.42);
+  background: linear-gradient(135deg, rgba(20, 68, 56, 0.5), rgba(14, 24, 42, 0.92));
+}
+.verdict-art {
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(253, 234, 160, 0.25);
+  background: #140c14;
+}
+.verdict-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.verdict-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.verdict-stamp {
+  font: 900 clamp(24px, 3vw, 38px)/1 var(--serif);
+  letter-spacing: .08em;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 2px solid currentColor;
+  transform: rotate(-1.5deg);
+}
+.verdict-stamp.guilty {
+  color: #ff7c78;
+  background: rgba(161, 42, 52, 0.22);
+  box-shadow: 0 0 20px rgba(203, 69, 63, 0.28);
+}
+.verdict-stamp.innocent {
+  color: var(--mint);
+  background: rgba(31, 158, 132, 0.18);
+  box-shadow: 0 0 20px rgba(110, 231, 168, 0.22);
+}
+.verdict-tally {
+  font: 700 14.5px var(--display);
+  color: var(--ivory-cream);
+}
+
+.magna-sentence {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(245, 230, 196, 0.11) 0%, rgba(235, 212, 168, 0.04) 100%);
+  border: 1px solid rgba(243, 196, 107, 0.32);
+  border-left: 3px solid var(--gold-bright);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.magna-sentence small {
+  font: 700 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--gold-bright);
+}
+.magna-sentence p {
+  font: 500 15px/1.55 Georgia, "Times New Roman", serif;
+  font-style: italic;
+  color: var(--ivory-cream);
+}
+
+.verdict-winners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.verdict-winners > small {
+  font: 700 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--muted);
+}
+.winner-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.winner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: rgba(110, 231, 168, 0.12);
+  border: 1px solid rgba(110, 231, 168, 0.32);
+  font-size: 13px;
+}
+.winner-chip .avatar { width: 24px; height: 24px; font-size: 11px }
+.winner-chip b { color: var(--mint); font: 700 12px var(--mono) }
+
+.revealed-details {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(9, 19, 34, 0.56);
+  padding: 8px 11px;
+}
+.revealed-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--gold-bright);
+  user-select: none;
+}
+.revealed-details[open] summary { margin-bottom: 8px }
+
+/* Pinned Action Controls Bar */
+.tribunal-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(159, 179, 200, 0.16);
+}
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.controls-row .primary { flex: 1.35 1 160px; width: auto }
+.controls-row .secondary { flex: 1 1 118px; width: auto }
+.controls-row .secondary.saved {
+  color: var(--mint);
+  border-color: rgba(110, 231, 168, 0.42);
+  background: rgba(23, 63, 51, 0.65);
+}
+
+.ballot-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ballot-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ballot-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font: 800 14.5px var(--display);
+  border: 1px solid var(--line);
+  background: rgba(9, 20, 36, 0.85);
+  color: var(--ink-soft);
+}
+.ballot-btn.guilty:hover { border-color: rgba(229, 98, 76, 0.55); color: #ff9c98 }
+.ballot-btn.innocent:hover { border-color: rgba(110, 231, 168, 0.55); color: var(--mint) }
+.ballot-btn.guilty[aria-pressed=true] {
+  background: linear-gradient(180deg, rgba(161, 42, 52, 0.62) 0%, rgba(105, 22, 30, 0.82) 100%);
+  border-color: #ff7c78;
+  color: #fff2f2;
+  box-shadow: 0 0 18px rgba(203, 69, 63, 0.34);
+}
+.ballot-btn.innocent[aria-pressed=true] {
+  background: linear-gradient(180deg, rgba(31, 132, 102, 0.54) 0%, rgba(18, 76, 61, 0.8) 100%);
+  border-color: var(--mint);
+  color: #effff6;
+  box-shadow: 0 0 18px rgba(110, 231, 168, 0.28);
+}
+
+.vote-confirmed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(23, 63, 51, 0.55);
+  border: 1px solid rgba(110, 231, 168, 0.35);
+  color: var(--mint);
+  font-size: 14px;
+}
+.close-vote-btn {
+  min-height: 38px;
+  font-size: 13px;
+}
+.tribunal-limit {
+  text-align: center;
+  color: #ff9c98;
+}
+
+/* Right Column: Personal Role Banner, Secret Dossier & Courtroom Roster */
+.my-role-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line-brass);
+  background: rgba(11, 22, 38, 0.86);
+  box-shadow: 0 8px 20px rgba(3, 8, 18, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.my-role-banner.prosecutor {
+  border-color: rgba(229, 98, 76, 0.52);
+  background: linear-gradient(135deg, rgba(122, 28, 38, 0.45) 0%, rgba(14, 24, 42, 0.92) 100%);
+}
+.my-role-banner.defendant {
+  border-color: rgba(248, 214, 123, 0.52);
+  background: linear-gradient(135deg, rgba(132, 90, 26, 0.36) 0%, rgba(14, 24, 42, 0.92) 100%);
+}
+.my-role-banner.defense {
+  border-color: rgba(118, 169, 219, 0.52);
+  background: linear-gradient(135deg, rgba(44, 78, 134, 0.42) 0%, rgba(14, 24, 42, 0.92) 100%);
+}
+.my-role-banner.jury {
+  border-color: rgba(110, 231, 168, 0.45);
+  background: linear-gradient(135deg, rgba(22, 82, 68, 0.42) 0%, rgba(14, 24, 42, 0.92) 100%);
+}
+.my-role-banner.spectator {
+  border-color: rgba(159, 179, 200, 0.32);
+}
+.my-role-art {
+  flex: none;
+  width: 68px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(253, 234, 160, 0.28);
+  background: #120c14;
+}
+.my-role-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.my-role-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(159, 179, 200, 0.14);
+  color: var(--ink-soft);
+}
+.my-role-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.my-role-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.my-role-title {
+  font: 800 13px/1.15 var(--display);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ivory-cream);
+}
+.my-role-banner.prosecutor .my-role-title { color: #ffaaa5 }
+.my-role-banner.defendant .my-role-title { color: var(--gold-highlight) }
+.my-role-banner.defense .my-role-title { color: #a8d4ff }
+.my-role-banner.jury .my-role-title { color: var(--mint) }
+.role-order-chip {
+  font: 700 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 18, 32, 0.65);
+  color: var(--ink-soft);
+}
+.role-order-chip.prosecutor { color: #ffb5b0; border-color: rgba(229, 98, 76, 0.42) }
+.role-order-chip.defendant { color: var(--gold-bright); border-color: rgba(248, 214, 123, 0.42) }
+.role-order-chip.defense { color: #a8d4ff; border-color: rgba(118, 169, 219, 0.42) }
+.role-order-chip.jury { color: var(--mint); border-color: rgba(110, 231, 168, 0.4) }
+.my-role-goal {
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: var(--ink-soft);
+}
+.my-role-banner.is-compact {
+  padding: 7px 9px;
+  gap: 9px;
+}
+.my-role-banner.is-compact .my-role-art {
+  width: 52px;
+}
+.my-role-banner.is-compact .my-role-goal {
+  font-size: 12px;
+}
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: 700 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  border: 1px solid transparent;
+}
+.role-pill svg { width: 13px; height: 13px }
+.role-pill.prosecutor, .role-tag.prosecutor {
+  color: #ff9994;
+  background: rgba(203, 69, 63, 0.18);
+  border-color: rgba(229, 98, 76, 0.42);
+}
+.role-pill.defendant, .role-tag.defendant {
+  color: var(--gold-bright);
+  background: rgba(229, 179, 90, 0.16);
+  border-color: rgba(248, 214, 123, 0.4);
+}
+.role-pill.defense, .role-tag.defense {
+  color: #96cbff;
+  background: rgba(88, 128, 190, 0.22);
+  border-color: rgba(118, 169, 219, 0.44);
+}
+.role-pill.jury, .role-tag.jury {
+  color: var(--mint);
+  background: rgba(31, 158, 132, 0.18);
+  border-color: rgba(110, 231, 168, 0.36);
+}
+.role-pill.spectator, .role-tag.spectator {
+  color: var(--ink-soft);
+  background: rgba(159, 179, 200, 0.12);
+  border-color: rgba(159, 179, 200, 0.28);
+}
+.role-pill.twist {
+  color: #ffb894;
+  background: rgba(161, 42, 52, 0.26);
+  border-color: rgba(235, 114, 96, 0.48);
+}
+
+/* Secret Dossier (Sealed button -> Open card with explicit Hide button & checkboxes) */
+.tribunal-secret {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-mid);
+  background: linear-gradient(145deg, #3c1826 0%, #1d101b 100%);
+  box-shadow: inset 0 0 0 1px rgba(253, 234, 160, 0.12), 0 8px 22px rgba(4, 9, 21, 0.36);
+  color: var(--ivory-cream);
+}
+button.tribunal-secret:hover {
+  border-color: var(--gold-highlight);
+  box-shadow: inset 0 0 0 1px rgba(253, 234, 160, 0.24), 0 8px 26px rgba(201, 139, 51, 0.24);
+}
+.tribunal-secret.pulse-prep {
+  animation: dossierPulse 2.2s ease-in-out infinite;
+}
+@keyframes dossierPulse {
+  0%, 100% {
+    border-color: var(--gold-mid);
+    box-shadow: inset 0 0 0 1px rgba(253, 234, 160, 0.14), 0 0 0 0 rgba(248, 214, 123, 0.28);
+  }
+  50% {
+    border-color: var(--gold-highlight);
+    box-shadow: inset 0 0 0 1px rgba(253, 234, 160, 0.34), 0 0 22px 2px rgba(248, 214, 123, 0.3);
+  }
+}
+.tribunal-secret.is-open {
+  max-height: 52%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #5c4338 transparent;
+  background: linear-gradient(155deg, #271522 0%, #141c2f 100%);
+}
+.tribunal-secret.static {
+  background: linear-gradient(145deg, rgba(20, 44, 64, 0.84), rgba(12, 26, 44, 0.94));
+  border-color: rgba(110, 231, 168, 0.34);
+}
+.dossier-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 46%;
+  opacity: .42;
+  filter: brightness(.72);
+  pointer-events: none;
+}
+.secret-head, .secret-sealed, .secret-body, .secret-toggle, .secret-guidance, .jury-guide-body {
+  position: relative;
+  z-index: 1;
+}
+.secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+.secret-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--parchment-light);
+}
+.secret-meta svg { width: 13px; height: 13px; color: var(--gold-bright) }
+.secret-hide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  background: rgba(9, 18, 32, 0.72);
+  border: 1px solid rgba(243, 196, 107, 0.34);
+  white-space: nowrap;
+}
+.secret-hide-btn:hover {
+  background: rgba(248, 214, 123, 0.16);
+  border-color: var(--gold-highlight);
+  color: var(--gold-highlight);
+}
+.secret-hide-btn svg { width: 14px; height: 14px }
+
+.secret-sealed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+  padding-block: 8px;
+}
+.secret-sealed strong {
+  font: 700 clamp(16px, 1.8vw, 20px) var(--serif);
+  color: var(--gold-highlight);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+.secret-sealed small { color: var(--ivory-cream) }
+
+.secret-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+.secret-kicker {
+  display: block;
+  font: 700 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--gold-bright);
+}
+.secret-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Interactive Local Checklist Items inside Open Secret Card */
+.secret-check {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(9, 18, 32, 0.64);
+  border: 1px solid rgba(243, 196, 107, 0.22);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .14s, background .14s, opacity .14s;
+}
+.secret-check:hover {
+  border-color: rgba(248, 214, 123, 0.48);
+  background: rgba(14, 26, 44, 0.78);
+}
+.secret-check input[type=checkbox] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.secret-check:has(input:focus-visible) {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+.check-box {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(243, 196, 107, 0.56);
+  background: rgba(9, 18, 32, 0.85);
+  display: grid;
+  place-items: center;
+  color: #0b1b16;
+  transition: background .14s, border-color .14s;
+}
+.check-box svg { width: 13px; height: 13px; stroke-width: 3 }
+.check-content {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.check-label {
+  font: 800 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--gold-bright);
+}
+.check-copy,
+.secret-text {
+  display: block;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--ink);
+}
+.secret-check.is-phrase {
+  background: rgba(248, 214, 123, 0.09);
+  border: 1px dashed rgba(248, 214, 123, 0.48);
+}
+.secret-phrase {
+  display: block;
+  color: var(--gold-highlight);
+  font-weight: 700;
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.secret-check.is-checked {
+  background: rgba(20, 56, 46, 0.42);
+  border-color: rgba(110, 231, 168, 0.42);
+  border-style: solid;
+}
+.secret-check.is-checked .check-box {
+  background: var(--mint);
+  border-color: var(--mint);
+}
+.secret-check.is-checked .check-label {
+  color: var(--mint);
+}
+.secret-check.is-checked .check-copy,
+.secret-check.is-checked .secret-text,
+.secret-check.is-checked .secret-phrase {
+  opacity: .68;
+  text-decoration: line-through;
+}
+.secret-reminder {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--parchment-light);
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(229, 179, 90, 0.09);
+  border-left: 2px solid var(--gold-mid);
+}
+
+.secret-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid rgba(243, 196, 107, 0.2);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.secret-toggle svg { width: 15px; height: 15px }
+
+/* Stage-Aware Jurado Guide */
+.jury-guide-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jury-guide-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 46%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  opacity: .24;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.55) 48%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.55) 48%, #000 100%);
+}
+.jury-guide-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.secret-guidance {
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--ink-soft);
+}
+
+.bench-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bench-header h2 { font-size: 17px }
+.bench-header .count { white-space: nowrap }
+
+.tribunal-roster {
+  flex: 1 1 0;
+  min-height: 36px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4f6e transparent;
+}
+.tribunal-roster > * { flex: none }
+.bench-row {
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(159, 179, 200, 0.1);
+  background: rgba(9, 20, 36, 0.62);
+  gap: 9px;
+}
+.bench-row .avatar { width: 30px; height: 30px; font-size: 12.5px }
+.bench-row.speaking {
+  border-color: var(--gold-bright);
+  background: linear-gradient(90deg, rgba(229, 179, 90, 0.18), rgba(16, 30, 50, 0.85));
+}
+.bench-row.won {
+  border-color: rgba(110, 231, 168, 0.45);
+  background: rgba(23, 63, 51, 0.35);
+}
+.bench-row.voted {
+  border-color: rgba(110, 231, 168, 0.28);
+}
+.bench-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bench-identity strong { font-size: 13.5px; line-height: 1.2 }
+.bench-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.role-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: 700 10px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.bench-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.bench-status svg { width: 15px; height: 15px }
+.status-ok { color: var(--mint) }
+.status-wait { color: var(--muted) }
+.status-mic { color: var(--gold-bright) }
+.win-plus {
+  font: 800 12px var(--mono);
+  color: var(--mint);
+}
+.bench-score {
+  font: 600 11.5px var(--mono);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.roster-divider {
+  margin-top: 4px;
+  font: 700 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--muted);
+  padding-inline: 2px;
+}
+.spectators-note {
+  margin-top: 4px;
+  padding-inline: 2px;
+}
+
+/* End of Session: TribunalFinal */
+.tribunal-final {
+  height: calc(100dvh - var(--header) - 1px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding-block: var(--gap);
+  overflow: hidden;
+  animation: enter .24s ease-out;
+}
+.tribunal-final-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: left;
+}
+.tribunal-final-crest {
+  width: 68px;
+  height: 68px;
+  margin: 0;
+  border-radius: 14px;
+}
+.tribunal-final-head .overline {
+  border-color: var(--line-brass);
+  color: var(--ivory-cream);
+}
+.tribunal-final-head .overline::before { display: none }
+.tribunal-final-head h1 {
+  font: 800 clamp(24px, 3.6vw, 40px)/1.06 var(--serif);
+  margin-top: 5px;
+  background: linear-gradient(180deg, var(--gold-highlight) 0%, var(--gold-bright) 52%, var(--gold-mid) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.tribunal-final-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.78fr) minmax(0, 1.22fr);
+  gap: var(--gap);
+}
+.tribunal-scoreboard h2, .tribunal-archive h2 {
+  flex: none;
+  justify-content: space-between;
+  font-size: 18px;
+}
+.scoreboard-list, .archive-list {
+  flex: 1 1 0;
+  min-height: 44px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4f6e transparent;
+}
+.scoreboard-list > *, .archive-list > * { flex: none }
+.scoreboard-list .player {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(9, 20, 36, 0.65);
+  border: 1px solid rgba(159, 179, 200, 0.1);
+}
+.scoreboard-list .player.leader {
+  border-color: var(--line-brass-strong);
+  background: linear-gradient(90deg, rgba(229, 179, 90, 0.16), rgba(14, 28, 48, 0.84));
+}
+.scoreboard-list .player strong { flex: 1 }
+.scoreboard-list .player b {
+  margin-left: auto;
+  flex: none;
+  font: 700 13px var(--mono);
+  color: var(--gold-bright);
+}
+.rank-num {
+  width: 24px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  font: 700 13px var(--mono);
+  color: var(--muted);
+}
+.rank-num svg { width: 17px; height: 17px; color: var(--gold-bright) }
+
+.archive-item {
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(9, 20, 36, 0.72);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.archive-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.verdict-pill {
+  margin-left: auto;
+  font: 800 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.verdict-pill.guilty {
+  color: #ff9c98;
+  background: rgba(161, 42, 52, 0.28);
+  border: 1px solid rgba(229, 98, 76, 0.45);
+}
+.verdict-pill.innocent {
+  color: var(--mint);
+  background: rgba(31, 158, 132, 0.22);
+  border: 1px solid rgba(110, 231, 168, 0.38);
+}
+.archive-item h3 {
+  margin: 0;
+  font: 700 15.5px/1.2 var(--serif);
+  color: var(--ivory-cream);
+}
+.archive-charge {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffc5bf;
+}
+.archive-roles {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.archive-roles b { color: var(--ink-soft); font-weight: 600 }
+.archive-sentence {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--gold-mid);
+  background: rgba(245, 230, 196, 0.05);
+  border-radius: 0 7px 7px 0;
+  font: italic 13px/1.45 Georgia, "Times New Roman", serif;
+  color: var(--parchment-light);
+}
+
+.tribunal-final-actions {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  max-width: 480px;
+  width: 100%;
+  margin-inline: auto;
+}
+.tribunal-final-actions .primary,
+.tribunal-final-actions .secondary {
+  flex: 1 1 0;
+  width: auto;
+}
+
+/* =====================================================================
+   Responsive breakpoints for all 5 viewports:
+   [1280x800], [840x480], [640x360], [390x844], [320x568]
+   ===================================================================== */
+
+@media (max-width: 860px) {
+  .stage-stepper li:not(.active) .step-actor { display: none }
+}
+
+@media (max-width: 820px) {
+  .audio-btn span { display: none }
+  .audio-btn, .game-tribunal .help { padding: 5px 7px }
+}
+
+@media (max-width: 760px) {
+  .tribunal-board {
+    grid-template-columns: minmax(0, 1.18fr) minmax(242px, 0.9fr);
+    gap: 10px;
+  }
+  .tribunal-panel { padding: 11px; gap: 8px }
+  .case-title { font-size: 17px }
+  .cast-strip { padding: 5px 8px; gap: 5px 8px }
+  .cast-defendant .avatar { width: 24px; height: 24px; font-size: 10.5px }
+  .cast-defendant-line { font-size: 12px }
+  .cast-role-badge { font-size: 11px; padding: 0 5px }
+  .cast-counsel { font-size: 11px }
+  .accusation-box, .autos-card { padding: 8px 10px; gap: 6px }
+  .accusation-box p, .autos-card p { font-size: 12.5px }
+  .autos-charge strong { font-size: 13px }
+  .stage-cue { padding: 9px 10px; gap: 9px }
+  .cue-art { width: 64px }
+  .cue-desc { font-size: 12.5px }
+  .my-role-banner { padding: 7px 9px; gap: 8px }
+  .my-role-art { width: 52px }
+  .my-role-title { font-size: 12px }
+  .my-role-goal { font-size: 11.5px }
+  .bench-row { padding: 5px 7px; gap: 7px }
+  .bench-row .avatar { width: 26px; height: 26px; font-size: 11px }
+  .bench-identity strong { font-size: 12.5px }
+  .bench-score { font-size: 10.5px }
+}
+
+@media (max-width: 620px) {
+  .phase-tribunal .brand-lockup { display: none }
+  .phase-tribunal header .shell {
+    grid-template-columns: auto 1fr auto;
+  }
+  .phase-tribunal header .round {
+    justify-self: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .game-tribunal .brand { gap: 6px }
+  .game-tribunal .brand strong { font-size: 14.5px }
+}
+
+@media (max-width: 360px) {
+  .game-tribunal .change-game span { display: none }
+  .game-tribunal .change-game { padding: 5px 7px }
+}
+
+/* Portrait phone stack (390x844, 320x568) */
+@media (max-width: 580px), (max-width: 700px) and (min-height: 501px) {
+  .tribunal-board {
+    display: flex;
+    flex-direction: column;
+    max-width: 500px;
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .tribunal-stage { flex: 1.24 1 0 }
+  .tribunal-bench { flex: 1.06 1 0 }
+  .tribunal-bench.compact-bench { flex: 0.58 1 0 }
+  .cast-counsel { display: none }
+  .tribunal-hero { min-height: 146px }
+  .tribunal-hero .hero-copy { max-width: 64% }
+  .tribunal-art {
+    object-position: 80% 30%;
+    -webkit-mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.5) 48%, #000 72%);
+    mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.5) 48%, #000 72%);
+  }
+  .verdict-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 9px }
+  .verdict-stamp { font-size: 20px; padding: 3px 9px }
+  .tribunal-final-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(90px, 0.72fr) minmax(110px, 1.28fr);
+    gap: 10px;
+  }
+}
+
+/* Compact landscape (840x480, 640x360) */
+@media (max-height: 560px) {
+  .tribunal-board { padding-block: 7px; gap: 8px }
+  .tribunal-panel { padding: 9px 11px; gap: 6px; border-radius: 12px }
+  .dossier-header { padding-bottom: 6px; gap: 4px }
+  .case-title { font-size: 16px }
+  .cast-strip { padding: 4px 8px; gap: 4px 8px }
+  .cast-kicker { display: none }
+  .cast-defendant .avatar { width: 22px; height: 22px; font-size: 10px }
+  .cast-defendant-line { font-size: 11.5px }
+  .cast-role-badge { font-size: 10.5px }
+  .cast-counsel { font-size: 10.5px }
+  .stage-stepper li { padding: 3px 6px }
+  .stage-stepper .step-label { font-size: 9.5px }
+  .stage-stepper .step-actor { display: none }
+  .accusation-box, .autos-card { padding: 7px 10px; gap: 5px }
+  .accusation-box p, .autos-card p { font-size: 12.5px; line-height: 1.38 }
+  .autos-charge { padding: 5px 8px }
+  .autos-charge strong { font-size: 12.5px }
+  .golden-rule-note { font-size: 11.5px !important; padding-top: 5px }
+  .twist-banner { padding: 8px 10px }
+  .twist-copy p { font-size: 12.5px; line-height: 1.36 }
+  .stage-cue { padding: 8px 10px; gap: 8px }
+  .cue-art { width: 60px }
+  .stage-cue h2 { font-size: 14.5px }
+  .cue-desc { font-size: 12px; line-height: 1.34 }
+  .cue-personal-tip { font-size: 11.5px; padding: 4px 7px }
+  .tribunal-controls { padding-top: 6px; gap: 5px }
+  .ballot-btn { min-height: 36px; font-size: 13px }
+  .my-role-banner { padding: 6px 8px; gap: 8px }
+  .my-role-art { width: 46px }
+  .my-role-title { font-size: 11.5px }
+  .my-role-goal { font-size: 11px; line-height: 1.3 }
+  .tribunal-secret { padding: 8px 10px; gap: 5px }
+  .tribunal-secret.is-open { max-height: 46% }
+  .secret-sealed { padding-block: 4px }
+  .secret-sealed strong { font-size: 15px }
+  .secret-check { padding: 5px 7px; gap: 7px }
+  .check-box { width: 15px; height: 15px }
+  .check-copy, .secret-text, .secret-phrase { font-size: 12px }
+  .secret-reminder { font-size: 11px; padding: 4px 7px }
+  .jury-guide-art { display: none }
+  .bench-header h2 { font-size: 14.5px }
+  .verdict-hero { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 8px }
+  .verdict-stamp { font-size: 21px }
+  .verdict-tally { font-size: 13px }
+  .magna-sentence { padding: 8px 11px }
+  .magna-sentence p { font-size: 13px; line-height: 1.4 }
+  .tribunal-final { gap: 8px; padding-block: 8px }
+  .tribunal-final-crest { display: none }
+  .tribunal-final-head .overline { display: none }
+  .tribunal-final-head h1 { font-size: 23px; margin: 0 }
+}
+
+/* Lobby responsiveness for compact heights & narrow phones */
+@media (max-height: 650px) {
+  .tribunal-hero { min-height: clamp(68px, 24dvh, 152px) }
+  .tribunal-hint { font-size: 12px; margin-top: 4px; line-height: 1.32 }
+}
+
+@media (max-width: 660px) and (max-height: 760px), (max-height: 490px) {
+  .tribunal-hero { min-height: clamp(54px, 14dvh, 110px); padding: 8px 14px; margin-block: 6px }
+  .tribunal-hero p { display: none }
+  .tribunal-hint { display: none }
+  .tribunal-lobby .panel { padding: 10px 12px }
+  .tribunal-lobby .rules fieldset { gap: 8px }
+  .tribunal-lobby .rules h2 { margin-bottom: 8px }
+  .tribunal-rounds .stepper { width: 132px }
+  .tribunal-lobby .roster .ping { display: none }
+}
+
+/* Ultra-compact landscape like 640x360 */
+@media (max-height: 420px) {
+  .tribunal-board { padding-block: 5px; gap: 7px }
+  .tribunal-panel { padding: 7px 9px; gap: 5px }
+  .stage-stepper { display: none }
+  .case-title { font-size: 14.5px }
+  .dossier-meta { gap: 5px }
+  .category-pill { font-size: 10px; padding: 1px 7px }
+  .swap-inline { padding: 3px 6px }
+  .swap-inline span { display: none }
+  .cast-counsel { display: none }
+  .cue-art { display: none }
+  .tribunal-controls { padding-top: 5px; gap: 5px }
+  .tribunal-controls .primary,
+  .tribunal-controls .secondary { min-height: 32px; font-size: 12.5px; padding: 4px 9px }
+  .ballot-btn { min-height: 31px; font-size: 12px; padding: 4px 8px }
+  .my-role-banner { padding: 5px 7px; gap: 6px }
+  .my-role-art { width: 38px }
+  .my-role-goal { display: none }
+  .tribunal-secret { padding: 6px 8px; gap: 4px }
+  .tribunal-secret.is-open { max-height: 122px }
+  .secret-sealed { padding-block: 2px }
+  .secret-sealed small { display: none }
+  .secret-toggle { padding-top: 4px; font-size: 11.5px }
+  .secret-hide-btn { padding: 2px 7px; font-size: 11px }
+  .bench-row { padding: 4px 6px }
+  .bench-row .avatar { width: 22px; height: 22px; font-size: 10px }
+  .bench-tags { gap: 4px }
+  .role-tag { font-size: 9px; padding: 0 5px }
+  .tribunal-lobby .roster .players { max-height: clamp(44px, 100dvh - 236px, 120px) }
+  .verdict-art { display: none }
+  .verdict-hero { grid-template-columns: 1fr; padding: 7px 10px }
+  .tribunal-final-actions .primary,
+  .tribunal-final-actions .secondary { min-height: 34px; font-size: 13px }
+}
+
+/* Tight portrait phones like 320x568 */
+@media (max-width: 520px) and (max-height: 640px) {
+  .tribunal-board { padding-block: 6px; gap: 6px }
+  .tribunal-panel { padding: 7px 9px; gap: 5px; border-radius: 12px }
+  .dossier-header { padding-bottom: 5px; gap: 3px }
+  .case-title { font-size: 15px }
+  .cast-strip { padding: 4px 7px }
+  .cast-kicker { display: none }
+  .cast-defendant .avatar { width: 22px; height: 22px; font-size: 10px }
+  .cast-defendant-line { font-size: 11.5px }
+  .stage-stepper { display: none }
+  .accusation-box, .autos-card { padding: 6px 9px; gap: 4px }
+  .accusation-box p, .autos-card p { font-size: 12px; line-height: 1.34 }
+  .autos-charge { padding: 4px 7px }
+  .autos-charge strong { font-size: 12px }
+  .golden-rule-note { display: none }
+  .stage-cue { padding: 7px 9px; gap: 6px }
+  .cue-art { display: none }
+  .stage-cue h2 { font-size: 14px }
+  .cue-desc { font-size: 11.5px; line-height: 1.3 }
+  .cue-personal-tip { font-size: 11px; padding: 4px 7px }
+  .tribunal-controls { padding-top: 5px; gap: 5px }
+  .tribunal-controls .primary,
+  .tribunal-controls .secondary { min-height: 34px; font-size: 12.5px; padding: 5px 9px }
+  .ballot-btn { min-height: 34px; font-size: 12.5px }
+  .my-role-banner { padding: 5px 7px; gap: 7px }
+  .my-role-art { width: 38px }
+  .my-role-title { font-size: 11px }
+  .my-role-goal { display: none }
+  .tribunal-secret { padding: 6px 8px; gap: 4px }
+  .tribunal-secret.is-open { max-height: 98px }
+  .secret-sealed { padding-block: 2px }
+  .secret-sealed strong { font-size: 14.5px }
+  .secret-sealed small { display: none }
+  .secret-toggle { padding-top: 3px; font-size: 11.5px }
+  .secret-hide-btn { padding: 2px 7px; font-size: 11px }
+  .secret-check { padding: 5px 7px; gap: 6px }
+  .check-box { width: 15px; height: 15px }
+  .check-copy, .secret-text, .secret-phrase { font-size: 11.5px; line-height: 1.32 }
+  .secret-reminder { font-size: 10.5px; padding: 3px 6px }
+  .jury-guide-art { display: none }
+  .bench-header h2 { font-size: 14px }
+  .bench-row { padding: 4px 6px; gap: 6px }
+  .bench-row .avatar { width: 24px; height: 24px; font-size: 10.5px }
+  .tribunal-lobby .hero { min-height: 62px; padding: 7px 12px; margin-block: 6px }
+  .tribunal-lobby .panel { padding: 8px 10px }
+  .tribunal-lobby .rules h2 { font-size: 16px; margin-bottom: 6px }
+  .tribunal-lobby .rules fieldset { gap: 6px }
+  .tribunal-lobby .toggle,
+  .tribunal-lobby .rules .stepper { height: 32px }
+  .tribunal-lobby .roster .players { max-height: 76px; min-height: 40px }
+  .verdict-hero { grid-template-columns: 82px minmax(0, 1fr); gap: 9px; padding: 8px }
+  .verdict-tally { font-size: 12.5px; text-wrap: balance }
+  .tribunal-final { gap: 7px; padding-block: 7px }
+  .tribunal-final-head h1 { font-size: 22px; margin-top: 2px }
+  .tribunal-final-crest { width: 44px; height: 44px }
+  .tribunal-final-actions { gap: 7px }
+  .tribunal-final-actions .primary,
+  .tribunal-final-actions .secondary { min-height: 36px; font-size: 12.5px; padding: 6px 8px; gap: 6px; white-space: nowrap }
+}
