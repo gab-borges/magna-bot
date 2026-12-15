@@ -28,8 +28,8 @@ def msg(mid="100", uid="a", text=QUOTE, parent=None, laughs=0, **kwargs):
     return {**data, **kwargs}
 
 
-def cards(*messages, players=PLAYERS):
-    return list(highlights(messages, "45", "geral", players))
+def cards(*messages):
+    return list(highlights(messages, "45", "geral"))
 
 
 def reply_to(body, status=200):
@@ -88,7 +88,7 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
         self.assertTrue(cards(msg(uid="z")))  # anyone, playing or not
         self.assertFalse(cards(msg(text="eu nunca vi isso")))
 
-    def test_a_real_reply_and_enough_investigators(self):
+    def test_a_real_reply(self):
         root = msg(laughs=2)
         self.assertFalse(cards(root, msg("101", "b", REPLY))[0].story)
         reply = msg("101", "b", REPLY, root)
@@ -96,10 +96,9 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
         self.assertEqual(card.story, [dict(who="b", text=REPLY)])
         self.assertTrue(card.twist)
         self.assertTrue(card.ready())
-        self.assertEqual(card.knows(), set("ab"))
+        self.assertEqual(card.knows(), set())  # the author and the replier guess too
         self.assertEqual((card.channel, card.message), ("45", "100"))
         self.assertEqual(card.names, {"a": dict(name="A", avatar=None), "b": dict(name="B", avatar=None)})
-        self.assertFalse(cards(root, reply, players=set("abc"))[0].story)
         self.assertTrue(cards(root, msg("101", "z", REPLY, root))[0].story)
         self.assertFalse(cards(msg("101", "b", REPLY, msg(channel_id="99"))))
 
@@ -347,6 +346,27 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.fetch.assert_awaited_once_with(PLAYERS, "")
         self.assertEqual(self.view()["deck"]["playable"], 1)
 
+    async def test_two_players_both_guess_even_their_own_conversation(self):
+        for uid in "cd":
+            self.room.leave(uid)
+        await self.search()
+        self.assertEqual(self.view("a")["deck"]["playable"], 1)
+        self.send("a", "start")
+        self.assertEqual(self.room.phase, "silent")
+        for uid in "ab":  # a wrote the quote and b replied to it
+            self.assertEqual(self.view(uid)["round"]["role"], "investigator")
+            self.send(uid, "quemMark", option="a", roundId=self.game.token)
+        self.game._advance(self.room)
+        result = self.game.result
+        self.assertTrue(all(result[uid]["right"] and result[uid]["points"] for uid in "ab"))
+
+    async def test_one_player_cannot_start(self):
+        for uid in "bcd":
+            self.room.leave(uid)
+        await self.search()
+        with self.assertRaisesRegex(ValueError, "2 a 12 jogadores"):
+            self.send("a", "start")
+
     async def test_context_grows_in_the_debate_for_fewer_points(self):
         lines = [dict(who=who, text=f"fala {i}", offset=i - 7) for i, who in enumerate("bacbcza")]
         lines.append(dict(who="b", text=REPLY, offset=1))
@@ -482,7 +502,8 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.assertNotIn("author", current)
         self.assertNotIn("story", current)
         self.assertEqual(set(current["options"]), set("abcd"))
-        self.assertEqual(self.view("b")["round"]["role"], "accomplice")
+        for uid in PLAYERS:  # the author and the replier included
+            self.assertEqual(self.view(uid)["round"]["role"], "investigator")
         self.game._advance(self.room)
         self.send("d", "quemHint", roundId=self.game.token)
         self.assertIn("#geral", self.view()["round"]["hint"])
@@ -514,7 +535,7 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
             DiscordCard(id=str(i), by=pair[0], author=pair[0], quote=f"fala {i}",
                         story=[dict(who=pair[1], text=REPLY)] if len(pair) == 2 else [],
                         approved=list(pair), twist=len(pair) == 2, fingerprints=(str(i),),
-                        quality=10 if len(pair) == 2 else 2)
+                        quality=10 if len(pair) == 2 else 2, seen=list(pair))  # as if they knew it
             for i, pair in enumerate(("cd", "bc", "ab", "b", "e", "cd"))
         ]
         chosen, fair = self.game.deck.plan("abcde", 5, extra=pool)
@@ -528,7 +549,8 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.fetch.return_value = [
             DiscordCard(id=str(i), by=author, author=author, quote=f"fala {i}",
                         story=[dict(who="a", text=REPLY)] if i < 3 else [],
-                        approved=["a"], fingerprints=(str(i),), quality=10 if i < 3 else 1)
+                        approved=["a"], fingerprints=(str(i),), quality=10 if i < 3 else 1,
+                        seen=[author, "a"] if i < 3 else [author])  # as if they knew it
             for i, author in enumerate("bcdbcd")
         ]
         self.send("a", "quemSettings", rounds=4, pace="normal")

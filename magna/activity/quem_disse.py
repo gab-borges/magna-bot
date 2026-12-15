@@ -22,7 +22,7 @@ from magna.storage import data_file, load_json, save_json
 
 logger = logging.getLogger(__name__)
 
-MIN_PLAYERS, MAX_PLAYERS = 3, 12
+MIN_PLAYERS, MAX_PLAYERS = 2, 12
 MAX_ROUNDS = 12
 # Fewer people than this who don't know the answer make a round a lottery or a formality.
 MIN_INVESTIGATORS = 2

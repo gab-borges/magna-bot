@@ -32,7 +32,7 @@ const paceOf = (quem: Quem): QuemPace => quem.pace
 const sendQuem = (send: AppProps['send'], action: QuemAction) => send(action as Action)
 
 export const TITLE = 'Quem disse isso?'
-const MIN_PLAYERS = 3
+const MIN_PLAYERS = 2
 const MAX_PLAYERS = 12
 const MAX_ROUNDS = 12
 const LIMITS = { quote: 280, line: 200, hint: 160, topic: 60, gap: 40, note: 240 }
@@ -373,7 +373,7 @@ export function QuemInstructions() {
     <div><Search /><p><b>Depois, o debate</b>
       A conversa de antes aparece aos poucos. Acertar vale 4 pontos em silêncio e 1 a menos a cada trecho revelado até o seu palpite. A pista particular custa 1 ponto.</p></div>
     <div><VenetianMask /><p><b>Cúmplices despistam</b>
-      Quem escreveu, indicou, aprovou ou já viu a carta conhece a resposta. Pode marcar qualquer nome, mas não pontua nela.</p></div>
+      Numa carta manual, quem escreveu, indicou, aprovou ou já viu conhece a resposta. Pode marcar qualquer nome, mas não pontua nela. Nas pérolas da busca, todo mundo joga, até o autor.</p></div>
     <div><MessageSquareQuote /><p><b>A revelação</b>
       Primeiro os votos, depois o autor e, por fim, o resto da conversa. O placar usa a porcentagem dos pontos possíveis.</p></div>
     <div><Flag /><p><b>Qualquer um pode retirar uma carta</b>

@@ -82,6 +82,11 @@ class DiscordCard(Card):
     context_loaded: bool = False
     media: dict = field(default_factory=dict)  # token -> Discord URL of a picture in the context
 
+    def knows(self):
+        # The server is old enough that nobody remembers what they wrote years ago,
+        # so the author and the people in the conversation guess like everyone else.
+        return set(self.seen)
+
 
 def _profile(author):
     name = author.get("global_name") or author.get("username") or "Alguém"
@@ -246,7 +251,7 @@ def _laughs(message):
                 if LAUGH.search(r["emoji"].get("name") or "")), default=0)
 
 
-def highlights(messages, channel, name, players):
+def highlights(messages, channel, name):
     """Only pair explicit Discord replies. Never infer a conversation by adjacency."""
     lines = {}
     replies = {}
@@ -278,7 +283,7 @@ def highlights(messages, channel, name, players):
         names = {author: _profile(msg["author"])}
         for reply, body in replies.get(mid, []):
             who = reply["author"]["id"]
-            if len(players - {author, who}) < 2 or body.casefold() == text.casefold():
+            if body.casefold() == text.casefold():
                 continue
             strength = 2 * bool(_laughs(reply) or LAUGH.search(body) or _distinctive(body))
             # A long counterpoint closing a personal story or question can work without emoji.
@@ -446,7 +451,7 @@ class DiscordQuotes:
             await self._parents(session, replies.values(), messages)
         ranked = []
         for cid, name in channels.items():
-            ranked.extend(highlights(messages.values(), cid, name, players))
+            ranked.extend(highlights(messages.values(), cid, name))
         result = []
         used = set()
         for card in sorted(ranked, key=lambda c: -c.quality):
