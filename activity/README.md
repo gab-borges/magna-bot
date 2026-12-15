@@ -1,6 +1,6 @@
 # Magna Games
 
-Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr** ou **Infiltrado** no menu inicial. Ambos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do pódio, use **Jogar de novo** para voltar à sala do mesmo jogo.
+Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**, **Infiltrado** ou **Tribunal da WG** no menu inicial. Todos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do fim da partida, use **Jogar de novo** para voltar à sala do mesmo jogo.
 
 ## Infiltrado
 
@@ -9,6 +9,14 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 - Abra sua carta sem compartilhar a tela. Na sua vez, dê uma dica em voz alta sem dizer a palavra e clique em **Já dei minha dica**. O anfitrião pode passar a vez de outro jogador. O jogo não grava nem interpreta o áudio.
 - Depois da última dica, discutam e confirmem um voto por pessoa, sem votar em si. A apuração mostra apenas os totais. Se o infiltrado for o único mais votado, cada integrante do grupo ganha um ponto. Nos demais casos, incluindo empates, só o infiltrado ganha um ponto.
 - Quem entra no meio assiste e joga a partir da rodada seguinte. A reconexão na mesma instância preserva a carta e o voto. Votos já dados continuam valendo. A apuração exige dois votos e todos os participantes ainda conectados. Se não houver quórum, aguarde o retorno de alguém ou encerre pelo **X**.
+
+## Tribunal da WG
+
+- Reúna de 4 a 12 jogadores. São 3 casos por padrão, configuráveis de 1 a 10, com opção de **Reviravoltas** (ativadas ou desativadas) e **Cronômetro** (**Oficial** ou **Livre**). A cada caso, o servidor sorteia Promotor, Réu e Advogado de Defesa, rotacionando os papéis principais; o restante vira Júri.
+- A regra de ouro é defender o indefensável: os fatos do processo são verdadeiros. Os autos mostram quem interpreta o réu, o fato comprovado e a acusação formal. Promotor recebe duas provas secretas, Réu recebe uma confissão obrigatória e Defesa recebe uma tese absurda e uma frase obrigatória, com checklist local para marcar cada item durante a fala. Abra sua carta secreta sem compartilhar a tela.
+- O preparo não tem limite de tempo para que todos leiam o caso com calma e abram suas cartas. No cronômetro oficial, as falas têm 1m30s (Promotoria e Defesa), 1m (Réu), 2m (interrogatório do Júri) e 45s (réplicas da reviravolta), sem cortar a fala ao zerar. Se as reviravoltas estiverem ativadas, a Magna abre uma prova surpresa antes das alegações finais. O anfitrião pode trocar o caso ou avançar etapas quando necessário. O jogo inclui 19 faixas musicais procedurais (variando entre lobby, início de cada rodada e cada etapa do julgamento) e efeitos de tribunal gerados localmente, com controle de som e troca de faixa no cabeçalho, sem gravar nem interpretar o áudio da call.
+- Na votação, todas as cartas são reveladas e apenas os jurados votam em segredo entre **Culpado** e **Inocente**. Em caso de empate, o réu é absolvido. Promotor ganha uma vitória na condenação; Réu e Defesa ganham uma vitória na absolvição. Ao final, o arquivo da sessão reúne placar, vereditos e sentenças da Magna.
+- Quem entra no meio assiste como espectador e participa do sorteio no caso seguinte. A reconexão na mesma instância preserva papel, carta e voto. O anfitrião pode encerrar a votação após pelo menos um voto se algum jurado ficar ausente.
 
 ## TimeGuessr
 
@@ -31,7 +39,7 @@ Para atualizar o cartão, abra a **aplicação existente** no [Developer Portal]
 
 - **Name**: Magna Games
 - **App Icon**: [magna-games.png](public/magna-games.png) (512 × 512). A abertura e o menu usam a [versão WebP](public/magna-games.webp) da mesma arte.
-- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando.
+- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando. No Tribunal da WG, defenda o indefensável no banco dos réus e convença o júri.
 
 ## Teste dentro do Discord
 
@@ -83,7 +91,7 @@ Activities não verificadas só abrem em servidores com menos de 25 membros. Par
 ## Desenvolvimento e alternativa opcional
 
 - Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
-- O teste da demo verifica os controles do Infiltrado em cinco tamanhos de tela, da sala ao pódio. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
+- O teste da demo verifica os controles do Infiltrado e do Tribunal da WG em cinco tamanhos de tela, da sala ao encerramento. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
 - A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes de fotos do bot. Para testar manualmente as ruas, use `--streets`. A demo padrão e os testes usam apenas recursos locais. Não publique a demonstração.
 - O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
 

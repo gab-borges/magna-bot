@@ -21,8 +21,11 @@ is participating in it, so that only people in that Activity join the room.
 The server receives your connection's response time, which is visible to
 other players. In TimeGuessr it receives your location and year guesses.
 In Infiltrado it assigns private words, tracks turns and receives your vote.
-Players see who voted and the final totals. Individual choices stay private.
-The Activity does not record or process voice chat.
+In Tribunal da WG it assigns private role cards, tracks trial stages and
+receives secret jury votes. Players see who voted and the final totals.
+Individual choices stay private. Audio settings for Tribunal da WG stay in
+your browser's local storage. The Activity does not record or process voice
+chat.
 
 ## How we use it
 
