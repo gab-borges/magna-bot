@@ -285,9 +285,6 @@ header .shell { height: var(--header) }
   z-index: 1;
   max-width: 580px;
 }
-.hero-eyebrow {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-}
 .overline, .scores h3, .count {
   font: 600 11.5px var(--mono); text-transform: uppercase; letter-spacing: .11em;
 }
@@ -303,19 +300,19 @@ header .shell { height: var(--header) }
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--mint); box-shadow: 0 0 8px rgba(110, 231, 168, 0.7);
 }
-.magna-ribbon {
-  display: inline-flex; align-items: center;
-  padding: 4px 10px; border-radius: 999px;
-  font: 700 10.5px/1 var(--serif); letter-spacing: .16em;
-  color: var(--ivory-cream);
-  background: linear-gradient(180deg, var(--crimson-bright) 0%, var(--crimson-ribbon) 58%, var(--ruby-dark) 100%);
-  border: 1px solid rgba(248, 214, 123, 0.55);
-  box-shadow: 0 2px 10px rgba(111, 27, 29, 0.45), inset 0 1px 0 rgba(253, 234, 160, 0.35);
+.hero .overline {
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  gap: 9px;
+  color: var(--muted);
+  letter-spacing: .14em;
 }
 .hero h1 {
   font: 800 clamp(38px, 5.2vw, 66px)/1.05 var(--serif);
   letter-spacing: .01em;
-  margin: 12px 0 8px;
+  margin: 10px 0 8px;
   color: var(--ink);
   text-shadow: 0 4px 18px rgba(4, 10, 20, 0.6);
 }
@@ -759,7 +756,7 @@ dialog::backdrop { background: rgba(5, 12, 22, 0.78); backdrop-filter: blur(4px)
   header .shell { gap: 6px }
   .brand { gap: 7px }
   .brand-mark { width: 28px; height: 28px; border-radius: 7px }
-  .brand-tag { display: none }
+  :is(.phase-playing, .phase-reveal) .brand-tag { display: none }
   .brand strong { font-size: 17px }
   .round { gap: 10px; font-size: 14px }
   .timer { font-size: 17px }
@@ -823,10 +820,10 @@ dialog::backdrop { background: rgba(5, 12, 22, 0.78); backdrop-filter: blur(4px)
 @media (max-height: 490px) {
   :root { --header: 38px; --gap: 7px }
   .brand-mark { width: 24px; height: 24px; border-radius: 6px }
-  .brand-tag { display: none }
+  :is(.phase-playing, .phase-reveal) .brand-tag { display: none }
   .brand strong { font-size: 16px }
   .hero { padding: 10px 16px; margin-block: 8px }
-  .hero .hero-eyebrow { display: none }
+  .hero .overline { display: none }
   .hero h1 { font-size: 28px; margin: 0 0 2px }
   .lobby .panel { padding: 11px 14px }
   .toggle, .stepper { height: 34px }
@@ -877,9 +874,7 @@ dialog::backdrop { background: rgba(5, 12, 22, 0.78); backdrop-filter: blur(4px)
   .lobby { max-width: 480px }
   .hero { min-height: 156px; padding: 15px; margin-block: 12px }
   .hero-copy { max-width: 70% }
-  .hero-eyebrow { gap: 6px; flex-wrap: nowrap }
-  .hero .overline { padding: 3px 8px; font-size: 10px; letter-spacing: .07em; gap: 6px; white-space: nowrap }
-  .hero .magna-ribbon { padding: 3px 7px; font-size: 9px; letter-spacing: .12em }
+  .hero .overline { font-size: 10px; letter-spacing: .12em; gap: 7px; white-space: nowrap }
   .hero-art img { right: -10px; height: 118% }
   .hero-art::after {
     background:

@@ -194,10 +194,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
         <img src="/banner.webp" alt="" />
       </div>
       <div className="hero-copy">
-        <div className="hero-eyebrow">
-          <div className="overline">Sala de espera</div>
-          <span className="magna-ribbon" aria-hidden="true">MAGNA</span>
-        </div>
+        <div className="overline">Sala de espera</div>
         <h1>Time<span>Guessr</span></h1>
         <p>Descubra onde e em que ano cada foto foi tirada.</p>
         <div className="hero-eras" aria-hidden="true">
