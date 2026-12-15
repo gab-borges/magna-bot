@@ -1,6 +1,9 @@
-// Procedural Web Audio API midnight chat-archive soundtrack and SFX engine for Quem disse isso?.
-// Zero runtime dependencies, zero external audio assets, strict CSP safe,
+// Procedural Web Audio API midnight chat-archive soundtrack, SFX, and Magna voiceover engine for Quem disse isso?.
+// Self-hosted MP3 voice clips + procedural music/SFX, strict CSP safe,
 // and graceful no-op fallback in headless, Node, or restricted environments.
+
+import { playVoiceoverSequence, preloadVoiceovers, stopVoiceover } from './voiceover'
+import { loadVoiceNames, resolveVoiceNameUrl } from './voiceNames'
 
 export type QuemMusicMood = 'off' | 'lobby' | 'silent' | 'debate'
 
@@ -23,10 +26,21 @@ export type QuemSfx =
   | 'victory'
   | 'tick'
 
+export type QuemVoiceCue =
+  | 'silent'
+  | 'accomplice'
+  | 'debate'
+  | 'votes'
+  | 'author'
+  | 'story'
+  | 'pearl'
+  | 'final'
+
 export type QuemAudioSettings = {
   enabled: boolean
   music: boolean
   sfx: boolean
+  voice: boolean
   volume: number // 0..1
 }
 
@@ -42,13 +56,30 @@ const DEFAULT_SETTINGS: QuemAudioSettings = {
   enabled: true,
   music: true,
   sfx: true,
+  voice: true,
   volume: 0.42,
 }
 
 // Voice-call friendly gain staging: cozy late-night lounge music sits comfortably
-// below Discord call voices while clicks, hints, and reveals stay crisp.
+// below Discord call voices while clicks, hints, voiceover, and reveals stay crisp.
 const MUSIC_BUS_SCALE = 0.21
 const SFX_BUS_SCALE = 0.62
+const VOICE_BUS_SCALE = 0.88
+
+const VOICE_CLIPS: Record<QuemVoiceCue, readonly string[]> = {
+  silent: ['/vo/quem/silent_1.mp3', '/vo/quem/silent_2.mp3'],
+  accomplice: ['/vo/quem/accomplice_1.mp3'],
+  debate: ['/vo/quem/debate_1.mp3', '/vo/quem/debate_2.mp3'],
+  votes: ['/vo/quem/votes_1.mp3'],
+  author: ['/vo/quem/author_1.mp3', '/vo/quem/author_2.mp3'],
+  story: ['/vo/quem/story_1.mp3'],
+  pearl: ['/vo/quem/pearl_1.mp3'],
+  final: ['/vo/quem/final_1.mp3'],
+}
+
+const ALL_VOICE_URLS = Object.values(VOICE_CLIPS).flat()
+const voiceCursor = new Map<QuemVoiceCue, number>()
+let voicesPreloaded = false
 
 const LOOKAHEAD_MS = 25
 const SCHEDULE_AHEAD_SEC = 0.14
@@ -74,6 +105,7 @@ type EngineNodes = {
   musicInput: AudioNode
   sfxBusGain: GainNode
   sfxInput: AudioNode
+  voiceBusGain: GainNode
   noiseBuffer: AudioBuffer
 }
 
@@ -111,6 +143,7 @@ function loadSettings(): QuemAudioSettings {
       enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
       music: typeof obj.music === 'boolean' ? obj.music : DEFAULT_SETTINGS.music,
       sfx: typeof obj.sfx === 'boolean' ? obj.sfx : DEFAULT_SETTINGS.sfx,
+      voice: typeof obj.voice === 'boolean' ? obj.voice : DEFAULT_SETTINGS.voice,
       volume: typeof obj.volume === 'number' ? clampVolume(obj.volume) : DEFAULT_SETTINGS.volume,
     }
   } catch {
@@ -257,6 +290,10 @@ function ensureEngine(): EngineNodes | null {
     sfxWet.connect(sfxBusGain)
     sfxBusGain.connect(masterGain)
 
+    // Voice bus: clean direct narrator channel into master compressor.
+    const voiceBusGain = ctx.createGain()
+    voiceBusGain.connect(masterGain)
+
     masterGain.connect(compressor)
     compressor.connect(ctx.destination)
 
@@ -268,6 +305,7 @@ function ensureEngine(): EngineNodes | null {
       musicInput,
       sfxBusGain,
       sfxInput,
+      voiceBusGain,
       noiseBuffer: createNoiseBuffer(ctx),
     }
 
@@ -283,9 +321,11 @@ function applyGainsImmediate(nodes: EngineNodes): void {
   const master = settings.enabled ? settings.volume : 0
   const music = settings.enabled && settings.music ? MUSIC_BUS_SCALE : 0
   const sfx = settings.enabled && settings.sfx ? SFX_BUS_SCALE : 0
+  const voice = settings.enabled && settings.voice ? VOICE_BUS_SCALE : 0
   nodes.masterGain.gain.setValueAtTime(master, now)
   nodes.musicBusGain.gain.setValueAtTime(music, now)
   nodes.sfxBusGain.gain.setValueAtTime(sfx, now)
+  nodes.voiceBusGain.gain.setValueAtTime(voice, now)
 }
 
 function applyGainsSmooth(nodes: EngineNodes): void {
@@ -293,10 +333,12 @@ function applyGainsSmooth(nodes: EngineNodes): void {
   const master = settings.enabled ? settings.volume : 0
   const music = settings.enabled && settings.music ? MUSIC_BUS_SCALE : 0
   const sfx = settings.enabled && settings.sfx ? SFX_BUS_SCALE : 0
+  const voice = settings.enabled && settings.voice ? VOICE_BUS_SCALE : 0
   for (const [param, target] of [
     [nodes.masterGain.gain, master],
     [nodes.musicBusGain.gain, music],
     [nodes.sfxBusGain.gain, sfx],
+    [nodes.voiceBusGain.gain, voice],
   ] as const) {
     param.cancelScheduledValues(now)
     param.setTargetAtTime(target, now, 0.04)
@@ -976,11 +1018,15 @@ export function updateQuemAudioSettings(patch: Partial<QuemAudioSettings>): void
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : settings.enabled,
     music: typeof patch.music === 'boolean' ? patch.music : settings.music,
     sfx: typeof patch.sfx === 'boolean' ? patch.sfx : settings.sfx,
+    voice: typeof patch.voice === 'boolean' ? patch.voice : settings.voice,
     volume: typeof patch.volume === 'number' ? clampVolume(patch.volume) : settings.volume,
   }
   saveSettings(settings)
   if (engine && engine.ctx.state !== 'closed') {
     applyGainsSmooth(engine)
+    if (!settings.enabled || !settings.voice) {
+      stopVoiceover(engine.ctx)
+    }
   }
   if (settings.enabled && settings.music) {
     unlockQuemAudio()
@@ -1033,22 +1079,72 @@ export function unlockQuemAudio(): void {
   if (nodes.ctx.state === 'suspended') {
     nodes.ctx.resume().then(() => {
       syncMusic()
+      if (!voicesPreloaded && settings.enabled && settings.voice) {
+        voicesPreloaded = true
+        void loadVoiceNames()
+        preloadVoiceovers(nodes.ctx, ALL_VOICE_URLS)
+      }
     }).catch(() => {
       // Blocked until user gesture
     })
   } else if (nodes.ctx.state === 'running') {
     syncMusic()
+    if (!voicesPreloaded && settings.enabled && settings.voice) {
+      voicesPreloaded = true
+      void loadVoiceNames()
+      preloadVoiceovers(nodes.ctx, ALL_VOICE_URLS)
+    }
   }
 }
 
 export function stopQuemAudio(): void {
   desiredMood = 'off'
   manualOffset = 0
+  if (engine) {
+    stopVoiceover(engine.ctx)
+  }
   if (activeLoop && engine) {
     fadeOutAndDispose(activeLoop, engine)
   }
   activeLoop = null
   notifyTrack()
+}
+
+export function playQuemVoice(cue: QuemVoiceCue, authorName?: string | null): void {
+  if (!settings.enabled || !settings.voice) return
+  const nodes = ensureEngine()
+  if (!nodes) return
+
+  const pool = VOICE_CLIPS[cue]
+  if (!pool.length) return
+  const idx = voiceCursor.get(cue) ?? 0
+  voiceCursor.set(cue, (idx + 1) % pool.length)
+  const start = () => {
+    if (!settings.enabled || !settings.voice || nodes.ctx.state !== 'running') return
+    const fire = () => {
+      if (!settings.enabled || !settings.voice || nodes.ctx.state !== 'running') return
+      const urls: string[] = [pool[idx]]
+      if (cue === 'author') {
+        const nameUrl = resolveVoiceNameUrl(authorName)
+        if (nameUrl) urls.push(nameUrl)
+      }
+      playVoiceoverSequence(nodes.ctx, nodes.voiceBusGain, urls, {
+        gapSec: 0.09,
+        onDuck: dur => duckMusicForSfx(nodes, 0.28, Math.max(0.5, dur + 0.14)),
+      })
+    }
+    if (cue === 'author' && authorName) {
+      void loadVoiceNames().then(fire)
+    } else {
+      fire()
+    }
+  }
+
+  if (nodes.ctx.state === 'suspended') {
+    nodes.ctx.resume().then(start).catch(() => {})
+    return
+  }
+  start()
 }
 
 export function playQuemSfx(sfx: QuemSfx): void {

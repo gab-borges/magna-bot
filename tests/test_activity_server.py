@@ -470,6 +470,26 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
                 await download_photo(session, url)
         session.get.assert_not_called()
 
+    async def test_voice_names_are_served_from_data_dir(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"DATA_DIR": directory, "VO_NAMES_DIR": ""}):
+            empty = await (await self.client.get("/api/vo/names")).json()
+            self.assertEqual(empty, {"names": []})
+            self.assertEqual((await self.client.get("/api/vo/names/alpha.mp3")).status, 404)
+
+            names_dir = os.path.join(directory, "vo", "names")
+            os.makedirs(names_dir, exist_ok=True)
+            with open(os.path.join(names_dir, "alpha.mp3"), "wb") as f:
+                f.write(b"ID3test")
+            with open(os.path.join(names_dir, "ignore.txt"), "w") as f:
+                f.write("nope")
+
+            listing = await (await self.client.get("/api/vo/names")).json()
+            self.assertEqual(listing, {"names": ["alpha"]})
+            clip = await self.client.get("/api/vo/names/alpha.mp3")
+            self.assertEqual(clip.status, 200)
+            self.assertEqual(await clip.read(), b"ID3test")
+            self.assertEqual((await self.client.get("/api/vo/names/bad..slug.mp3")).status, 404)
+
 
 class StreetTileTests(unittest.IsolatedAsyncioTestCase):
     async def test_cache_coalesces_requests_and_revalidates_old_images(self):

@@ -30,10 +30,12 @@ import {
   TimeGuessrAudioControl, TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
   TimeGuessrRevealScore, eraLabel, playTimeGuessrConfirm, playTimeGuessrPin, playTimeGuessrTick,
 } from './TimeGuessr'
+import { StageCanvas } from './GameFx'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
+import './game-fx.css'
 import './timeguessr.css'
 import './infiltrado.css'
 import './tribunal.css'
@@ -281,7 +283,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
               <button aria-pressed={!tribunal.twists}
                 onClick={() => tribunalSettings({ twists: false })}>Desativadas</button>
             </div>
-            <p className="tribunal-hint">A Magna abre uma prova surpresa antes das alegações finais.</p>
+            <p className="tribunal-hint">O Magna abre uma prova surpresa antes das alegações finais.</p>
           </div>
           <div>
             <h3>Cronômetro</h3>
@@ -594,6 +596,7 @@ export default function App(props: AppProps) {
     + (state.tribunal ? ' game-tribunal' : '')
     + (state.codenames ? ' game-codenames' : '')
     + (state.quem ? ' game-quem' : '')}>
+    <StageCanvas />
     <Deadline value={deadline}>
       {isTimeGuessr && <TimeGuessrAudioSync state={state} />}
       {state.spy && <SpyAudioSync state={state} />}

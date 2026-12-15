@@ -275,7 +275,7 @@ export async function testTribunal(host, guest, player) {
 
   // Verdict reveal with artwork and Magna's sentence.
   for (const p of participants) {
-    await p.getByText('Veredito da Magna', { exact: true }).waitFor()
+    await p.getByText('Veredito do Magna', { exact: true }).waitFor()
   }
   await assertImageDecoded(host, '.verdict-art img[src="/tribunal-guilty.webp"]')
   assert.equal((await host.locator('.verdict-stamp').innerText()).trim(), 'CULPADO')

@@ -366,7 +366,7 @@ export function TribunalInstructions() {
     <div><Users /><p><b>Preparo sem tempo e quatro papéis</b>
       O preparo inicial não tem cronômetro: leia os autos e abra sua carta secreta com calma. Promotor apresenta 2 provas, Réu confessa um segredo, Defesa sustenta uma tese absurda com frase obrigatória, e o restante vira júri.</p></div>
     <div><MailOpen /><p><b>Ritmo de call e reviravolta</b>
-      No modo Oficial, as falas têm de 1m a 1m30s e o júri tem 2m para interrogar na call. Com reviravoltas ativadas, a Magna abre uma prova surpresa com 45s de réplica para promotoria e defesa.</p></div>
+      No modo Oficial, as falas têm de 1m a 1m30s e o júri tem 2m para interrogar na call. Com reviravoltas ativadas, o Magna abre uma prova surpresa com 45s de réplica para promotoria e defesa.</p></div>
     <div><Gavel /><p><b>Voto secreto e veredito</b>
       As cartas são reveladas e só os jurados votam em Culpado ou Inocente. Em caso de empate, o réu é absolvido. Promotor pontua na condenação; réu e defesa pontuam na absolvição.</p></div>
   </section>
@@ -497,7 +497,7 @@ function SecretDossier({
         case 'twist_prosecution':
           return {
             kicker: 'Prova surpresa na mesa',
-            tip: `Avalie se ${prosecutorName} usa bem a bomba da Magna para virar ou selar o caso.`,
+            tip: `Avalie se ${prosecutorName} usa bem a bomba do Magna para virar ou selar o caso.`,
           }
         case 'twist_defense':
           return {
@@ -781,7 +781,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
           : 'Qualquer jurado pode fazer perguntas diretas na call. Quem for chamado responde na hora.'
       case 'twist_prosecution':
         return isSpeaker
-          ? 'Use a nova prova anexada pela Magna para reforçar a condenação!'
+          ? 'Use a nova prova anexada pelo Magna para reforçar a condenação!'
           : `${prosecutorName} está respondendo à prova surpresa na call.`
       case 'twist_defense':
         return isSpeaker
@@ -1014,7 +1014,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
               />
             </div>
             <div className="verdict-summary">
-              <span className="verdict-kicker">Veredito da Magna</span>
+              <span className="verdict-kicker">Veredito do Magna</span>
               <div className={'verdict-stamp ' + (verdict.convicted ? 'guilty' : 'innocent')}>
                 {verdict.convicted ? 'CULPADO' : verdict.tie ? 'ABSOLVIDO' : 'INOCENTE'}
               </div>
@@ -1023,7 +1023,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
           </div>
 
           <blockquote className="magna-sentence">
-            <small>Sentença da Magna</small>
+            <small>Sentença do Magna</small>
             <p>“{verdict.sentence}”</p>
           </blockquote>
 
