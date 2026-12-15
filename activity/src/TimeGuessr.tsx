@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  CalendarDays, Check, Clock3, Compass, Flag, MapPin, Music, SkipForward,
+  CalendarDays, Check, Clock3, Compass, Flag, MapPin, Mic, Music, SkipForward,
   Sparkles, Volume2, VolumeX,
 } from 'lucide-react'
 import type { Player, State } from './types'
 import {
   getCurrentTimeGuessrTrack, getTimeGuessrAudioSettings, nextTimeGuessrTrack,
-  playTimeGuessrSfx, setTimeGuessrMusicMood, stopTimeGuessrAudio,
+  playTimeGuessrSfx, playTimeGuessrVoice, setTimeGuessrMusicMood, stopTimeGuessrAudio,
   subscribeTimeGuessrAudioSettings, subscribeTimeGuessrTrack, unlockTimeGuessrAudio,
   updateTimeGuessrAudioSettings,
 } from './timeguessrAudio'
@@ -73,12 +73,17 @@ export function TimeGuessrAudioSync({ state }: { state: State }) {
     if (!prev) return
     if (prev.phase === phase && prev.roundId === roundId) return
 
-    if (phase === 'reveal' && prev.phase !== 'reveal') {
-      playTimeGuessrSfx(myPoints >= 4000 ? 'reveal_high' : 'reveal_mid')
+    if (phase === 'playing' && !state.waiting) {
+      playTimeGuessrVoice('round')
+    } else if (phase === 'reveal' && prev.phase !== 'reveal') {
+      const high = myPoints >= 4000
+      playTimeGuessrSfx(high ? 'reveal_high' : 'reveal_mid')
+      playTimeGuessrVoice(high ? 'reveal_high' : 'reveal_mid')
     } else if (phase === 'final' && prev.phase !== 'final') {
       playTimeGuessrSfx('victory')
+      playTimeGuessrVoice('final')
     }
-  }, [phase, roundId, myPoints])
+  }, [phase, roundId, myPoints, state.waiting])
 
   return null
 }
@@ -115,7 +120,7 @@ export function TimeGuessrAudioControl() {
     }
   }, [open])
 
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx)
+  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
   const volPercent = Math.round(settings.volume * 100)
 
   return <div className="audio-control" ref={wrapRef}>
@@ -182,6 +187,22 @@ export function TimeGuessrAudioControl() {
             <span><Sparkles /> Efeitos</span>
             <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
               {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className="audio-toggle-row tg-voice-toggle"
+            aria-pressed={settings.enabled && settings.voice}
+            onClick={() => {
+              unlockTimeGuessrAudio()
+              if (!settings.enabled) updateTimeGuessrAudioSettings({ enabled: true, voice: true })
+              else updateTimeGuessrAudioSettings({ voice: !settings.voice })
+            }}
+          >
+            <span><Mic /> Narrador (O Magna)</span>
+            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
+              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
             </b>
           </button>
         </div>

@@ -30,7 +30,8 @@ import {
   TimeGuessrAudioControl, TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
   TimeGuessrRevealScore, eraLabel, playTimeGuessrConfirm, playTimeGuessrPin, playTimeGuessrTick,
 } from './TimeGuessr'
-import { StageCanvas } from './GameFx'
+import { PhaseStinger, StageCanvas, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
+import type { StingerSpec } from './GameFx'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
@@ -406,17 +407,27 @@ function Round({ state, send, connected, countries, error }: AppProps) {
   useEffect(() => { if (connected && pending) send({ type: 'guess', roundId, guess: sent! }) }, [connected])
   useEffect(() => { if (error) setSent(undefined) }, [error])
   const valid = map ? !!point : !!country.trim()
-  return <Board map={map ? { point, onSelect: p => { playTimeGuessrPin(); setPoint(p) }, mapKey: state.mapKey } : undefined} photo={
+  const roundStinger = useMemo<StingerSpec | null>(() => waiting ? null : ({
+    id: `tg:round:${roundId}`,
+    eyebrow: `Rodada ${String(state.round).padStart(2, '0')}`,
+    title: 'Onde e quando?',
+    badge: map ? 'Mapa + Ano' : 'País + Ano',
+    portrait: '/logo.webp',
+    accent: 'gold',
+  }), [roundId, state.round, map, waiting])
+  return <Board map={map ? { point, onSelect: p => { playTimeGuessrPin(); setPoint(p) }, mapKey: state.mapKey } : undefined} photo={<>
+    <PhaseStinger spec={roundStinger} />
     <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
       <LoaderCircle />
       <strong>Carregando a foto para todos</strong>
       <small>{waiting.ready} de {waiting.total} prontos. O tempo começa quando todos virem a foto.</small>
     </>} />
-  }>
+  </>}>
     <form className="guesses" onSubmit={e => {
       e.preventDefault()
       if (valid && !saved && !pending) {
         playTimeGuessrConfirm()
+        burstFromElement(e.currentTarget.querySelector('.primary'), { count: 20, colors: ['#FDEAA0', '#6EE7A8', '#FFFFFF'] })
         setSent(current)
         send({ type: 'guess', roundId, guess: current })
       }
@@ -491,10 +502,24 @@ function Reveal({ state, send, connected, error }: AppProps) {
   }, [connected, error])
   const answer = state.answer!
   const last = state.round === state.settings.rounds
+  const myPts = state.players.find(p => p.id === state.me)?.result?.points ?? 0
   const players = [...state.players].sort((a, b) => (b.result?.points ?? -1) - (a.result?.points ?? -1))
   const pins = players.flatMap((p, i) => p.result?.guess.point
     ? [{ ...p.result.guess.point, name: p.name, color: colors[i % colors.length] }] : [])
+  const revealStinger = useMemo<StingerSpec>(() => ({
+    id: `tg:reveal:${state.roundId}`,
+    eyebrow: answer.country,
+    title: String(answer.year),
+    badge: myPts >= 4000 ? 'Na mosca!' : `+${format(myPts)} pts`,
+    portrait: '/logo.webp',
+    accent: myPts >= 4000 ? 'mint' : 'gold',
+  }), [state.roundId, answer.country, answer.year, myPts])
+  useEffect(() => {
+    emitShockwave({ color: myPts >= 4000 ? '#6EE7A8' : '#F8D67B' })
+    emitBurst({ count: myPts >= 4000 ? 44 : 26, colors: ['#FDEAA0', '#6EE7A8', '#76A9DB', '#FFFFFF'], speed: 380 })
+  }, [state.roundId, myPts])
   return <Board map={{ answer: answer.point, pins, mapKey: state.mapKey }} photo={<>
+    <PhaseStinger spec={revealStinger} />
     <Photo src={state.photo!} />
     <div className="caption">
       <h1>{answer.country}<span>{answer.year}</span></h1>
@@ -543,6 +568,9 @@ function Reveal({ state, send, connected, error }: AppProps) {
 function Final({ state, send, connected }: AppProps) {
   const ordered = rank(state.players)
   const place = (player: Player) => ordered.findIndex(p => p.score === player.score) + 1
+  useEffect(() => {
+    emitConfetti({ count: 110 })
+  }, [])
   return <main className="shell final">
     <img className="final-crest" src={state.spy ? '/infiltrado-logo.webp' : '/logo.webp'} alt="" />
     <div className="overline">Fim de jogo</div>

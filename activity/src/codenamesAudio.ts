@@ -1,4 +1,5 @@
-// Procedural Web Audio API spy-constellation soundtrack and SFX engine for Codenames.
+// Procedural Web Audio API spy-constellation soundtrack, SFX, and voiceover engine for Codenames.
+import { playVoiceover, preloadVoiceovers, stopVoiceover } from './voiceover'
 // Zero runtime dependencies, zero external audio assets, strict CSP safe,
 // and graceful no-op fallback in headless, Node, or restricted environments.
 
@@ -23,10 +24,13 @@ export type CodenamesSfx =
   | 'victory'
   | 'tick'
 
+export type CodenamesVoiceCue = 'hint' | 'intercept' | 'guess' | 'reveal' | 'red_wins' | 'blue_wins' | 'tie'
+
 export type CodenamesAudioSettings = {
   enabled: boolean
   music: boolean
   sfx: boolean
+  voice: boolean
   volume: number // 0..1
 }
 
@@ -42,13 +46,27 @@ const DEFAULT_SETTINGS: CodenamesAudioSettings = {
   enabled: true,
   music: true,
   sfx: true,
+  voice: true,
   volume: 0.42,
 }
 
 // Voice-call friendly gain staging: atmospheric music stays politely tucked
-// beneath Discord voices while tile clicks and reveal chimes stay crisp.
+// beneath Discord voices while tile clicks, voiceover, and reveal chimes stay crisp.
 const MUSIC_BUS_SCALE = 0.21
 const SFX_BUS_SCALE = 0.62
+const VOICE_BUS_SCALE = 0.88
+
+const VOICE_CLIPS: Record<CodenamesVoiceCue, string> = {
+  hint: '/vo/codenames/hint_1.mp3',
+  intercept: '/vo/codenames/intercept_1.mp3',
+  guess: '/vo/codenames/guess_1.mp3',
+  reveal: '/vo/codenames/reveal_1.mp3',
+  red_wins: '/vo/codenames/red_wins.mp3',
+  blue_wins: '/vo/codenames/blue_wins.mp3',
+  tie: '/vo/codenames/tie.mp3',
+}
+const ALL_VOICE_URLS = Object.values(VOICE_CLIPS)
+let voicesPreloaded = false
 
 const LOOKAHEAD_MS = 25
 const SCHEDULE_AHEAD_SEC = 0.14
@@ -74,6 +92,7 @@ type EngineNodes = {
   musicInput: AudioNode
   sfxBusGain: GainNode
   sfxInput: AudioNode
+  voiceBusGain: GainNode
   noiseBuffer: AudioBuffer
 }
 
@@ -111,6 +130,7 @@ function loadSettings(): CodenamesAudioSettings {
       enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
       music: typeof obj.music === 'boolean' ? obj.music : DEFAULT_SETTINGS.music,
       sfx: typeof obj.sfx === 'boolean' ? obj.sfx : DEFAULT_SETTINGS.sfx,
+      voice: typeof obj.voice === 'boolean' ? obj.voice : DEFAULT_SETTINGS.voice,
       volume: typeof obj.volume === 'number' ? clampVolume(obj.volume) : DEFAULT_SETTINGS.volume,
     }
   } catch {
@@ -257,6 +277,9 @@ function ensureEngine(): EngineNodes | null {
     sfxWet.connect(sfxBusGain)
     sfxBusGain.connect(masterGain)
 
+    const voiceBusGain = ctx.createGain()
+    voiceBusGain.connect(masterGain)
+
     masterGain.connect(compressor)
     compressor.connect(ctx.destination)
 
@@ -268,6 +291,7 @@ function ensureEngine(): EngineNodes | null {
       musicInput,
       sfxBusGain,
       sfxInput,
+      voiceBusGain,
       noiseBuffer: createNoiseBuffer(ctx),
     }
 
@@ -283,9 +307,11 @@ function applyGainsImmediate(nodes: EngineNodes): void {
   const master = settings.enabled ? settings.volume : 0
   const music = settings.enabled && settings.music ? MUSIC_BUS_SCALE : 0
   const sfx = settings.enabled && settings.sfx ? SFX_BUS_SCALE : 0
+  const voice = settings.enabled && settings.voice ? VOICE_BUS_SCALE : 0
   nodes.masterGain.gain.setValueAtTime(master, now)
   nodes.musicBusGain.gain.setValueAtTime(music, now)
   nodes.sfxBusGain.gain.setValueAtTime(sfx, now)
+  nodes.voiceBusGain.gain.setValueAtTime(voice, now)
 }
 
 function applyGainsSmooth(nodes: EngineNodes): void {
@@ -293,10 +319,12 @@ function applyGainsSmooth(nodes: EngineNodes): void {
   const master = settings.enabled ? settings.volume : 0
   const music = settings.enabled && settings.music ? MUSIC_BUS_SCALE : 0
   const sfx = settings.enabled && settings.sfx ? SFX_BUS_SCALE : 0
+  const voice = settings.enabled && settings.voice ? VOICE_BUS_SCALE : 0
   for (const [param, target] of [
     [nodes.masterGain.gain, master],
     [nodes.musicBusGain.gain, music],
     [nodes.sfxBusGain.gain, sfx],
+    [nodes.voiceBusGain.gain, voice],
   ] as const) {
     param.cancelScheduledValues(now)
     param.setTargetAtTime(target, now, 0.04)
@@ -999,11 +1027,15 @@ export function updateCodenamesAudioSettings(patch: Partial<CodenamesAudioSettin
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : settings.enabled,
     music: typeof patch.music === 'boolean' ? patch.music : settings.music,
     sfx: typeof patch.sfx === 'boolean' ? patch.sfx : settings.sfx,
+    voice: typeof patch.voice === 'boolean' ? patch.voice : settings.voice,
     volume: typeof patch.volume === 'number' ? clampVolume(patch.volume) : settings.volume,
   }
   saveSettings(settings)
   if (engine && engine.ctx.state !== 'closed') {
     applyGainsSmooth(engine)
+    if (!settings.enabled || !settings.voice) {
+      stopVoiceover(engine.ctx)
+    }
   }
   if (settings.enabled && settings.music) {
     unlockCodenamesAudio()
@@ -1056,22 +1088,51 @@ export function unlockCodenamesAudio(): void {
   if (nodes.ctx.state === 'suspended') {
     nodes.ctx.resume().then(() => {
       syncMusic()
+      if (!voicesPreloaded && settings.enabled && settings.voice) {
+        voicesPreloaded = true
+        preloadVoiceovers(nodes.ctx, ALL_VOICE_URLS)
+      }
     }).catch(() => {
       // Blocked until user gesture
     })
   } else if (nodes.ctx.state === 'running') {
     syncMusic()
+    if (!voicesPreloaded && settings.enabled && settings.voice) {
+      voicesPreloaded = true
+      preloadVoiceovers(nodes.ctx, ALL_VOICE_URLS)
+    }
   }
 }
 
 export function stopCodenamesAudio(): void {
   desiredMood = 'off'
   manualOffset = 0
+  if (engine) {
+    stopVoiceover(engine.ctx)
+  }
   if (activeLoop && engine) {
     fadeOutAndDispose(activeLoop, engine)
   }
   activeLoop = null
   notifyTrack()
+}
+
+export function playCodenamesVoice(cue: CodenamesVoiceCue): void {
+  if (!settings.enabled || !settings.voice) return
+  const nodes = ensureEngine()
+  if (!nodes) return
+  const url = VOICE_CLIPS[cue]
+  const start = () => {
+    if (!settings.enabled || !settings.voice || nodes.ctx.state !== 'running') return
+    playVoiceover(nodes.ctx, nodes.voiceBusGain, url, {
+      onDuck: dur => duckMusicForSfx(nodes, 0.28, Math.max(0.5, dur + 0.14)),
+    })
+  }
+  if (nodes.ctx.state === 'suspended') {
+    nodes.ctx.resume().then(start).catch(() => {})
+    return
+  }
+  start()
 }
 
 export function playCodenamesSfx(sfx: CodenamesSfx): void {

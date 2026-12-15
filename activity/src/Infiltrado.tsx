@@ -7,11 +7,13 @@ import {
 import Avatar from './Avatar'
 import type { AppProps, Player, Spy, State } from './types'
 import {
-  getCurrentSpyTrack, getSpyAudioSettings, nextSpyTrack, playSpySfx,
+  getCurrentSpyTrack, getSpyAudioSettings, nextSpyTrack, playSpySfx, playSpyVoice,
   setSpyMusicMood, stopSpyAudio, subscribeSpyAudioSettings, subscribeSpyTrack,
   unlockSpyAudio, updateSpyAudioSettings,
 } from './infiltradoAudio'
 import type { SpyAudioSettings, SpyMusicMood, SpyTrackInfo } from './infiltradoAudio'
+import { PhaseStinger, burstFromElement, emitBurst, emitShockwave } from './GameFx'
+import type { StingerSpec } from './GameFx'
 
 const STEP_LABELS = ['Dicas', 'Votação', 'Revelação'] as const
 
@@ -39,6 +41,8 @@ export function SpyAudioSync({ state }: { state: State }) {
   const spy = state.spy
   const turn = spy?.turn ?? 0
   const caught = !!spy?.result?.caught
+  const agentId = spy?.result?.agent
+  const agentName = agentId ? state.players.find(p => p.id === agentId)?.name ?? null : null
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
 
   useEffect(() => {
@@ -62,16 +66,21 @@ export function SpyAudioSync({ state }: { state: State }) {
     prevRef.current = { phase, roundId, turn }
     if (!prev) return
 
-    if (phase === 'clues' && prev.phase === 'clues' && prev.roundId === roundId && turn > prev.turn) {
+    if (phase === 'clues' && (prev.phase !== 'clues' || prev.roundId !== roundId)) {
+      playSpyVoice('clues')
+    } else if (phase === 'clues' && prev.phase === 'clues' && prev.roundId === roundId && turn > prev.turn) {
       playSpySfx('turn_next')
     } else if (phase === 'vote' && prev.phase === 'clues') {
       playSpySfx('turn_next')
+      playSpyVoice('vote')
     } else if (phase === 'reveal' && prev.phase !== 'reveal') {
       playSpySfx(caught ? 'reveal_caught' : 'reveal_escaped')
+      playSpyVoice(caught ? 'caught' : 'escaped', agentName)
     } else if (phase === 'final' && prev.phase !== 'final') {
       playSpySfx('victory')
+      playSpyVoice('final')
     }
-  }, [phase, roundId, turn, caught])
+  }, [phase, roundId, turn, caught, agentName])
 
   return null
 }
@@ -107,7 +116,7 @@ export function SpyAudioControl() {
     }
   }, [open])
 
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx)
+  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
   const volPercent = Math.round(settings.volume * 100)
 
   return <div className="audio-control" ref={wrapRef}>
@@ -174,6 +183,22 @@ export function SpyAudioControl() {
             <span><Sparkles /> Efeitos</span>
             <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
               {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className="audio-toggle-row spy-voice-toggle"
+            aria-pressed={settings.enabled && settings.voice}
+            onClick={() => {
+              unlockSpyAudio()
+              if (!settings.enabled) updateSpyAudioSettings({ enabled: true, voice: true })
+              else updateSpyAudioSettings({ voice: !settings.voice })
+            }}
+          >
+            <span><Mic /> Narrador (O Magna)</span>
+            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
+              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
             </b>
           </button>
         </div>
@@ -272,20 +297,28 @@ function Secret({ word }: { word: Spy['word'] }) {
     type="button"
     className={'spy-secret' + (open ? ' is-open' : '') + (isKnownAgent ? ' is-agent' : '')}
     aria-expanded={open}
-    onClick={() => {
+    onClick={e => {
       unlockSpyAudio()
       playSpySfx('card_flip')
+      if (!open) {
+        burstFromElement(e.currentTarget, {
+          count: 18,
+          colors: word === null ? ['#FF8E88', '#CB453F', '#FDEAA0'] : ['#FDEAA0', '#F8D67B', '#FFFFFF'],
+        })
+      }
       setOpen(v => !v)
     }}
   >
-    <span className="spy-secret-meta"><LockKeyhole /> Só você pode ver</span>
+    <span className="spy-secret-meta"><LockKeyhole /> Só você vê</span>
     <div className="spy-secret-body">
       <img className="spy-role-thumb" src={portrait} alt="" />
-      <strong>{open ? word ?? 'Você é o infiltrado' : '••••••••'}</strong>
+      <div className="spy-secret-copy">
+        <strong>{open ? word ?? 'Você é o infiltrado' : '••••••••'}</strong>
+        <span className="spy-secret-toggle">
+          {open ? <><EyeOff /> Ocultar carta</> : <><Eye /> Ver minha carta</>}
+        </span>
+      </div>
     </div>
-    <span className="spy-secret-toggle">
-      {open ? <><EyeOff /> Ocultar carta</> : <><Eye /> Ver minha carta</>}
-    </span>
   </button>
 }
 
@@ -298,6 +331,7 @@ export function SpyRound({ state, send, connected }: AppProps) {
   const spy = state.spy!
   const { order, turn, voted = [], myVote, result } = spy
   const [target, setTarget] = useState('')
+  const [shaking, setShaking] = useState(false)
   const byId = new Map(players.map(p => [p.id, p]))
   const speaker = order[turn]
   const speakerPlayer = speaker ? byId.get(speaker) : undefined
@@ -314,7 +348,53 @@ export function SpyRound({ state, send, connected }: AppProps) {
     ? order.filter(id => (id !== result.agent) === result.caught).map(id => byId.get(id)!).filter(Boolean)
     : []
 
-  return <main className="shell spy-board">
+  const stinger: StingerSpec | null = result && agentPlayer
+    ? {
+        id: `${roundId}:reveal`,
+        eyebrow: result.caught ? 'Desmascarado' : 'Escapou',
+        title: agentPlayer.name + ' era o infiltrado!',
+        badge: result.caught ? 'Grupo venceu (+1)' : 'Infiltrado venceu (+1)',
+        portrait: '/infiltrado-role-agent.webp',
+        accent: result.caught ? 'mint' : 'crimson',
+      }
+    : voting
+      ? {
+          id: `${roundId}:vote`,
+          eyebrow: 'Dicas encerradas',
+          title: 'Quem é o infiltrado?',
+          badge: 'Votação secreta',
+          portrait: '/infiltrado-role-agent.webp',
+          accent: 'crimson',
+        }
+      : {
+          id: `${roundId}:clues`,
+          eyebrow: `Rodada ${String(state.round).padStart(2, '0')}`,
+          title: 'Dicas na call!',
+          badge: spy.mode === 'similar' ? 'Palavra parecida' : 'Sem palavra',
+          portrait: '/infiltrado-role-civilian.webp',
+          accent: 'gold',
+        }
+
+  const prevResultRef = useRef(!!result)
+  useEffect(() => {
+    const had = prevResultRef.current
+    prevResultRef.current = !!result
+    if (result && !had) {
+      const accent = result.caught ? '#6EE7A8' : '#FF8E88'
+      emitShockwave({ color: accent })
+      emitBurst({
+        count: 42,
+        colors: result.caught ? ['#6EE7A8', '#FDEAA0', '#FFFFFF'] : ['#FF8E88', '#CB453F', '#FDEAA0'],
+        speed: 400,
+      })
+      setShaking(true)
+      const t = window.setTimeout(() => setShaking(false), 380)
+      return () => window.clearTimeout(t)
+    }
+  }, [result, roundId])
+
+  return <main className={'shell spy-board' + (shaking ? ' fx-shake' : '')}>
+    <PhaseStinger spec={stinger} />
     <section className="spy-panel spy-brief">
       <ol className="spy-steps" aria-label="Etapas da rodada">
         {STEP_LABELS.map((label, i) => (
@@ -368,21 +448,20 @@ export function SpyRound({ state, send, connected }: AppProps) {
           <div className="spy-voice-pill is-listening"><Volume2 /> Ouça {speakerPlayer?.name} na call</div>
         )}
         <h1 aria-live="polite">{voting ? 'Quem é o infiltrado?' : speaker === me
-          ? 'Sua vez de dar uma dica' : 'É a vez de ' + speakerPlayer!.name}</h1>
-        <p>{voting ? 'Discutam na call antes de votar. Em caso de empate, o infiltrado escapa.'
-          : 'Fale na call sem dizer a palavra da carta. Passe a vez depois de dar sua dica.'}</p>
+          ? 'Sua vez de dar uma dica' : 'Vez de ' + speakerPlayer!.name}</h1>
+        <p>{voting ? 'Empate favorece o infiltrado.'
+          : 'Fale uma pista sem dizer a palavra.'}</p>
         {!voting && (
           <small className="spy-mode-note">
-            {spy.mode === 'similar'
-              ? 'Modo palavra parecida: qualquer um pode ser o infiltrado.'
-              : 'Modo sem palavra: o infiltrado está improvisando no escuro.'}
+            {spy.mode === 'similar' ? 'Modo: palavra parecida' : 'Modo: sem palavra'}
           </small>
         )}
         <Secret word={spy.word} />
         {!voting && (speaker === me || me === host) &&
           <button type="button" className={speaker === me ? 'primary' : 'secondary'} disabled={!connected}
-            onClick={() => {
+            onClick={e => {
               unlockSpyAudio()
+              if (speaker === me) burstFromElement(e.currentTarget, { count: 16 })
               send({ type: 'clue', speaker, roundId })
             }}>
             {speaker === me ? 'Já dei minha dica' : 'Pular vez'} <ChevronRight />
@@ -422,12 +501,13 @@ export function SpyRound({ state, send, connected }: AppProps) {
             <div className={'player' + (active || selected ? ' marked' : '') + (isAgentRow ? ' is-agent-row' : '')} key={id}>{content}</div>
         })}
       </div>
-      {canVote && <button type="button" className="primary" disabled={!connected || !target} onClick={() => {
+      {canVote && <button type="button" className="primary" disabled={!connected || !target} onClick={e => {
         unlockSpyAudio()
         playSpySfx('vote_cast')
+        burstFromElement(e.currentTarget, { count: 22, colors: ['#FDEAA0', '#FF8E88', '#FFFFFF'] })
         send({ type: 'vote', roundId, target })
       }}>Confirmar voto <Vote /></button>}
-      {voting && <small>Votos definitivos. Quem sair sem votar fica de fora da contagem. Mínimo de 2 votos.</small>}
+      {voting && <small>Voto secreto e definitivo · mínimo 2 votos.</small>}
       {spectators.length > 0 && <small>Assistindo: {spectators.map(p => p.name).join(', ')}</small>}
     </section>
   </main>

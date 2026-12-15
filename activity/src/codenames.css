@@ -24,8 +24,21 @@
   background-position: center, center, center, center 40%;
   background-repeat: no-repeat;
 }
+.game-codenames header .shell,
+.phase-codenames header .shell {
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(14px, 2vw, 32px);
+}
+.shell.cn-lobby {
+  width: min(100% - 2 * var(--pad), 1760px);
+  max-width: none;
+}
 .cn-audio-popover {
   background: linear-gradient(165deg, rgba(16, 26, 48, 0.98) 0%, rgba(9, 17, 32, 0.99) 100%);
+}
+.cn-voice-toggle {
+  grid-column: 1 / -1;
 }
 
 /* Lobby */
@@ -84,12 +97,13 @@
 .cn-join svg { width: 16px; height: 16px }
 .cn-free { line-height: 1.4 }
 
-/* Match layout: scoreline and board on the left, role and teams on the right */
+/* Match layout: full-bleed edge-to-edge board and enlarged role rail */
 .phase-codenames { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) }
 .cn-round {
-  width: min(100% - 2 * var(--pad), 1500px); margin-inline: auto; min-height: 0;
-  padding-block: var(--gap); display: grid; gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 28vw, 392px);
+  width: 100%; max-width: none; min-height: 0;
+  padding: clamp(10px, 1.6dvh, 20px) clamp(14px, 2vw, 32px);
+  display: grid; gap: clamp(12px, 1.6vw, 24px);
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 430px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "score side" "board side";
   animation: enter .25s ease-out;
@@ -290,15 +304,18 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
   background: rgba(240, 190, 91, 0.14);
 }
 
-/* Personal role card with Nano Banana portrait */
+/* Personal role card with BIG illustrated portrait */
 .cn-role-card {
-  display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--team, var(--gold-bright)) 34%, transparent);
-  background: linear-gradient(120deg, color-mix(in srgb, var(--team, var(--gold-bright)) 12%, rgba(8, 15, 29, 0.88)), rgba(8, 15, 29, 0.85));
+  display: flex; align-items: center; gap: 12px; padding: 9px 11px; border-radius: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--team, var(--gold-bright)) 46%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--team, var(--gold-bright)) 16%, rgba(8, 15, 29, 0.9)), rgba(8, 15, 29, 0.88));
+  box-shadow: 0 10px 24px rgba(2, 6, 16, 0.45);
 }
 .cn-role-art {
-  width: 56px; height: 42px; flex: none; border-radius: 8px; object-fit: cover; object-position: center 22%;
-  border: 1px solid rgba(240, 190, 91, 0.42); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  width: clamp(92px, 8.8vw, 136px); aspect-ratio: 4 / 3; height: auto; flex: none;
+  border-radius: 10px; object-fit: cover; object-position: center 20%;
+  border: 2px solid color-mix(in srgb, var(--team, var(--gold-bright)) 60%, rgba(248, 214, 123, 0.5));
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
 }
 .cn-role-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
 .cn-role {
@@ -413,7 +430,7 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
 .cn-switch { justify-self: start; border: 1px solid var(--line) }
 
 /* Final scores */
-.cn-final { max-width: 720px }
+.cn-final { width: min(100% - 2 * var(--pad), 1160px); max-width: none }
 .cn-final .final-crest, .brand-mark[src="/conexoes-mark.webp"] { border-radius: 50% }
 .cn-final .final-crest { border: 0; width: 112px; height: 112px }
 .cn-note { color: var(--ink-soft); margin-bottom: 14px; text-wrap: balance }
@@ -445,7 +462,7 @@ button.cn-card:disabled { cursor: not-allowed; opacity: .55 }
 .cn-final-actions .primary, .cn-final-actions .secondary { width: auto; min-width: 152px; margin: 0 }
 
 /* Header */
-.phase-codenames header .shell { width: min(100% - 2 * var(--pad), 1500px) }
+/* Full-width header kept cleanly across sizes */
 @media (max-width: 820px) {
   .game-codenames .audio-btn, .game-codenames .help { padding: 5px 7px }
 }

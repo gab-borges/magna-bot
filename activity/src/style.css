@@ -626,7 +626,8 @@ header .actions { justify-self: end }
 
 /* Final Podium */
 .final {
-  text-align: center; padding-block: clamp(18px, 3vh, 48px); max-width: 660px;
+  text-align: center; padding-block: clamp(18px, 3vh, 48px);
+  width: min(100% - 2 * var(--pad), 1020px); max-width: none;
   display: flex; flex-direction: column; max-height: calc(100dvh - var(--header) - 1px);
 }
 .final > :not(.players) { flex: none }

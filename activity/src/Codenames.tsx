@@ -11,11 +11,13 @@ import Stepper from './Stepper'
 import type { AppProps, Codenames, CodenamesSide, CodenamesStep, Player, State, Team } from './types'
 import {
   getCodenamesAudioSettings, getCurrentCodenamesTrack, nextCodenamesTrack,
-  playCodenamesSfx, setCodenamesMusicMood, stopCodenamesAudio,
+  playCodenamesSfx, playCodenamesVoice, setCodenamesMusicMood, stopCodenamesAudio,
   subscribeCodenamesAudioSettings, subscribeCodenamesTrack, unlockCodenamesAudio,
   updateCodenamesAudioSettings,
 } from './codenamesAudio'
 import type { CodenamesAudioSettings, CodenamesMusicMood, CodenamesTrackInfo } from './codenamesAudio'
+import { PhaseStinger, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
+import type { StingerSpec } from './GameFx'
 
 export const TITLE = 'Codenames'
 const TEAMS: Team[] = ['red', 'blue']
@@ -126,6 +128,7 @@ export function CodenamesAudioSync({ state }: { state: State }) {
   const myPoints = myTeam && cn?.result ? cn.result[myTeam].points : null
   const myIntercepted = myTeam && cn?.result ? cn.result[myTeam].intercepted : false
   const myBlack = myTeam && cn?.result ? cn.result[myTeam].black : false
+  const winner = cn?.winner
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
 
   useEffect(() => {
@@ -150,16 +153,22 @@ export function CodenamesAudioSync({ state }: { state: State }) {
     if (!prev) return
     if (prev.phase === phase && prev.roundId === roundId) return
 
-    if (phase === 'intercept' && prev.phase === 'hint') {
+    if (phase === 'hint') {
+      playCodenamesVoice('hint')
+    } else if (phase === 'intercept' && prev.phase === 'hint') {
       playCodenamesSfx('clues_reveal')
+      playCodenamesVoice('intercept')
     } else if (phase === 'guess' && prev.phase === 'intercept') {
       playCodenamesSfx('intercept_lock')
+      playCodenamesVoice('guess')
     } else if (phase === 'reveal' && prev.phase !== 'reveal') {
       playCodenamesSfx(!myBlack && (myIntercepted || (myPoints !== null && myPoints >= 2)) ? 'reveal_good' : 'reveal_even')
+      playCodenamesVoice('reveal')
     } else if (phase === 'final' && prev.phase !== 'final') {
       playCodenamesSfx('victory')
+      playCodenamesVoice(winner === 'red' ? 'red_wins' : winner === 'blue' ? 'blue_wins' : 'tie')
     }
-  }, [phase, roundId, myPoints, myIntercepted, myBlack])
+  }, [phase, roundId, myPoints, myIntercepted, myBlack, winner])
 
   return null
 }
@@ -195,7 +204,7 @@ export function CodenamesAudioControl() {
     }
   }, [open])
 
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx)
+  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
   const volPercent = Math.round(settings.volume * 100)
 
   return <div className="audio-control" ref={wrapRef}>
@@ -262,6 +271,22 @@ export function CodenamesAudioControl() {
             <span><Sparkles /> Efeitos</span>
             <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
               {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className="audio-toggle-row cn-voice-toggle"
+            aria-pressed={settings.enabled && settings.voice}
+            onClick={() => {
+              unlockCodenamesAudio()
+              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, voice: true })
+              else updateCodenamesAudioSettings({ voice: !settings.voice })
+            }}
+          >
+            <span><Mic /> Narrador (O Magna)</span>
+            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
+              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
             </b>
           </button>
         </div>
@@ -808,8 +833,9 @@ function Brief({ view }: { view: View }) {
         <p className="cn-current"><small>Aposta</small><Words indices={aim === null ? [] : [aim]} board={board} empty="Clique numa palavra do tabuleiro" /></p>
         <div className="cn-action-stack">
           <button className="primary" disabled={!connected || aim === null}
-            onClick={() => {
+            onClick={e => {
               playCodenamesSfx('intercept_lock')
+              burstFromElement(e.currentTarget, { count: 18, colors: ['#FDEAA0', '#FF7B6B', '#63B4FF'] })
               send({ type: 'lock', roundId: state.roundId })
             }}>Travar interceptação <LockKeyhole /></button>
           {(cn.pace === 'free' || !rivalClue || cn.blackCard) && (
@@ -841,8 +867,9 @@ function Brief({ view }: { view: View }) {
       text = <>Debata com o time e clique em até <b>{words(limit)}</b>. Errar não tira ponto{side.count
         ? <>, e acertar {side.count === 1 ? 'a palavra' : 'todas'} vale +1</> : null}!</>
       action = <>{blackWarning}{list}<button className="primary" disabled={!connected || !picks.length}
-        onClick={() => {
+        onClick={e => {
           playCodenamesSfx('confirm')
+          burstFromElement(e.currentTarget, { count: 22, colors: ['#FDEAA0', '#6EE7A8', '#FFFFFF'] })
           send({ type: 'confirm', roundId: state.roundId })
         }}>
         Confirmar palpites ({picks.length}/{limit}) <Check /></button></>
@@ -923,14 +950,72 @@ export function CodenamesRound(props: AppProps) {
     ...props, cn, step, sides, team, side: side || undefined, board: cn.board!,
     byId: new Map(state.players.map(p => [p.id, p])),
   }
+  const [shaking, setShaking] = useState(false)
   const ms = useRemaining(state, latency)
   const role = cn.me?.role
+  const portrait = rolePortrait(role)
   const live = connected && !cn.paused && !!side
   const mode: Mode = !live ? null
     : step === 'intercept' ? (role === 'speaker' ? (side!.locked ? null : 'intercept') : role === 'investigator' ? 'suggest' : null)
     : step === 'guess' ? (role === 'speaker' ? (side!.confirmed ? null : 'pick') : role === 'investigator' ? 'suggest' : null)
     : null
-  return <main className={'cn-round cn-step-' + step + (team ? ' cn-' + team : '') + (cn.paused ? ' paused' : '')}>
+
+  const stinger: StingerSpec | null = cn.paused ? null
+    : step === 'hint'
+      ? {
+          id: `${state.roundId}:hint`,
+          eyebrow: cn.tiebreak ? 'Rodada extra' : `Rodada ${String(state.round).padStart(2, '0')}`,
+          title: 'Pistas secretas!',
+          badge: role === 'captain' ? 'Capitão · crie a pista' : 'Aguarde os capitães',
+          portrait,
+          accent: 'gold',
+        }
+      : step === 'intercept'
+        ? {
+            id: `${state.roundId}:intercept`,
+            eyebrow: 'Pistas na mesa',
+            title: 'Interceptação!',
+            badge: 'Silêncio na call',
+            portrait,
+            accent: 'crimson',
+          }
+        : step === 'guess'
+          ? {
+              id: `${state.roundId}:guess`,
+              eyebrow: 'Microfones abertos',
+              title: 'Hora do debate!',
+              badge: role === 'captain' ? 'Capitão em silêncio' : 'Debatam no time',
+              portrait,
+              accent: 'mint',
+            }
+          : {
+              id: `${state.roundId}:reveal`,
+              eyebrow: cn.eliminated.length ? 'Carta preta!' : 'Apostas encerradas',
+              title: cn.eliminated.length ? 'Eliminação!' : 'Apuração!',
+              portrait: '/conexoes-logo.webp',
+              accent: cn.eliminated.length ? 'crimson' : 'gold',
+            }
+
+  const prevStepRef = useRef(step)
+  useEffect(() => {
+    const prev = prevStepRef.current
+    prevStepRef.current = step
+    if (step === 'reveal' && prev !== 'reveal') {
+      const blackHit = cn.eliminated.length > 0
+      emitShockwave({ color: blackHit ? '#FF7B6B' : '#F8D67B' })
+      emitBurst({
+        count: 42,
+        colors: blackHit ? ['#FF7B6B', '#CB453F', '#FFFFFF'] : ['#FF7B6B', '#63B4FF', '#FDEAA0', '#FFFFFF'],
+        speed: 410,
+      })
+      setShaking(true)
+      const t = window.setTimeout(() => setShaking(false), 380)
+      return () => window.clearTimeout(t)
+    }
+  }, [step, state.roundId, cn.eliminated.length])
+
+  return <main className={'cn-round cn-step-' + step + (team ? ' cn-' + team : '') + (cn.paused ? ' paused' : '') + (shaking ? ' fx-shake' : '')}>
+    <PhaseStinger spec={stinger} />
     <Scoreline view={view} ms={ms} />
     <Board view={view} mode={mode} />
     <aside className="cn-side">
@@ -956,6 +1041,17 @@ export function CodenamesFinal({ state, send, connected }: AppProps) {
       : w.guesses > l.guesses ? 'Venceu nos palpites: entendeu melhor o próprio capitão.'
       : 'Venceu nas interceptações: entendeu melhor o capitão dos outros.'
   }
+  useEffect(() => {
+    emitConfetti({
+      count: 110,
+      colors: winner === 'red'
+        ? ['#FF7B6B', '#FDEAA0', '#FFFFFF', '#FF9F8F']
+        : winner === 'blue'
+          ? ['#63B4FF', '#FDEAA0', '#FFFFFF', '#9FD4FF']
+          : ['#FF7B6B', '#63B4FF', '#FDEAA0', '#FFFFFF'],
+    })
+  }, [winner])
+
   return <main className="shell final cn-final">
     <img className="final-crest" src={winner ? `/conexoes-${winner}.webp` : '/conexoes-logo.webp'} alt="" />
     <div className="overline">Fim de jogo</div>

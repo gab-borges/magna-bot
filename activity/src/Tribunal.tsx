@@ -9,9 +9,11 @@ import Avatar from './Avatar'
 import {
   getAudioSettings, updateAudioSettings, subscribeAudioSettings,
   getCurrentTrack, subscribeCurrentTrack, nextCourtTrack,
-  unlockAudio, setCourtMusic, playCourtSfx, stopCourtAudio,
+  unlockAudio, setCourtMusic, playCourtSfx, playCourtVoice, stopCourtAudio,
   type AudioSettings, type CourtMusicMood, type CourtTrackInfo,
 } from './tribunalAudio'
+import { PhaseStinger, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
+import type { StingerSpec } from './GameFx'
 import type {
   AppProps, Player, State, TribunalCards, TribunalRole, TribunalSecret,
   TribunalStage, TribunalVerdict,
@@ -135,6 +137,8 @@ export function TribunalAudioSync({ state }: { state: State }) {
   const roundNum = state.round
   const caseId = state.tribunal?.case?.id ?? ''
   const convicted = state.tribunal?.verdict?.convicted
+  const defendantId = state.tribunal?.roles?.defendant
+  const defendantName = defendantId ? state.players.find(p => p.id === defendantId)?.name ?? null : null
 
   // Track swaps within the same round still pick a fresh opening track, while
   // consecutive rounds rotate cleanly 0 -> 1 -> 2 -> 3 without back-to-back repeats.
@@ -175,17 +179,34 @@ export function TribunalAudioSync({ state }: { state: State }) {
     if (prev.phase === phase && prev.stage === stage && prev.roundId === roundId) return
 
     if (phase === 'trial') {
-      if (stage === 'prosecution' || stage === 'defendant' || stage === 'defense' || stage === 'interrogation') {
+      if (stage === 'prep') {
+        playCourtVoice('prep')
+      } else if (stage === 'prosecution') {
         playCourtSfx('gavel')
+        playCourtVoice('open')
+      } else if (stage === 'defendant') {
+        playCourtSfx('gavel')
+        playCourtVoice('defendant', defendantName)
+      } else if (stage === 'defense') {
+        playCourtSfx('gavel')
+        playCourtVoice('defense')
+      } else if (stage === 'interrogation') {
+        playCourtSfx('gavel')
+        playCourtVoice('jury')
       } else if (stage === 'twist_prosecution') {
         playCourtSfx('twist_sting')
+        playCourtVoice('twist')
       }
     } else if (phase === 'verdict_vote' && prev.phase !== 'verdict_vote') {
       playCourtSfx('gavel')
+      playCourtVoice('vote')
     } else if (phase === 'reveal' && prev.phase !== 'reveal' && convicted !== undefined) {
       playCourtSfx(convicted ? 'verdict_guilty' : 'verdict_innocent')
+      playCourtVoice(convicted ? 'guilty' : 'innocent')
+    } else if (phase === 'final' && prev.phase !== 'final') {
+      playCourtVoice('final')
     }
-  }, [phase, stage, roundId, convicted])
+  }, [phase, stage, roundId, convicted, defendantName])
 
   return null
 }
@@ -217,7 +238,7 @@ export function TribunalAudioControl() {
     }
   }, [open])
 
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx)
+  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
   const volPercent = Math.round(settings.volume * 100)
 
   return <div className="audio-control" ref={wrapRef}>
@@ -290,6 +311,25 @@ export function TribunalAudioControl() {
             <span><Sparkles /> Efeitos</span>
             <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
               {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
+            </b>
+          </button>
+
+          <button
+            type="button"
+            className="audio-toggle-row court-voice-toggle"
+            aria-pressed={settings.enabled && settings.voice}
+            onClick={() => {
+              unlockAudio()
+              if (!settings.enabled) {
+                updateAudioSettings({ enabled: true, voice: true })
+              } else {
+                updateAudioSettings({ voice: !settings.voice })
+              }
+            }}
+          >
+            <span><Mic /> Narrador (O Magna)</span>
+            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
+              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
             </b>
           </button>
         </div>
@@ -901,7 +941,96 @@ export function TribunalRound({ state, send, connected }: AppProps) {
     </div>
   )
 
-  return <main className="shell tribunal-board">
+  const [shaking, setShaking] = useState(false)
+
+  const stinger: StingerSpec | null = phase === 'reveal' && verdict
+    ? {
+        id: `${roundId}:verdict:${verdict.convicted ? 'g' : 'i'}`,
+        eyebrow: 'Veredito do Magna',
+        title: verdict.convicted ? 'Culpado!' : verdict.tie ? 'Absolvido!' : 'Inocente!',
+        badge: formatVerdictTally(verdict),
+        portrait: verdict.convicted ? '/tribunal-guilty.webp' : '/tribunal-innocent.webp',
+        accent: verdict.convicted ? 'crimson' : 'mint',
+      }
+    : phase === 'verdict_vote'
+      ? {
+          id: `${roundId}:vote`,
+          eyebrow: 'Deliberação',
+          title: 'Hora do veredito!',
+          badge: 'Voto secreto do júri',
+          portrait: '/tribunal-role-jury.webp',
+          accent: 'gold',
+        }
+      : stage === 'twist_prosecution'
+        ? {
+            id: `${roundId}:twist`,
+            eyebrow: 'Reviravolta',
+            title: 'Objeção! Nova prova!',
+            badge: 'Envelope aberto',
+            portrait: '/tribunal-envelope.webp',
+            accent: 'crimson',
+          }
+        : stage === 'prosecution'
+          ? {
+              id: `${roundId}:prosecution`,
+              eyebrow: 'Audiência aberta',
+              title: 'Promotoria!',
+              badge: prosecutorName,
+              portrait: '/tribunal-role-prosecutor.webp',
+              accent: 'crimson',
+            }
+          : stage === 'defendant'
+            ? {
+                id: `${roundId}:defendant`,
+                eyebrow: 'Depoimento',
+                title: 'O réu fala!',
+                badge: defendantName,
+                portrait: '/tribunal-role-defendant.webp',
+                accent: 'gold',
+              }
+            : stage === 'defense'
+              ? {
+                  id: `${roundId}:defense`,
+                  eyebrow: 'Alegação',
+                  title: 'Defesa!',
+                  badge: defenseName,
+                  portrait: '/tribunal-role-defense.webp',
+                  accent: 'violet',
+                }
+              : stage === 'interrogation'
+                ? {
+                    id: `${roundId}:interrogation`,
+                    eyebrow: 'Interrogatório',
+                    title: 'Vez do júri!',
+                    portrait: '/tribunal-role-jury.webp',
+                    accent: 'mint',
+                  }
+                : null
+
+  const impactKey = phase === 'reveal' && verdict
+    ? `${roundId}:verdict`
+    : stage === 'twist_prosecution'
+      ? `${roundId}:twist`
+      : ''
+  const prevImpactRef = useRef(impactKey)
+  useEffect(() => {
+    const prev = prevImpactRef.current
+    prevImpactRef.current = impactKey
+    if (!impactKey || impactKey === prev) return
+    const isGuilty = phase === 'reveal' ? !!verdict?.convicted : true
+    emitShockwave({ color: isGuilty ? '#FF7C78' : '#6EE7A8' })
+    emitBurst({
+      count: phase === 'reveal' ? 48 : 34,
+      colors: isGuilty ? ['#FF7C78', '#CB453F', '#FDEAA0'] : ['#6EE7A8', '#FDEAA0', '#FFFFFF'],
+      speed: 420,
+    })
+    setShaking(true)
+    const t = window.setTimeout(() => setShaking(false), 380)
+    return () => window.clearTimeout(t)
+  }, [impactKey, phase, verdict])
+
+  return <main className={'shell tribunal-board' + (shaking ? ' fx-shake' : '')}>
+    <PhaseStinger spec={stinger} />
     <section className="tribunal-panel tribunal-stage">
       {c && <div className="dossier-header">
         <div className="dossier-meta">
@@ -1179,10 +1308,14 @@ export function TribunalRound({ state, send, connected }: AppProps) {
                 <button
                   className="primary"
                   disabled={!connected || !choice}
-                  onClick={() => {
+                  onClick={e => {
                     if (!choice) return
                     unlockAudio()
                     playCourtSfx('vote')
+                    burstFromElement(e.currentTarget, {
+                      count: 22,
+                      colors: choice === 'guilty' ? ['#FF7C78', '#FDEAA0', '#FFFFFF'] : ['#6EE7A8', '#FDEAA0', '#FFFFFF'],
+                    })
                     send({ type: 'tribunalVote', roundId, verdict: choice })
                   }}
                 >
@@ -1333,6 +1466,10 @@ export function TribunalFinal({ state, send, connected }: AppProps) {
   const nameOf = (id: string) => byId.get(id)?.name ?? 'Jogador'
   const ordered = [...players].sort((a, b) => b.score - a.score)
   const place = (player: Player) => ordered.findIndex(p => p.score === player.score) + 1
+
+  useEffect(() => {
+    emitConfetti({ count: 100 })
+  }, [])
 
   return <main className="shell tribunal-final">
     <div className="tribunal-final-head">

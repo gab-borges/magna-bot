@@ -1,4 +1,6 @@
-// Procedural Web Audio API courtroom soundtrack and SFX engine for Tribunal da WG.
+// Procedural Web Audio API courtroom soundtrack, SFX, and voiceover engine for Tribunal da WG.
+import { playVoiceoverSequence, preloadVoiceovers, stopVoiceover } from './voiceover'
+import { loadVoiceNames, resolveVoiceNameUrl } from './voiceNames'
 // Zero runtime dependencies, zero external audio assets, strict CSP safe,
 // and graceful no-op fallback in headless, Node, or restricted environments.
 
@@ -32,10 +34,23 @@ export type CourtSfx =
   | 'verdict_innocent'
   | 'tick'
 
+export type CourtVoiceCue =
+  | 'prep'
+  | 'open'
+  | 'defendant'
+  | 'defense'
+  | 'jury'
+  | 'twist'
+  | 'vote'
+  | 'guilty'
+  | 'innocent'
+  | 'final'
+
 export type AudioSettings = {
   enabled: boolean
   music: boolean
   sfx: boolean
+  voice: boolean
   volume: number // 0..1
 }
 
@@ -51,13 +66,30 @@ const DEFAULT_SETTINGS: AudioSettings = {
   enabled: true,
   music: true,
   sfx: true,
+  voice: true,
   volume: 0.45,
 }
 
 // Voice-call friendly gain staging: music sits quietly underneath Discord speech,
-// while one-shot SFX stay crisp and punchy without clipping.
+// while one-shot SFX and voiceover stay crisp and punchy without clipping.
 const MUSIC_BUS_SCALE = 0.22
 const SFX_BUS_SCALE = 0.65
+const VOICE_BUS_SCALE = 0.88
+
+const VOICE_CLIPS: Record<CourtVoiceCue, string> = {
+  prep: '/vo/tribunal/prep_1.mp3',
+  open: '/vo/tribunal/open_1.mp3',
+  defendant: '/vo/tribunal/defendant_1.mp3',
+  defense: '/vo/tribunal/defense_1.mp3',
+  jury: '/vo/tribunal/jury_1.mp3',
+  twist: '/vo/tribunal/twist_1.mp3',
+  vote: '/vo/tribunal/vote_1.mp3',
+  guilty: '/vo/tribunal/guilty_1.mp3',
+  innocent: '/vo/tribunal/innocent_1.mp3',
+  final: '/vo/tribunal/final_1.mp3',
+}
+const ALL_VOICE_URLS = Object.values(VOICE_CLIPS)
+let voicesPreloaded = false
 
 // Lookahead step sequencer timing
 const LOOKAHEAD_MS = 25
@@ -85,6 +117,7 @@ type EngineNodes = {
   musicInput: AudioNode
   sfxBusGain: GainNode
   sfxInput: AudioNode
+  voiceBusGain: GainNode
   noiseBuffer: AudioBuffer
 }
 
@@ -122,6 +155,7 @@ function loadSettings(): AudioSettings {
       enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_SETTINGS.enabled,
       music: typeof obj.music === 'boolean' ? obj.music : DEFAULT_SETTINGS.music,
       sfx: typeof obj.sfx === 'boolean' ? obj.sfx : DEFAULT_SETTINGS.sfx,
+      voice: typeof obj.voice === 'boolean' ? obj.voice : DEFAULT_SETTINGS.voice,
       volume: typeof obj.volume === 'number' ? clampVolume(obj.volume) : DEFAULT_SETTINGS.volume,
     }
   } catch {
@@ -287,6 +321,9 @@ function ensureEngine(): EngineNodes | null {
       // Fall back cleanly to dry routing if convolver is unavailable
     }
 
+    const voiceBusGain = ctx.createGain()
+    voiceBusGain.connect(masterInput)
+
     const noiseBuffer = createNoiseBuffer(ctx)
 
     engine = {
@@ -297,6 +334,7 @@ function ensureEngine(): EngineNodes | null {
       musicInput,
       sfxBusGain,
       sfxInput,
+      voiceBusGain,
       noiseBuffer,
     }
 
@@ -314,16 +352,19 @@ function applyBusGains(eng: EngineNodes, immediate = false): void {
     const targetMaster = settings.enabled ? settings.volume : 0
     const targetMusic = settings.enabled && settings.music ? MUSIC_BUS_SCALE : 0
     const targetSfx = settings.enabled && settings.sfx ? SFX_BUS_SCALE : 0
+    const targetVoice = settings.enabled && settings.voice ? VOICE_BUS_SCALE : 0
 
     if (immediate) {
       eng.masterGain.gain.setValueAtTime(targetMaster, now)
       eng.musicBusGain.gain.setValueAtTime(targetMusic, now)
       eng.sfxBusGain.gain.setValueAtTime(targetSfx, now)
+      eng.voiceBusGain.gain.setValueAtTime(targetVoice, now)
     } else {
       const tau = 0.03
       eng.masterGain.gain.setTargetAtTime(targetMaster, now, tau)
       eng.musicBusGain.gain.setTargetAtTime(targetMusic, now, tau)
       eng.sfxBusGain.gain.setTargetAtTime(targetSfx, now, tau)
+      eng.voiceBusGain.gain.setTargetAtTime(targetVoice, now, tau)
     }
   } catch {
     // Ignore audio param errors in restricted environments
@@ -2983,6 +3024,7 @@ export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSetting
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : settings.enabled,
     music: typeof patch.music === 'boolean' ? patch.music : settings.music,
     sfx: typeof patch.sfx === 'boolean' ? patch.sfx : settings.sfx,
+    voice: typeof patch.voice === 'boolean' ? patch.voice : settings.voice,
     volume: typeof patch.volume === 'number' ? clampVolume(patch.volume) : settings.volume,
   }
 
@@ -2991,6 +3033,9 @@ export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSetting
 
   if (engine && engine.ctx.state !== 'closed') {
     applyBusGains(engine)
+    if (!next.enabled || !next.voice) {
+      stopVoiceover(engine.ctx)
+    }
   }
 
   if (!next.enabled || !next.music) {
@@ -3018,6 +3063,11 @@ export function unlockAudio(): void {
     detachUnlockListeners()
     applyBusGains(eng)
     syncMusicPlayback()
+    if (!voicesPreloaded && settings.enabled && settings.voice) {
+      voicesPreloaded = true
+      void loadVoiceNames()
+      preloadVoiceovers(eng.ctx, ALL_VOICE_URLS)
+    }
     return
   }
 
@@ -3031,6 +3081,11 @@ export function unlockAudio(): void {
             detachUnlockListeners()
             applyBusGains(engine)
             syncMusicPlayback()
+            if (!voicesPreloaded && settings.enabled && settings.voice) {
+              voicesPreloaded = true
+              void loadVoiceNames()
+              preloadVoiceovers(engine.ctx, ALL_VOICE_URLS)
+            }
           }
         },
         () => {
@@ -3150,7 +3205,43 @@ export function stopCourtAudio(): void {
   desiredVariant = 0
   manualOffset = 0
   lobbySeed = (lobbySeed + 1) % TRACKS_BY_MOOD.lobby.length
+  if (engine) {
+    stopVoiceover(engine.ctx)
+  }
   notifyTrack()
   stopActiveLoop(0.24)
   detachUnlockListeners()
+}
+
+export function playCourtVoice(cue: CourtVoiceCue, playerName?: string | null): void {
+  if (!settings.enabled || !settings.voice) return
+  const eng = ensureEngine()
+  if (!eng) return
+
+  const start = () => {
+    if (!settings.enabled || !settings.voice || eng.ctx.state !== 'running') return
+    const fire = () => {
+      if (!settings.enabled || !settings.voice || eng.ctx.state !== 'running') return
+      const urls: string[] = [VOICE_CLIPS[cue]]
+      if (cue === 'defendant') {
+        const nameUrl = resolveVoiceNameUrl(playerName)
+        if (nameUrl) urls.push(nameUrl)
+      }
+      playVoiceoverSequence(eng.ctx, eng.voiceBusGain, urls, {
+        gapSec: 0.08,
+        onDuck: dur => duckMusic(eng, 0.28, Math.max(0.4, dur), 0.22),
+      })
+    }
+    if (cue === 'defendant' && playerName) {
+      void loadVoiceNames().then(fire)
+    } else {
+      fire()
+    }
+  }
+
+  if (eng.ctx.state === 'suspended') {
+    eng.ctx.resume().then(start).catch(() => {})
+    return
+  }
+  start()
 }

@@ -24,8 +24,8 @@
     radial-gradient(ellipse at 50% 0, #192e49, transparent 75%);
 }
 .game-menu {
-  --space: clamp(14px, 3.2dvh, 34px);
-  min-height: 100dvh; width: min(100% - 2 * var(--pad), 1200px); padding-block: var(--space);
+  --space: clamp(14px, 3dvh, 34px);
+  min-height: 100dvh; width: min(100% - 2 * var(--pad), 1840px); padding-block: var(--space);
   display: flex; flex-direction: column; justify-content: center; align-items: center;
   animation: enter .22s ease-out;
 }
@@ -57,10 +57,25 @@
 .game-tile.codenames { --accent: #ffa08f; --tone: #172349; --base: #0b1128 }
 .game-tile.quemdisse { --accent: #d3a6ff; --tone: #2a1f4f; --base: #120d26 }
 .tile-art {
-  position: relative; width: 100%; height: min(15vw, 26dvh, 180px);
+  position: relative; width: 100%; height: clamp(160px, 27dvh, 290px);
   overflow: hidden; background: var(--tone);
 }
-.tile-art img { position: absolute; display: block; width: 100% }
+.tile-art img {
+  position: absolute; display: block; width: 100%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.game-tile:is(:enabled:hover, :focus-visible) .tile-art img {
+  transform: scale(1.05);
+}
+.game-tile.infiltrado:is(:enabled:hover, :focus-visible) .tile-art img {
+  transform: translateY(-42%) scale(1.05);
+}
+.game-tile.codenames:is(:enabled:hover, :focus-visible) .tile-art img {
+  transform: translateY(-40%) scale(1.05);
+}
+.game-tile.quemdisse:is(:enabled:hover, :focus-visible) .tile-art img {
+  transform: translateY(-47%) scale(1.05);
+}
 .timeguessr .tile-art img {
   inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: 72% 36%;
@@ -96,8 +111,8 @@
   color: var(--accent); border: 1px solid currentColor;
 }
 .game-tile:is(:enabled:hover, :focus-visible) {
-  border-color: var(--accent); transform: translateY(-5px);
-  box-shadow: 0 14px 34px #030d2066, 0 0 25px color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: var(--accent); transform: translateY(-7px);
+  box-shadow: 0 20px 44px #030d2088, 0 0 34px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 .game-tile:is(:enabled:hover, :focus-visible) .tile-arrow { background: var(--accent); color: var(--base); border-color: var(--accent) }
 .game-tile:active:enabled { transform: scale(.985) }

@@ -1,6 +1,19 @@
 /* TimeGuessr: vintage cartography backdrop, hero banner framing, audio popover, readiness & reveal chips */
 
 /* Atmospheric vintage cartography backdrop across Lobby, Round, Reveal, and Final */
+.game-timeguessr header .shell {
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(14px, 2vw, 32px);
+}
+.game-timeguessr .shell.lobby {
+  width: min(100% - 2 * var(--pad), 1760px);
+  max-width: none;
+}
+.tg-voice-toggle {
+  grid-column: 1 / -1;
+}
+
 .app.game-timeguessr {
   background-color: #091424;
   background-image:

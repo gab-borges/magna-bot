@@ -17,10 +17,18 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
+.game-tribunal header .shell,
 .phase-tribunal header .shell {
-  width: calc(100% - 2 * var(--pad));
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(14px, 2vw, 32px);
+}
+.phase-tribunal header .shell {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+}
+.court-voice-toggle {
+  grid-column: 1 / -1;
 }
 
 .tribunal-mark {
@@ -289,6 +297,10 @@
 }
 .tribunal-rounds h3 { margin: 0 }
 .tribunal-rounds .stepper { width: 156px; flex: none }
+.shell.tribunal-lobby {
+  width: min(100% - 2 * var(--pad), 1760px);
+  max-width: none;
+}
 .tribunal-lobby .panel {
   border-top-color: rgba(243, 196, 107, 0.32);
   background: linear-gradient(180deg, rgba(26, 28, 46, 0.84) 0%, rgba(14, 26, 44, 0.94) 100%);
@@ -301,14 +313,16 @@
   }
 }
 
-/* Main Courtroom 2-Column Board */
-.tribunal-board {
+/* Main Courtroom Full-Bleed 2-Column Board */
+.shell.tribunal-board {
+  width: 100%;
+  max-width: none;
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.92fr);
-  gap: var(--gap);
-  padding-block: var(--gap);
+  grid-template-columns: minmax(0, 1.32fr) clamp(340px, 34vw, 540px);
+  gap: clamp(14px, 1.8vw, 26px);
+  padding: clamp(12px, 1.8dvh, 22px) clamp(14px, 2vw, 32px);
   animation: enter .22s ease-out;
 }
 .tribunal-panel {
@@ -659,13 +673,13 @@
 }
 .cue-art {
   flex: none;
-  width: 82px;
+  width: clamp(114px, 11vw, 178px);
   aspect-ratio: 4 / 3;
-  border-radius: 9px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(248, 214, 123, 0.36);
+  border: 2px solid rgba(248, 214, 123, 0.45);
   background: #140d18;
-  box-shadow: 0 6px 16px rgba(4, 9, 20, 0.45);
+  box-shadow: 0 10px 24px rgba(4, 9, 20, 0.55);
 }
 .cue-art img {
   width: 100%;
@@ -857,15 +871,15 @@
   font-style: italic;
 }
 
-/* Verdict Reveal Showcase */
+/* Verdict Reveal Showcase with BIG courtroom stamp artwork */
 .verdict-hero {
   display: grid;
-  grid-template-columns: minmax(112px, 178px) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(156px, 250px) minmax(0, 1fr);
+  gap: 18px;
   align-items: center;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid var(--line-brass);
+  padding: 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--line-brass);
   background: linear-gradient(135deg, rgba(48, 18, 28, 0.72), rgba(11, 24, 42, 0.92));
 }
 .verdict-hero.guilty {
@@ -1099,12 +1113,13 @@
 }
 .my-role-art {
   flex: none;
-  width: 68px;
+  width: clamp(104px, 10vw, 158px);
   aspect-ratio: 4 / 3;
-  border-radius: 8px;
+  border-radius: 11px;
   overflow: hidden;
-  border: 1px solid rgba(253, 234, 160, 0.28);
+  border: 2px solid rgba(253, 234, 160, 0.36);
   background: #120c14;
+  box-shadow: 0 8px 20px rgba(3, 8, 18, 0.5);
 }
 .my-role-art img {
   width: 100%;
@@ -1172,7 +1187,7 @@
   gap: 9px;
 }
 .my-role-banner.is-compact .my-role-art {
-  width: 52px;
+  width: clamp(78px, 7.2vw, 112px);
 }
 .my-role-banner.is-compact .my-role-goal {
   font-size: 12px;
@@ -1769,6 +1784,11 @@ button.tribunal-secret:hover {
    [1280x800], [840x480], [640x360], [390x844], [320x568]
    ===================================================================== */
 
+.shell.tribunal-final {
+  width: min(100% - 2 * var(--pad), 1600px);
+  max-width: none;
+}
+
 @media (max-width: 860px) {
   .stage-stepper li:not(.active) .step-actor { display: none }
 }
@@ -1779,9 +1799,10 @@ button.tribunal-secret:hover {
 }
 
 @media (max-width: 760px) {
-  .tribunal-board {
+  .shell.tribunal-board {
     grid-template-columns: minmax(0, 1.18fr) minmax(242px, 0.9fr);
     gap: 10px;
+    padding: 10px var(--pad);
   }
   .tribunal-panel { padding: 11px; gap: 8px }
   .case-title { font-size: 17px }
@@ -1828,10 +1849,11 @@ button.tribunal-secret:hover {
 
 /* Portrait phone stack (390x844, 320x568) */
 @media (max-width: 580px), (max-width: 700px) and (min-height: 501px) {
-  .tribunal-board {
+  .shell.tribunal-board {
     display: flex;
     flex-direction: column;
-    max-width: 500px;
+    max-width: 540px;
+    padding: 10px var(--pad);
     gap: 8px;
     padding-block: 8px;
   }
