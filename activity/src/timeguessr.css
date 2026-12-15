@@ -1,0 +1,391 @@
+/* TimeGuessr: vintage cartography backdrop, hero banner framing, audio popover, readiness & reveal chips */
+
+/* Atmospheric vintage cartography backdrop across Lobby, Round, Reveal, and Final */
+.app.game-timeguessr {
+  background-color: #091424;
+  background-image:
+    linear-gradient(180deg, rgba(9, 20, 36, 0.82) 0%, rgba(11, 24, 42, 0.76) 48%, rgba(8, 16, 30, 0.90) 100%),
+    radial-gradient(ellipse 68% 46% at 78% 10%, rgba(53, 119, 146, 0.16), transparent 66%),
+    radial-gradient(ellipse 56% 42% at 14% 90%, rgba(229, 179, 90, 0.10), transparent 64%),
+    url("/timeguessr-bg.webp");
+  background-size: auto, auto, auto, cover;
+  background-position: center, center, center, center 42%;
+  background-repeat: no-repeat;
+}
+
+/* Header Audio Popover (vintage brass & midnight navy) */
+.tg-audio-popover {
+  background: linear-gradient(165deg, rgba(19, 36, 58, 0.98) 0%, rgba(9, 20, 36, 0.99) 100%);
+}
+.tg-audio-popover .audio-toggle-row[aria-pressed=true] {
+  border-color: var(--line-brass-strong);
+  background: rgba(34, 56, 84, 0.68);
+  color: var(--ivory-cream);
+}
+.tg-audio-popover .audio-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(243, 196, 107, 0.24);
+  background: rgba(9, 20, 36, 0.74);
+}
+.tg-audio-popover .audio-track-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.tg-audio-popover .audio-track-meta small {
+  font: 700 9.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--gold-bright);
+}
+.tg-audio-popover .audio-track-meta strong {
+  font-size: 12px;
+  color: var(--ivory-cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tg-audio-popover .audio-track-next {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line-brass);
+  background: rgba(31, 52, 78, 0.74);
+  color: var(--gold-bright);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tg-audio-popover .audio-track-next svg {
+  width: 13px;
+  height: 13px;
+}
+.tg-audio-popover .audio-track-next:hover {
+  border-color: var(--gold-highlight);
+  background: rgba(46, 74, 108, 0.88);
+}
+
+/* Lobby Hero with 16:9 Magna Explorer Banner */
+.tg-hero {
+  background:
+    radial-gradient(ellipse 56% 88% at 78% 50%, rgba(53, 119, 146, 0.28), transparent 68%),
+    linear-gradient(118deg, #0E2138 0%, #091628 58%, #1A2436 100%);
+  border-color: rgba(243, 196, 107, 0.34);
+}
+.tg-hero .hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 56%;
+}
+.tg-hero p {
+  text-wrap: balance;
+}
+.tg-art {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 100%;
+  width: 68%;
+  object-fit: cover;
+  object-position: 56% 36%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.55) 26%, #000 44%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.55) 26%, #000 44%);
+  pointer-events: none;
+}
+.tg-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(9, 22, 40, 0.88) 28%, rgba(9, 22, 40, 0.42) 50%, transparent 72%),
+    linear-gradient(180deg, rgba(9, 20, 36, 0.16) 0%, transparent 26%, transparent 78%, rgba(9, 20, 36, 0.42) 100%);
+}
+
+/* Era Pill beside Year Heading */
+.tg-year-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tg-era-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 700 10.5px/1.2 var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  background: rgba(229, 179, 90, 0.14);
+  border: 1px solid rgba(248, 214, 123, 0.34);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 1-Line Readiness Status Pill in .guesses */
+.tg-readiness {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  min-width: 0;
+  border: 1px solid rgba(159, 179, 200, 0.2);
+  background: rgba(9, 20, 36, 0.72);
+  color: var(--ink-soft);
+}
+.tg-readiness span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tg-readiness svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.tg-readiness.is-missing {
+  color: #FFD29D;
+  border-color: rgba(255, 184, 108, 0.34);
+  background: rgba(84, 48, 18, 0.36);
+}
+.tg-readiness.is-ready {
+  color: var(--gold-highlight);
+  border-color: rgba(248, 214, 123, 0.42);
+  background: rgba(229, 179, 90, 0.14);
+}
+.tg-readiness.is-saved {
+  color: var(--mint);
+  border-color: rgba(110, 231, 168, 0.36);
+  background: rgba(23, 63, 51, 0.42);
+}
+.tg-readiness.is-waiting {
+  color: var(--muted);
+  border-color: rgba(159, 179, 200, 0.22);
+  background: rgba(15, 29, 48, 0.7);
+}
+
+/* Reveal Score Breakdown Chips (Local + Ano) */
+.tg-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  white-space: normal;
+}
+.tg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 600 11px/1.25 var(--mono);
+  color: var(--ink-soft);
+  background: rgba(9, 20, 36, 0.78);
+  border: 1px solid rgba(159, 179, 200, 0.22);
+  white-space: nowrap;
+}
+.tg-chip svg {
+  width: 11px;
+  height: 11px;
+  color: var(--gold-bright);
+  flex: none;
+}
+.tg-chip b {
+  font: 700 11.5px var(--display);
+  color: var(--ivory-cream);
+  font-variant-numeric: tabular-nums;
+}
+.tg-chip.is-exact {
+  color: var(--mint);
+  border-color: rgba(110, 231, 168, 0.46);
+  background: rgba(23, 63, 51, 0.56);
+}
+.tg-chip.is-exact svg {
+  color: var(--mint);
+}
+.tg-chip.is-exact b {
+  color: #B5F7D3;
+}
+.tg-chip em {
+  font-style: normal;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  font-size: 9.5px;
+  color: var(--mint);
+}
+
+/* Final Podium Side-by-Side Actions (zero extra vertical height) */
+.final-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+.final .final-actions .primary,
+.final .final-actions .secondary {
+  width: auto;
+  min-width: 156px;
+  max-width: none;
+  margin: 0;
+}
+
+/* Narrow Header Collapse for TimeGuessr */
+@media (max-width: 820px) {
+  .game-timeguessr .audio-btn,
+  .game-timeguessr .help {
+    padding: 5px 7px;
+  }
+  .tg-era-pill {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+}
+
+@media (max-width: 420px) {
+  .game-timeguessr .change-game span {
+    display: none;
+  }
+  .game-timeguessr .change-game {
+    padding: 5px 7px;
+  }
+  .game-timeguessr:is(.phase-playing, .phase-reveal) .audio-btn span,
+  .game-timeguessr:is(.phase-playing, .phase-reveal) .round span span {
+    display: none;
+  }
+  .game-timeguessr:is(.phase-playing, .phase-reveal) .audio-btn,
+  .game-timeguessr:is(.phase-playing, .phase-reveal) .help {
+    padding: 5px 6px;
+  }
+  .game-timeguessr:is(.phase-playing, .phase-reveal) .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .final-actions {
+    gap: 8px;
+  }
+  .final .final-actions .primary,
+  .final .final-actions .secondary {
+    flex: 1 1 120px;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .game-timeguessr .brand strong {
+    font-size: 16px;
+  }
+}
+
+/* Responsive Framing across all 5 viewports + short landscape calls */
+@media (max-height: 650px) {
+  .tg-readiness {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+  .final-actions {
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 490px) {
+  .tg-hero .hero-copy {
+    max-width: 64%;
+  }
+  .tg-art {
+    width: 62%;
+  }
+  .tg-readiness {
+    display: none;
+  }
+  .tg-era-pill {
+    display: none;
+  }
+  .tg-breakdown {
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .tg-chip {
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+  .tg-chip b {
+    font-size: 10.5px;
+  }
+  .final-actions {
+    margin-top: 8px;
+    gap: 8px;
+  }
+  .final .final-actions .primary,
+  .final .final-actions .secondary {
+    min-width: 126px;
+    padding-block: 6px;
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 350px) {
+  .final-actions {
+    margin-top: 5px;
+  }
+}
+
+@media (min-width: 661px) and (max-aspect-ratio: 1/1) {
+  .tg-readiness {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 700px) and (min-height: 501px) {
+  .tg-hero .hero-copy {
+    max-width: 70%;
+  }
+  .tg-art {
+    width: 62%;
+    object-position: 62% 35%;
+  }
+  .tg-hero::after {
+    background:
+      linear-gradient(90deg, rgba(9, 22, 40, 0.94) 36%, rgba(9, 22, 40, 0.52) 58%, transparent 78%),
+      linear-gradient(180deg, rgba(9, 20, 36, 0.14) 0%, transparent 25%, transparent 78%, rgba(9, 20, 36, 0.46) 100%);
+  }
+}
+
+@media (max-width: 660px) and (min-height: 501px) and (max-height: 650px) {
+  .tg-hero .hero-copy {
+    max-width: 72%;
+  }
+  .tg-art {
+    width: 58%;
+  }
+  .tg-readiness {
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+  .tg-era-pill {
+    display: none;
+  }
+}
