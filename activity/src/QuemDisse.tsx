@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
-  BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, Flag, Gem, Hash,
-  Hourglass, ImageOff, Inbox, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic,
-  Music, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, SkipForward, Sparkles, Trash2, Trophy,
+  BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, Flag, Gem,
+  Inbox, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic,
+  Music, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, SkipForward, Sparkles, Trash2, Trophy,
   VenetianMask, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import Avatar from './Avatar'
+import QuemChat from './QuemChat'
 import Stepper from './Stepper'
 import type {
-  AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemEmoji, QuemMedia, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
+  AppProps, Player, Quem, QuemCard, QuemDraft, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
   QuemScore, QuemStep, State,
 } from './types'
 import {
@@ -18,7 +19,7 @@ import {
 } from './quemDisseAudio'
 import type { QuemAudioSettings, QuemMusicMood, QuemTrackInfo } from './quemDisseAudio'
 import {
-  PhaseStinger, TiltCard, UrgentVignette, burstFromElement, emitBurst, emitConfetti, emitShockwave,
+  PhaseStinger, TiltCard, UrgentVignette, burstFromElement, emitBurst, emitConfetti,
 } from './GameFx'
 import type { StingerSpec } from './GameFx'
 
@@ -65,10 +66,6 @@ const hostName = (state: State) => state.players.find(p => p.id === state.host)?
 const percent = (s: QuemScore) => s.possible ? Math.round(100 * s.points / s.possible) : 0
 const points = (n: number) => n + (n === 1 ? ' pt' : ' pts')
 const seconds = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s'
-// When a Discord message was sent, in this player's own time zone.
-const sentAt = (at: number) => new Date(at * 1000).toLocaleString('pt-BR', {
-  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-})
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
 const list = (names: string[]) => names.length < 2 ? names.join('')
   : names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1]
@@ -418,118 +415,6 @@ function Sheet({ title, children, onClose, wide }: {
   </dialog>
 }
 
-// The quote as a chat message, with the author hidden until the reveal.
-function Message({ people, author, quote, year, at, label }: {
-  people: People; author?: string; quote: string; year?: number | null; at?: number; label?: string
-}) {
-  return <article className={'qd-message' + (author ? ' revealed' : '')} aria-label={label ?? 'Mensagem'}>
-    <div className="qd-message-avatar">
-      {author ? <Face people={people} uid={author} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
-    </div>
-    <div className="qd-message-body">
-      <div className="qd-message-head">
-        <strong>{author ? nameOf(people, author) : 'Alguém da WG'}</strong>
-        {at ? <time dateTime={new Date(at * 1000).toISOString()}>{sentAt(at)}</time> : year ? <time>{year}</time> : null}
-        {author && <span className="qd-revealed-stamp">Autor</span>}
-      </div>
-      <p className="qd-quote">{quote}</p>
-    </div>
-  </article>
-}
-
-function Story({ people, lines, gap }: { people: People; lines: QuemLine[]; gap?: string }) {
-  return <section className="qd-story" aria-label="O que veio depois">
-    {gap && <span className="qd-gap"><Hourglass /> {gap}</span>}
-    {lines.map((line, i) => <div key={i} className="qd-line" style={{ '--i': i } as CSSProperties}>
-      <Face people={people} uid={line.who} />
-      <p><strong>{nameOf(people, line.who)}{line.at ? <time>{sentAt(line.at)}</time> : null}</strong>{line.text}</p>
-    </div>)}
-  </section>
-}
-
-// Keeps a picture's shape before it loads, so lines below don't jump.
-function ratio(item: QuemMedia): CSSProperties | undefined {
-  return item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined
-}
-
-// Some browsers can't play Discord's MP4 clips (Chromium with hardware decoding, for one).
-// Those get the same clip from the server as an animated picture instead.
-const playsMp4 = typeof document !== 'undefined'
-  && document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') !== ''
-
-function MediaItem({ item, onZoom }: { item: QuemMedia; onZoom?: (src: string, alt?: string) => void }) {
-  const [shown, setShown] = useState(!item.spoiler)
-  const [failed, setFailed] = useState(false)
-  const clip = item.kind === 'gifv' || item.kind === 'video'
-  const [still, setStill] = useState(clip && !playsMp4)
-  if (item.kind === 'file') return <span className="qd-file"><Paperclip /> {item.name || 'Arquivo'}</span>
-  if (item.kind === 'link') {
-    return <div className="qd-embed">
-      <div>
-        {item.site && <small>{item.site}</small>}
-        {item.title && <b>{item.title}</b>}
-        {item.description && <p>{item.description}</p>}
-      </div>
-      {item.thumb && <img src={item.thumb} alt="" loading="lazy" />}
-    </div>
-  }
-  if (!item.src || failed) return <span className="qd-file"><ImageOff /> Mídia indisponível</span>
-  const canZoom = shown && !clip && !!onZoom
-  const media = clip && still
-    ? <img src={item.src + '?as=webp'} alt={item.name ?? ''} onError={() => setFailed(true)} style={ratio(item)} />
-    : item.kind === 'gifv'
-      ? <video src={item.src} autoPlay loop muted playsInline onError={() => setStill(true)} style={ratio(item)} />
-      : item.kind === 'video'
-        ? <video src={item.src} controls muted playsInline preload="metadata" onError={() => setStill(true)} style={ratio(item)} />
-        : <img src={item.src} alt={item.name ?? ''} loading="lazy" onError={() => setFailed(true)} style={ratio(item)} />
-  return <div
-    className={'qd-media qd-media-' + item.kind + (shown ? '' : ' spoiler') + (canZoom ? ' is-zoomable' : '')}
-    onClick={canZoom ? () => onZoom!(item.src!, item.name) : undefined}
-    title={canZoom ? 'Clique para ampliar' : undefined}
-  >
-    {media}
-    {!shown && <button type="button" onClick={e => { e.stopPropagation(); setShown(true) }}>Spoiler</button>}
-  </div>
-}
-
-const EMOJI = /\uE000(\d+)\uE001/g
-
-// Text with the server's custom emoji as pictures. Only emoji: shown large, as Discord does.
-function RichText({ text, emoji }: { text: string; emoji?: (QuemEmoji | null)[] }) {
-  const parts: ReactNode[] = []
-  let last = 0
-  for (const match of text.matchAll(EMOJI)) {
-    parts.push(text.slice(last, match.index))
-    const item = emoji?.[Number(match[1])]
-    parts.push(item?.src
-      ? <img key={match.index} className="qd-emoji" src={item.src} alt={`:${item.name}:`} title={`:${item.name}:`} />
-      : item ? `:${item.name}:` : '')
-    last = match.index + match[0].length
-  }
-  parts.push(text.slice(last))
-  const jumbo = last > 0 && !text.replace(EMOJI, '').trim()
-  return <p className={jumbo ? 'qd-jumbo' : undefined}>{parts}</p>
-}
-
-function Conversation({ people, lines, label, onZoom }: {
-  people: People; lines: QuemContextLine[]; label: string; onZoom?: (src: string, alt?: string) => void
-}) {
-  return <ol className="qd-context" aria-label={label}>
-    {lines.map(line => <li key={line.offset} className={'qd-context-line' + (line.who ? '' : ' masked')}>
-      {line.who ? <Face people={people} uid={line.who} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
-      <div className="qd-context-body">
-        <strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}{line.at ? <time>{sentAt(line.at)}</time> : null}</strong>
-        {line.text && <RichText text={line.text} emoji={line.emoji} />}
-        {line.media && line.media.length > 0 && (
-          <div className={'qd-media-grid' + (line.media.length > 1 ? ' is-multi' : '')}>
-            {line.media.map((item, i) => <MediaItem key={i} item={item} onZoom={onZoom} />)}
-          </div>
-        )}
-      </div>
-    </li>)}
-  </ol>
-}
-
 // Both screens of a card, as the call will see them: before and after the reveal.
 function Preview({ people, draft }: { people: People; draft: Omit<QuemDraft, 'note'> }) {
   const want = draft.level === 'warmup' ? 2 : 3
@@ -537,8 +422,7 @@ function Preview({ people, draft }: { people: People; draft: Omit<QuemDraft, 'no
   return <div className="qd-preview">
     <section>
       <h3><Lock /> Na rodada</h3>
-      {draft.level === 'warmup' && <p className="qd-meta"><span>{draft.year}</span><span>{draft.topic}</span></p>}
-      <Message people={people} quote={draft.quote} />
+      <QuemChat people={people} round={{ quote: draft.quote, level: draft.level, topic: draft.topic, year: draft.year }} />
       <p className="qd-preview-names">
         {[draft.author, ...decoys].map(uid => <span key={uid}><Face people={people} uid={uid} />{nameOf(people, uid)}</span>)}
         {decoys.length < want && <small>+ {plural(want - decoys.length, 'nome sorteado', 'nomes sorteados')} pelo Magna</small>}
@@ -547,9 +431,8 @@ function Preview({ people, draft }: { people: People; draft: Omit<QuemDraft, 'no
     </section>
     <section>
       <h3><Eye /> Na revelação</h3>
-      <Message people={people} quote={draft.quote} author={draft.author} year={draft.year} />
-      {draft.story.length > 0 ? <Story people={people} lines={draft.story} gap={draft.gap} />
-        : <p className="qd-hint">Sem continuação. A graça fica toda na frase.</p>}
+      <QuemChat people={people} round={draft} />
+      {!draft.story.length && <p className="qd-hint">Sem continuação. A graça fica toda na frase.</p>}
     </section>
   </div>
 }
@@ -1060,7 +943,7 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
     <div className="qd-brief-head">
       {phase === 'guess'
         ? <Clock ms={ms} seconds={quem.seconds}
-          label={round.context && round.context.levels > 0 ? `Contexto ${round.context.level}/${round.context.levels}` : STEP_NAMES.guess}
+          label={STEP_NAMES.guess}
           onUrgentChange={onUrgentChange} />
         : <div className="qd-clock done"><span className="qd-ring"><MessageSquareQuote /></span><small>Revelação</small></div>}
       <div className="qd-brief-title">
@@ -1122,12 +1005,9 @@ export function QuemRound(props: AppProps) {
   const [veto, setVeto] = useState(false)
   const [zoomed, setZoomed] = useState<{ src: string; alt?: string } | null>(null)
   const [urgent, setUrgent] = useState(false)
-  const [shaking, setShaking] = useState(false)
   const step = state.phase === 'reveal' ? round.step! : state.phase
   const view: View = { ...props, quem, round, people, step }
   const revealed = !!round.author
-  const before = round.context?.lines.filter(line => line.offset < 0) ?? []
-  const after = round.context?.lines.filter(line => line.offset > 0) ?? []
   const portrait = rolePortrait(round.role)
 
   // Stinger spec on key phase transitions
@@ -1152,42 +1032,13 @@ export function QuemRound(props: AppProps) {
         accent: 'violet',
       }
     }
-    if (state.phase === 'reveal' && round.step === 'author' && round.author) {
-      return {
-        id: key,
-        eyebrow: 'Revelação',
-        title: 'Foi ' + nameOf(people, round.author) + '!',
-        badge: 'Autor da pérola',
-        portrait: '/quem-logo.webp',
-        accent: 'gold',
-      }
-    }
     return null
-  }, [state.roundId, state.round, state.phase, round.step, round.role, round.author, portrait, people])
-
-  // Celebratory VFX + subtle impact shake anchored to the revealed quote card
-  const stageRef = useRef<HTMLElement>(null)
-  const prevRevealedRef = useRef(revealed)
-  useEffect(() => {
-    const wasRevealed = prevRevealedRef.current
-    prevRevealedRef.current = revealed
-    if (revealed && !wasRevealed) {
-      const card = stageRef.current?.querySelector('.qd-message')
-      const rect = card?.getBoundingClientRect()
-      const x = rect && rect.width ? rect.left + rect.width / 2 : undefined
-      const y = rect && rect.height ? rect.top + rect.height / 2 : undefined
-      emitShockwave({ x, y, color: '#F8D67B' })
-      emitBurst({ x, y, count: 44, colors: ['#FDEAA0', '#F8D67B', '#6EE7A8', '#D3A6FF', '#FFFFFF'], speed: 420 })
-      setShaking(true)
-      const t = window.setTimeout(() => setShaking(false), 380)
-      return () => window.clearTimeout(t)
-    }
-  }, [revealed, state.roundId])
+  }, [state.roundId, state.round, state.phase, round.step, round.role, portrait])
 
   // A short Activity may still be scrolled down to the lobby's start button.
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [state.roundId, revealed])
 
-  return <main className={'qd-round qd-step-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '') + (shaking ? ' fx-shake' : '')}>
+  return <main className={'qd-round qd-step-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
     <PhaseStinger spec={stinger} />
     <UrgentVignette active={urgent} />
 
@@ -1199,29 +1050,13 @@ export function QuemRound(props: AppProps) {
       </button>
     </aside>
 
-    <section ref={stageRef} className="qd-stage" aria-label="Carta da rodada">
+    <section className="qd-stage" aria-label="Carta da rodada">
       {quem.notice && <p className="qd-notice" role="status"><Flag />
         {quem.notice === 'replaced' ? 'Carta anterior retirada e trocada.'
           : 'Carta retirada sem reserva no baralho.'}</p>}
-      <div className="qd-meta">
-        <span className={'qd-level qd-level-' + round.level}>{LEVELS[round.level].name}</span>
-        {round.year && !round.at && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
-        {round.topic && !round.at && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
-        {round.context && !revealed && round.context.levels > 0
-          ? <span className="qd-context-meter">Contexto {round.context.level}/{round.context.levels}</span> : null}
-      </div>
-      {round.at && round.topic && <p className="qd-channel"><Hash /><b>{round.topic.replace(/^#/, '')}</b>
-        <time>{new Date(round.at * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</time></p>}
-      <div className="qd-evidence">
-        {before.length > 0 && <Conversation people={people} lines={before} label="O que veio antes"
-          onZoom={(src, alt) => setZoomed({ src, alt })} />}
-        <Message people={people} quote={round.quote} author={round.author} year={revealed ? round.year : null}
-          at={round.at} label="Mensagem da rodada" />
-        {after.length > 0 && <Conversation people={people} lines={after} label="O que veio depois"
-          onZoom={(src, alt) => setZoomed({ src, alt })} />}
-      </div>
+      <QuemChat people={people} round={round} levelName={LEVELS[round.level].name}
+        onZoom={(src, alt) => setZoomed({ src, alt })} />
       <Options view={view} />
-      {round.story && round.story.length > 0 && <Story people={people} lines={round.story} gap={round.gap} />}
     </section>
 
     <aside className="qd-side">
