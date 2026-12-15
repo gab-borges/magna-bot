@@ -8,9 +8,19 @@ export type Player = {
   latency: number | null // round trip in ms, measured by that player's client
   result?: { guess: Guess; points: number; km: number | null; correctCountry: boolean }
 }
+export type Spy = {
+  mode: 'similar' | 'blank'; rounds: number; order: string[]; turn: number
+  word?: string | null
+  voted?: string[]; myVote?: string | null
+  result?: {
+    agent: string; common: string; alternate: string | null
+    totals: Record<string, number>; caught: boolean; tie: boolean
+  }
+}
 export type State = {
+  spy?: Spy
   type: 'state'; me: string; host: string
-  phase: 'lobby' | 'loading' | 'playing' | 'reveal' | 'final'
+  phase: 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -22,8 +32,12 @@ export type State = {
   error?: string
 }
 export type Action =
+  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' }
+  | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
+  | { type: 'clue'; speaker: string; roundId: string }
+  | { type: 'vote'; target: string; roundId: string }
   | { type: 'configure'; settings: Settings }
-  | { type: 'start' | 'stop' | 'next' | 'rematch' }
+  | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }
   | { type: 'ready'; roundId: string }
   | { type: 'ping'; t: number; rtt?: number }

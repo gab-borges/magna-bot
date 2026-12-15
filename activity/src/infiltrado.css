@@ -1,0 +1,133 @@
+/* Lobby game selector and private clue cards */
+.game-picker.toggle { width: min(46vw, 320px); height: min(40px, var(--header) - 6px) }
+.game-picker.toggle button { font-size: clamp(12px, 1.5vw, 14px) }
+.spy-hero {
+  min-height: clamp(204px, 34dvh, 290px);
+  background: radial-gradient(ellipse at 78% 62%, #452a38 0, transparent 52%),
+              linear-gradient(115deg,#152b44,#091524 65%,#321b29);
+}
+.spy-hero .hero-copy { max-width: 55% }
+.spy-hero p { text-wrap: balance }
+.spy-mark { overflow: hidden }
+.spy-mark img {
+  display: block; width: 200%; max-width: none;
+  transform: translate(-25%, -17%);
+}
+.spy-art {
+  position: absolute; right: 0; top: 50%; transform: translateY(-43%);
+  height: 138%; width: auto; max-width: 100%; object-fit: cover; object-position: 62% 50%;
+  pointer-events: none;
+  /* The original title ends at 21% of the illustration. */
+  mask-image: linear-gradient(90deg, transparent 22%, #000 55%);
+}
+.spy-hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #0b192d80 36%, transparent 68%);
+}
+.spy-hint, .spy-brief p { color: var(--ink-soft); line-height: 1.6 }
+.spy-hint { margin-top: 12px; font-size: 14px }
+@media (min-width: 661px) and (min-height: 651px) {
+  .spy-lobby .players { flex: 1 1 auto; max-height: clamp(100px, 100dvh - 600px, 265px) }
+}
+.spy-board {
+  --available: calc(100dvh - var(--header) - 2 * var(--gap) - 1px);
+  display: grid; grid-template-columns: 1fr 1.12fr; gap: var(--gap);
+  padding-block: var(--gap); align-items: start; animation: enter .25s ease-out;
+}
+.spy-panel {
+  border: 1px solid var(--line-brass); border-radius: 16px;
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-1));
+  padding: clamp(16px, 2vw, 28px); display: flex; flex-direction: column; gap: 16px;
+  min-width: 0; overflow-wrap: anywhere; box-shadow: 0 12px 36px #04091555;
+}
+.spy-brief { text-align: center; align-items: center }
+.spy-brief h1 { font-size: clamp(23px, 3vw, 36px); text-wrap: balance }
+.spy-brief > .avatar { width: 72px; height: 72px; font-size: 27px; outline: 2px solid var(--gold-mid) }
+.spy-brief .spy-confirmed, .spy-rows b { color: var(--mint) }
+.spy-label, .spy-confirmed, .spy-secret span {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+}
+.spy-label { color: var(--gold-bright); font: bold 13px var(--mono); text-transform: uppercase; letter-spacing: .1em }
+.spy-secret, .spy-words { width: 100%; display: grid; gap: 12px }
+.spy-secret {
+  padding: clamp(16px, 4dvh, 32px) 10px; color: var(--ivory-cream);
+  background: radial-gradient(ellipse at center,#592b39,#2c1a2b);
+  border: 1px solid var(--gold-mid); border-radius: 12px; box-shadow: inset 0 0 0 5px #0003;
+}
+button.spy-secret:hover { border-color: var(--gold-highlight); filter: brightness(1.12) }
+.spy-secret strong { font: 700 clamp(24px, 3vw, 36px) var(--serif); color: var(--gold-highlight) }
+.spy-secret span { font-size: 13px; font-weight: 600 }
+.spy-words { grid-template-columns: 1fr 1fr }
+.spy-words div { background: var(--bg-void); border-radius: 9px; padding: 12px; display: grid; gap: 5px }
+.spy-words strong { color: var(--gold-bright); font: 700 19px var(--display) }
+.spy-list h2 { justify-content: space-between; font-size: 20px }
+.spy-list { min-height: 0; max-height: var(--available) }
+.spy-list .count { white-space: nowrap }
+.spy-rows { min-height: 88px; overflow: auto; scrollbar-width: thin }
+.spy-rows .player {
+  padding: 9px; width: 100%; border: 1px solid transparent; border-radius: 10px; text-align: left;
+}
+.spy-rows .player + .player { margin-top: 4px }
+.spy-rows .player strong { flex: 1 }
+.spy-rows button { background: #0d2035; border-color: var(--line) }
+.spy-rows button:hover { background: var(--surface-3) }
+.spy-rows .marked, .spy-rows [aria-pressed=true] { background: #e5b35a18; border-color: var(--gold-mid) }
+.spy-rows svg { color: var(--gold-bright) }
+.spy-rows small { flex: none }
+.spy-score { font: 600 12px var(--mono); color: var(--ink-soft) }
+@media (max-width: 700px) {
+  .phase-lobby .brand-lockup, .phase-spy .brand-tag, .phase-spy .round b { display: none }
+  .game-picker.toggle { width: min(68vw, 300px) }
+  .spy-panel { gap: 11px; padding: 14px }
+  .spy-brief p { font-size: 13px }
+  .spy-secret { padding-block: 13px; gap: 6px }
+  .spy-rows .player { padding: 6px; font-size: 14px; gap: 6px }
+  .spy-rows .avatar { width: 29px; height: 29px }
+}
+@media (max-width: 560px), (max-width: 700px) and (min-height: 501px) {
+  .spy-board { display: flex; flex-direction: column; align-items: stretch; max-width: 480px; max-height: calc(100dvh - var(--header) - 1px) }
+  .spy-brief { flex: none }
+  .spy-hero { min-height: 156px }
+  .spy-art { height: 125%; transform: translateY(-46%); mask-image: linear-gradient(90deg, transparent 43%, #000 69%) }
+  .spy-hero .hero-copy { max-width: 62% }
+}
+@media (max-height: 650px) {
+  .spy-hero { min-height: clamp(76px, 29dvh, 174px) }
+}
+@media (max-width: 660px) and (min-height: 501px) {
+  .spy-lobby { display: flex; flex-direction: column; max-height: calc(100dvh - var(--header) - 1px) }
+  .spy-hero { flex: none }
+  .spy-lobby .lobby-grid { min-height: 0; grid-template-rows: auto minmax(0, 1fr) }
+  .spy-lobby .players { min-height: 40px }
+}
+@media (max-width: 660px) and (max-height: 800px), (max-height: 410px) {
+  .spy-hero { min-height: clamp(60px, 16dvh, 128px) }
+  .spy-hint { margin-top: 7px; font-size: 13px; line-height: 1.4 }
+  .spy-rounds { display: flex; align-items: center; gap: 12px }
+  .spy-rounds h3 { margin: 0 }
+  .spy-rounds .stepper { flex: 1 }
+  .spy-lobby .panel { padding: 10px }
+  .spy-lobby .roster .player { gap: 6px }
+}
+@media (max-width: 660px) and (max-height: 710px) {
+  .spy-hero p { display: none }
+  .spy-lobby .roster .ping { display: none }
+}
+@media (max-height: 530px) {
+  .spy-panel { padding: 12px; gap: 9px }
+  .spy-secret { padding-block: 12px; gap: 6px }
+}
+@media (max-height: 450px), (max-height: 650px) and (max-width: 560px) {
+  .spy-panel { padding: 10px; gap: 7px }
+  .spy-list h2 { font-size: 17px }
+  .spy-brief h1 { font-size: 20px }
+  .spy-brief p { font-size: 13px; line-height: 1.4 }
+  .spy-brief > .avatar { width: 40px; height: 40px; font-size: 20px }
+  .spy-words div, .spy-secret { padding: 5px; gap: 4px }
+  .spy-words strong { font-size: 16px }
+}
+@media (max-height: 350px) {
+  .spy-brief > .avatar { display: none }
+  .spy-secret strong { font-size: 19px }
+  .spy-brief { gap: 5px }
+}

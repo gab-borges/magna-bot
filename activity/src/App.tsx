@@ -8,13 +8,16 @@ import {
 import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
+import Avatar, { colors } from './Avatar'
+import { SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
+import './infiltrado.css'
 
-const colors = ['#4D7CE8', '#D1548E', '#1F9E84', '#9A66DF', '#D46B3E', '#2A95B8']
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
+const scoreLabel = (n: number) => format(n) + (n === 1 ? ' pt' : ' pts')
 const distance = (km: number) => km < 1 ? format(km * 1000) + ' m' : format(km) + ' km'
 const lastYear = new Date().getUTCFullYear()
 const isHost = (state: State) => state.host === state.me
@@ -30,16 +33,6 @@ function Ping({ player }: { player: Player }) {
   return <small className={'ping ' + level} title="Tempo de resposta da conexão">
     {ms < 1000 ? ms + ' ms' : (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s'}
   </small>
-}
-
-function Avatar({ player }: { player: Player }) {
-  const [broken, setBroken] = useState(false)
-  const color = colors[player.id.charCodeAt(player.id.length - 1) % colors.length]
-  return <span className="avatar" aria-hidden style={{ backgroundColor: color }}>
-    {player.avatar && !broken
-      ? <img src={player.avatar} alt="" onError={() => setBroken(true)} />
-      : Array.from(player.name)[0]?.toUpperCase()}
-  </span>
 }
 
 function Modal({ title, children, onClose }: {
@@ -82,27 +75,38 @@ function Timer({ state }: { state: State }) {
   </>
 }
 
-function Header({ state, send }: AppProps) {
+function Header({ state, send, connected }: AppProps) {
   const [modal, setModal] = useState<'rules' | 'stop' | null>(null)
-  const inGame = state.phase === 'playing' || state.phase === 'reveal'
+  const { spy } = state
+  const inGame = !['lobby', 'loading', 'final'].includes(state.phase)
+  const rounds = spy?.rounds ?? state.settings.rounds
   const close = () => setModal(null)
   const map = state.settings.location === 'map'
   return <header>
     <div className="shell row">
       <div className="brand">
-        <img className="brand-mark" src="/logo-mark.webp" alt="" />
+        {spy
+          ? <span className="brand-mark spy-mark"><img src="/infiltrado-logo.webp" alt="" /></span>
+          : <img className="brand-mark" src="/logo-mark.webp" alt="" />}
         <span className="brand-lockup">
           <span className="brand-tag" aria-hidden="true">MAGNA</span>
-          <strong>Time<span>Guessr</span></strong>
+          <strong>{state.phase === 'lobby' ? 'Games' : spy ? 'Infiltrado' : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
+      {state.phase === 'lobby' && <div role="group" aria-label="Jogo da sala" className="toggle game-picker"
+        title={isHost(state) ? 'Escolha o jogo' : 'O anfitrião escolhe o jogo'}>
+        <button disabled={!connected || !isHost(state) || !spy} aria-pressed={!spy}
+          onClick={() => send({ type: 'selectGame', game: 'timeguessr' })}>TimeGuessr</button>
+        <button disabled={!connected || !isHost(state) || !!spy} aria-pressed={!!spy}
+          onClick={() => send({ type: 'selectGame', game: 'infiltrado' })}>Infiltrado</button>
+      </div>}
       {inGame && <div className="round">
-        <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(state.settings.rounds).padStart(2, '0')}</span></span>
+        <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>
         <div className="progress" aria-hidden>
-          {Array.from({ length: state.settings.rounds }, (_, i) =>
+          {Array.from({ length: rounds }, (_, i) =>
             <i key={i} className={i < state.round ? 'lit' : ''} />)}
         </div>
-        {state.phase === 'playing' ? <Timer state={state} /> : <b>Resultado</b>}
+        {state.phase === 'playing' ? <Timer state={state} /> : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
@@ -114,7 +118,7 @@ function Header({ state, send }: AppProps) {
       </div>
     </div>
     {modal === 'rules' && <Modal title="Como jogar" onClose={close}>
-      <section className="instructions">
+      {spy ? <SpyInstructions mode={spy.mode} /> : <section className="instructions">
         <div><ImageIcon /><p><b>Procure pistas na foto</b>
           Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
         <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
@@ -126,7 +130,7 @@ function Header({ state, send }: AppProps) {
         <div><Hourglass /><p><b>Confirme antes que o tempo acabe</b>
           O palpite é secreto e pode ser alterado até todos responderem ou o tempo acabar.
           Vence quem somar mais pontos.</p></div>
-      </section>
+      </section>}
       <button className="primary" onClick={close}>Entendi</button>
     </Modal>}
     {modal === 'stop' && <Modal title="Encerrar a partida?" onClose={close}>
@@ -171,7 +175,11 @@ function Stepper({ name, value, min, max, step = 1, onChange, unit = '' }: {
 
 function Lobby({ state, send, connected, error, invite }: AppProps) {
   const [inviteError, setInviteError] = useState(false)
-  const { players } = state
+  const { players, spy } = state
+  const limit = spy && playerLimit(players)
+  function spySettings(mode: 'similar' | 'blank', rounds: number) {
+    send({ type: 'spySettings', mode, rounds })
+  }
   const host = isHost(state)
   // Consecutive clicks can precede the first server echo. Compose them locally.
   const [pending, setPending] = useState<Settings>()
@@ -188,8 +196,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     setPending(next)
     send({ type: 'configure', settings: next })
   }
-  return <main className="shell lobby">
-    <section className="hero">
+  return <main className={spy ? 'shell lobby spy-lobby' : 'shell lobby'}>
+    {spy ? <SpyHero /> : <section className="hero">
       <div className="hero-art" aria-hidden="true">
         <img src="/banner.webp" alt="" />
       </div>
@@ -201,11 +209,29 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
           <span>1880</span><i>·</i><span>1930</span><i>·</i><span>1970</span><i>·</i><span>2000</span><i>·</i><span>2026</span>
         </div>
       </div>
-    </section>
+    </section>}
     <div className="lobby-grid">
       <section className="panel rules">
         <h2>Regras da partida</h2>
-        <fieldset disabled={!host || !connected}>
+        {spy ? <fieldset disabled={!host || !connected}>
+          <div>
+            <h3>O que o infiltrado recebe?</h3>
+            <div className="toggle">
+              <button aria-pressed={spy.mode === 'similar'}
+                onClick={() => spySettings('similar', spy.rounds)}>Palavra parecida</button>
+              <button aria-pressed={spy.mode === 'blank'}
+                onClick={() => spySettings('blank', spy.rounds)}>Sem palavra</button>
+            </div>
+            <p className="spy-hint">{spy.mode === 'similar'
+              ? 'O infiltrado recebe outra palavra e não sabe que é ele.'
+              : 'O infiltrado sabe seu papel e improvisa a dica.'}</p>
+          </div>
+          <div className="spy-rounds">
+            <h3>Rodadas</h3>
+            <Stepper name="rodadas" value={spy.rounds} min={1} max={10}
+              onChange={n => spySettings(spy.mode, n)} />
+          </div>
+        </fieldset> : <fieldset disabled={!host || !connected}>
           <div>
             <h3>Localização</h3>
             <div className="toggle">
@@ -232,7 +258,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
                 onChange={n => configure({ seconds: n })} />
             </div>
           </div>
-        </fieldset>
+        </fieldset>}
       </section>
       <section className="panel roster">
         <h2>Jogadores <span className="count">{players.filter(p => p.online).length}</span></h2>
@@ -251,7 +277,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
           try { await invite() } catch { setInviteError(true) }
         }}><UserPlus /> Convidar pelo Discord</button>}
         {inviteError && <small>Convites indisponíveis. Seus amigos podem entrar pela atividade na call.</small>}
-        {host ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'start' })}>
+        {limit && <small>{limit}</small>}
+        {host ? <button className="primary" disabled={!connected || !!limit} onClick={() => send({ type: 'start' })}>
           <Play fill="currentColor" /> Iniciar partida
         </button> : <p className="wait">Aguardando {hostName(state)} iniciar a partida</p>}
       </section>
@@ -419,7 +446,7 @@ function Reveal({ state, send, connected, error }: AppProps) {
               </small> : <small>Sem palpite</small>}
             </div>
             <div className="points">
-              <b>+{format(result?.points ?? 0)}</b><small>{format(p.score)} pts</small>
+              <b>+{format(result?.points ?? 0)}</b><small>{scoreLabel(p.score)}</small>
             </div>
           </div>
         })}
@@ -440,7 +467,7 @@ function Final({ state, send, connected }: AppProps) {
   const ordered = rank(state.players)
   const place = (player: Player) => ordered.findIndex(p => p.score === player.score) + 1
   return <main className="shell final">
-    <img className="final-crest" src="/logo.webp" alt="" />
+    <img className="final-crest" src={state.spy ? '/infiltrado-logo.webp' : '/logo.webp'} alt="" />
     <div className="overline">Fim de jogo</div>
     <h1>Placar final</h1>
     <section className="podium">
@@ -448,13 +475,13 @@ function Final({ state, send, connected }: AppProps) {
         <div key={p.id}>
           {place(p) === 1 && <Crown />}
           <Avatar player={p} /><strong>{p.name}</strong>
-          <b>{format(p.score)} pts</b>
+          <b>{scoreLabel(p.score)}</b>
           <div>{place(p)}º</div>
         </div>)}
     </section>
     {ordered.length > 3 && <div className="panel players">
       {ordered.slice(3).map(p => <div key={p.id} className="player">
-        {place(p)}º <Avatar player={p} /><strong>{p.name}</strong><b>{format(p.score)} pts</b>
+        {place(p)}º <Avatar player={p} /><strong>{p.name}</strong><b>{scoreLabel(p.score)}</b>
       </div>)}
     </div>}
     {isHost(state) ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
@@ -473,11 +500,12 @@ export default function App(props: AppProps) {
   // Wait until everyone has this round's photo: the server's upload is shared.
   const ahead = state.phase === 'reveal' || state.phase === 'playing' && !state.waiting ? state.next : null
   useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])
-  return <div className={'app phase-' + state.phase}>
+  const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
+  return <div className={'app phase-' + (spyRound ? 'spy' : state.phase)}>
     <Deadline value={deadline}>
-      <Header key={state.phase} {...props} />
+      <Header key={state.phase + !!state.spy} {...props} />
       {message && <div role="alert">{message}</div>}
-      {state.phase === 'lobby' && <Lobby {...props} />}
+      {state.phase === 'lobby' && <Lobby key={state.spy ? "infiltrado" : "timeguessr"} {...props} />}
       {state.phase === 'loading' && <main className="preparing">
         <img className="splash-logo" src="/logo.webp" alt="" />
         <div className="preparing-status">
@@ -486,7 +514,8 @@ export default function App(props: AppProps) {
         </div>
       </main>}
       {state.phase === 'playing' && <Round key={state.roundId} {...props} />}
-      {state.phase === 'reveal' && <Reveal {...props} />}
+      {spyRound && <SpyRound key={state.roundId} {...props} />}
+      {!state.spy && state.phase === 'reveal' && <Reveal {...props} />}
       {state.phase === 'final' && <Final {...props} />}
     </Deadline>
   </div>
