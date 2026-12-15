@@ -283,3 +283,69 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.start()
         shown = self.view("b")["round"]
         self.assertEqual((shown["year"], shown["topic"], len(shown["options"])), (2021, "currículo", 3))
+
+    async def test_free_pace_runs_without_timers_and_advances_on_completion(self):
+        self.assertEqual(quem_disse.PACES["normal"], dict(silent=15, debate=20))
+        self.assertEqual(quem_disse.PACES["relaxed"], dict(silent=25, debate=45))
+        self.assertEqual(quem_disse.PACES["free"], dict(silent=0, debate=0))
+        self.submit("a", author="a")
+        self.start(pace="free")
+        self.assertEqual(self.room.phase, "silent")
+        self.assertIsNone(self.qd._timer)
+        self.assertIsNone(self.qd._deadline)
+        self.assertEqual(self.qd.remaining(), 0)
+        self.assertEqual(self.room.snapshot("b")["remaining"], 0)
+        self.assertEqual(self.view("b")["pace"], "free")
+        self.assertEqual(self.view("b")["seconds"], dict(silent=0, debate=0))
+        # Everyone marking auto-advances to debate, also untimed.
+        for uid in "abcd":
+            self.play(uid, "quemMark", option="a")
+        self.assertEqual(self.room.phase, "debate")
+        self.assertIsNone(self.qd._timer)
+        self.assertIsNone(self.qd._deadline)
+        self.assertEqual(self.qd.remaining(), 0)
+        # Everyone confirming auto-advances to reveal.
+        for uid in "abcd":
+            self.play(uid, "quemConfirm")
+        self.assertEqual((self.room.phase, self.qd.step), ("reveal", "votes"))
+
+    async def test_quem_advance_is_host_and_free_pace_only(self):
+        self.submit("a", author="a")
+        self.start(pace="normal")
+        with self.assertRaisesRegex(ValueError, "sem tempo"):
+            self.play("a", "quemAdvance")
+        with self.assertRaisesRegex(ValueError, "anfitrião"):
+            self.play("b", "quemAdvance")
+        self.send("a", "stop")
+
+        self.start(pace="relaxed")
+        with self.assertRaisesRegex(ValueError, "sem tempo"):
+            self.play("a", "quemAdvance")
+        self.send("a", "stop")
+
+        self.start(pace="free")
+        with self.assertRaisesRegex(ValueError, "anfitrião"):
+            self.play("b", "quemAdvance")
+        with self.assertRaisesRegex(ValueError, "rodada atual"):
+            self.send("a", "quemAdvance", roundId="stale-token")
+
+        # Partial marks in silent: host can escape-hatch advance to debate.
+        self.play("b", "quemMark", option="a")
+        self.play("a", "quemAdvance")
+        self.assertEqual(self.room.phase, "debate")
+        self.assertEqual(self.qd.first, dict(b="a"))
+        self.assertIsNone(self.qd._timer)
+        self.assertEqual(self.qd.remaining(), 0)
+
+        # Non-host still blocked in debate; host can advance to reveal even with AFK players.
+        with self.assertRaisesRegex(ValueError, "anfitrião"):
+            self.play("c", "quemAdvance")
+        self.play("a", "quemAdvance")
+        self.assertEqual((self.room.phase, self.qd.step), ("reveal", "votes"))
+
+        # In reveal, quemAdvance is no longer valid (use next instead).
+        with self.assertRaisesRegex(ValueError, "sem tempo"):
+            self.play("a", "quemAdvance")
+        self.play("a", "next")
+        result = self.view("b")["round"]["result"]
+        self.assertEqual((result["b"]["points"], result["c"]["points"], result["d"]["points"]), (2, 0, 0))

@@ -25,9 +25,11 @@ MAX_ROUNDS = 12
 # Fewer people than this who don't know the answer make a round a lottery or a formality.
 MIN_INVESTIGATORS = 2
 # Seconds for the silent individual guess and the open discussion.
+# Zero means untimed: each phase advances when everyone finishes (or host advances).
 PACES = {
     "normal": dict(silent=15, debate=20),
     "relaxed": dict(silent=25, debate=45),
+    "free": dict(silent=0, debate=0),
 }
 ACTIVE = ("silent", "debate", "reveal")
 # The reveal shows one thing at a time. The votes and the author advance on their own;
@@ -367,6 +369,12 @@ class QuemDisse:
             self._veto(room)
         elif action == "next" and host and phase == "reveal":
             self._next(room)
+        elif action == "quemAdvance":
+            if not host:
+                raise ValueError("Só o anfitrião pode avançar a etapa.")
+            if self.pace != "free" or phase not in ("silent", "debate"):
+                raise ValueError("Essa ação só vale no ritmo sem tempo.")
+            self._advance(room)
         elif action == "quemReact" and phase == "reveal" and self.step in ("story", "points"):
             kind = command.get("kind")
             if kind is None:
@@ -611,10 +619,15 @@ class QuemDisse:
 
     def _enter(self, room, phase):
         room.phase = phase
-        self._schedule(room, PACES[self.pace][phase])
+        self._cancel()
+        limit = PACES[self.pace][phase]
+        if limit > 0:
+            self._schedule(room, limit)
 
     def _schedule(self, room, seconds):
         self._cancel()
+        if seconds <= 0:
+            return
         loop = asyncio.get_running_loop()
         self._deadline = loop.time() + seconds
         self._timer = loop.call_at(self._deadline, self._expire, room, self.token, room.phase, self.step)
