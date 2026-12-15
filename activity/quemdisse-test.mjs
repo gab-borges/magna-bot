@@ -149,11 +149,14 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   assert.equal(await ana.locator('.qd-story').count(), 0)
   assert.match(await bia.locator('.qd-role').textContent(), /Cúmplice/)
   assert.match(await ana.locator('.qd-role').textContent(), /Investigador/)
-  await checkLayout(ana, 'silencio')
-  for (const [p, name] of [[ana, 'Bia'], [caio, 'Bia'], [dani, 'Ana'], [bia, 'Dani']]) {
+  const mark = async (p, name) => {
     await option(p, name).click()
     await p.locator('.qd-option[aria-pressed=true]', { hasText: name }).waitFor()
   }
+  // Mark early: the silent phase is short, and Caio's silent mark is the one he later drops.
+  for (const [p, name] of [[ana, 'Bia'], [caio, 'Bia'], [dani, 'Ana']]) await mark(p, name)
+  await checkLayout(ana, 'silencio')
+  await mark(bia, 'Dani')
 
   // Debate: a private hint, a change of heart and a reload that keeps the mark.
   await ana.getByRole('button', { name: /Pedir pista/ }).click()
@@ -204,7 +207,7 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
 
   // Back in the lobby, the pulled card shows up as withdrawn for its sender only.
   await host.getByText('Jogar de novo').click()
-  await caio.locator('.qd-row.qd-withdrawn', { hasText: SECOND.slice(0, 20) }).getByText('Retirada durante uma partida').waitFor()
+  await caio.locator('.qd-row.qd-card-withdrawn', { hasText: SECOND.slice(0, 20) }).getByText('Retirada durante uma partida').waitFor()
   await bia.locator('.qd-deck-status', { hasText: 'Nenhuma carta pronta' }).waitFor()
   await host.getByRole('button', { name: 'Trocar jogo' }).click()
   await watcher.locator('.game-menu').waitFor()

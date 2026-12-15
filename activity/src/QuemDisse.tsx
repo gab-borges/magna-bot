@@ -376,7 +376,7 @@ export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 's
   const [editing, setEditing] = useState<QuemCard | 'new' | null>(null)
   const [asking, setAsking] = useState<QuemCard | null>(null)
   const [removing, setRemoving] = useState<QuemCard | null>(null)
-  const row = (card: QuemCard, actions: ReactNode) => <li key={card.id} className={'qd-row qd-' + card.state}>
+  const row = (card: QuemCard, actions: ReactNode) => <li key={card.id} className={'qd-row qd-card-' + card.state}>
     <p className="qd-row-quote">{card.quote}</p>
     <small>{status(card, people)}</small>
     <div className="qd-row-actions">{actions}</div>
@@ -630,13 +630,13 @@ export function QuemRound(props: AppProps) {
   const step = state.phase === 'reveal' ? round.step! : state.phase
   const view: View = { ...props, quem, round, people, step }
   const revealed = !!round.author
-  return <main className={'qd-round qd-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
+  return <main className={'qd-round qd-step-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
     <section className="qd-stage" aria-label="Carta da rodada">
       {quem.notice && <p className="qd-notice" role="status"><Flag />
         {quem.notice === 'replaced' ? 'Alguém retirou a carta anterior. A Magna trocou por outra.'
           : 'Alguém retirou uma carta e não havia outra pra trocar.'}</p>}
       <div className="qd-meta">
-        <span className={'qd-level qd-' + round.level}>{LEVELS[round.level].name}</span>
+        <span className={'qd-level qd-level-' + round.level}>{LEVELS[round.level].name}</span>
         {round.year && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
         {round.topic && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
       </div>
