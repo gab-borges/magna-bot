@@ -6,6 +6,7 @@ import math
 import os
 import re
 import secrets
+import tempfile
 import time
 from functools import partial
 from pathlib import Path
@@ -64,6 +65,8 @@ MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif
 MAX_MEDIA = 12 * 1024 * 1024
 # Pictures of the current Quem disse isso? conversations kept in memory per room.
 MEDIA_CACHE = 24
+# A clip as an animated WebP, for a browser that can't play the video itself.
+ANIMATION_SECONDS, ANIMATION_WIDTH, ANIMATION_TIMEOUT = 10, 480, 30
 
 
 async def download_media(session, url):
@@ -81,6 +84,35 @@ async def download_media(session, url):
             if len(data) > MAX_MEDIA:
                 raise web.HTTPBadGateway()
         return bytes(data), response.content_type
+
+
+async def animate(data, kind):
+    """The first seconds of a video as an animated WebP. Pictures come back as they are."""
+    if not kind.startswith("video/"):
+        return data, kind
+    with tempfile.TemporaryDirectory() as folder:
+        source, target = Path(folder, "clip"), Path(folder, "clip.webp")
+        source.write_bytes(data)
+        process = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-t", str(ANIMATION_SECONDS),
+            "-i", str(source), "-an", "-vf", f"fps=12,scale='min({ANIMATION_WIDTH},iw)':-2",
+            "-loop", "0", "-c:v", "libwebp_anim", "-quality", "60", "-y", str(target),
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            async with asyncio.timeout(ANIMATION_TIMEOUT):
+                await process.wait()
+        except (TimeoutError, asyncio.CancelledError):
+            process.kill()
+            await process.wait()
+            raise
+        if process.returncode or not target.exists():
+            raise web.HTTPBadGateway()
+        return target.read_bytes(), "image/webp"
+
+
+async def media_or_animation(session, url, animated):
+    data, kind = await download_media(session, url)
+    return await animate(data, kind) if animated else (data, kind)
 
 
 def shrink(data, kind):
@@ -212,12 +244,13 @@ class Table:
             if not self.clients:
                 self.empty_since = time.monotonic()
 
-    async def media_file(self, url):
-        task = self.media.pop(url, None)
+    async def media_file(self, url, animated=False):
+        key = (url, animated)
+        task = self.media.pop(key, None)
         if task is None or task.done() and not task.cancelled() and task.exception():
-            task = asyncio.create_task(download_media(self.session, url))
+            task = asyncio.create_task(media_or_animation(self.session, url, animated))
             task.add_done_callback(_settle)
-        self.media[url] = task  # most recently used last
+        self.media[key] = task  # most recently used last
         while len(self.media) > MEDIA_CACHE:
             self.media.pop(next(iter(self.media))).cancel()
         try:
@@ -226,7 +259,7 @@ class Table:
             if task.cancelled():
                 raise web.HTTPNotFound() from None
             raise
-        except (aiohttp.ClientError, TimeoutError, ValueError, web.HTTPBadGateway):
+        except (aiohttp.ClientError, TimeoutError, ValueError, OSError, web.HTTPBadGateway):
             raise web.HTTPBadGateway() from None
         return web.Response(body=data, content_type=kind,
                             headers={"Cache-Control": "private, max-age=3600, immutable"})
@@ -324,7 +357,8 @@ class Service:
         for table in self.tables.values():
             url = table.game.media_for(token)
             if url:
-                return await table.media_file(url)
+                # ?as=webp: the browser couldn't play the clip, so send it as a picture.
+                return await table.media_file(url, animated=request.query.get("as") == "webp")
         raise web.HTTPNotFound()
 
     async def tile(self, request):

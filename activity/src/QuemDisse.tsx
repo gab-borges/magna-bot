@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
-  ArrowLeftRight, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, FastForward, Flag, Gem,
-  Hourglass, ImageOff, Inbox, Infinity as InfinityIcon, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic, MicOff,
+  BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, Flag, Gem, Hash,
+  Hourglass, ImageOff, Inbox, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic,
   Music, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, SkipForward, Sparkles, Trash2, Trophy,
-  VenetianMask, Volume2, VolumeX, X,
+  VenetianMask, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import Avatar from './Avatar'
 import Stepper from './Stepper'
 import type {
-  Action, AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemEmoji, QuemMedia, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
+  AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemEmoji, QuemMedia, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
   QuemScore, QuemStep, State,
 } from './types'
 import {
@@ -21,15 +21,6 @@ import {
   PhaseStinger, TiltCard, UrgentVignette, burstFromElement, emitBurst, emitConfetti, emitShockwave,
 } from './GameFx'
 import type { StingerSpec } from './GameFx'
-
-// Local narrowing until coordinator adds 'free' and 'quemAdvance' to shared types.ts.
-type QuemPace = Quem['pace'] | 'free'
-type QuemAction =
-  | Action
-  | { type: 'quemSettings'; rounds: number; pace: QuemPace }
-  | { type: 'quemAdvance'; roundId: string }
-const paceOf = (quem: Quem): QuemPace => quem.pace
-const sendQuem = (send: AppProps['send'], action: QuemAction) => send(action as Action)
 
 export const TITLE = 'Quem disse isso?'
 const MIN_PLAYERS = 2
@@ -44,12 +35,12 @@ export const LEVELS: Record<QuemLevel, { name: string; about: string }> = {
   normal: { name: 'Normal', about: 'Até quatro nomes. A pista aparece só pra quem pedir.' },
   archive: { name: 'Arquivo morto', about: 'Frase antiga. A pista traz uma mensagem anterior que ajude a lembrar a cena.' },
 }
-const STEP_NAMES = { silent: 'Em silêncio', debate: 'Debate', reveal: 'Revelação' } as const
-const ROUND_STEPS = [
-  { key: 'silent', label: 'Silêncio' },
-  { key: 'debate', label: 'Debate' },
-  { key: 'reveal', label: 'Revelação' },
-] as const
+const STEP_NAMES = { guess: 'Palpite', reveal: 'Revelação' } as const
+const ROUND_STEPS = ['Palpite', 'Revelação', 'Resenha'] as const
+// Mirrors the server: right at once is worth 100, falling to 50 at the buzzer. The hint costs 20.
+const MAX_POINTS = 100
+const MIN_POINTS = 50
+const HINT_COST = 20
 
 function rolePortrait(role: Round['role']): string | null {
   if (role === 'investigator') return '/quem-role-investigator.webp'
@@ -73,6 +64,11 @@ const isHost = (state: State) => state.me === state.host
 const hostName = (state: State) => state.players.find(p => p.id === state.host)?.name ?? 'o anfitrião'
 const percent = (s: QuemScore) => s.possible ? Math.round(100 * s.points / s.possible) : 0
 const points = (n: number) => n + (n === 1 ? ' pt' : ' pts')
+const seconds = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s'
+// When a Discord message was sent, in this player's own time zone.
+const sentAt = (at: number) => new Date(at * 1000).toLocaleString('pt-BR', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+})
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
 const list = (names: string[]) => names.length < 2 ? names.join('')
   : names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1]
@@ -107,6 +103,7 @@ export function quemLimit(players: Player[], quem: Quem) {
 
 export function quemStepLabel(phase: State['phase'], quem: Quem) {
   if (phase === 'reveal' && quem.round?.step === 'points') return 'Pontos'
+  if (phase === 'reveal' && quem.round?.step === 'story') return 'Resenha'
   return STEP_NAMES[phase as keyof typeof STEP_NAMES] ?? ''
 }
 
@@ -116,8 +113,7 @@ export function quemStepLabel(phase: State['phase'], quem: Quem) {
 
 function quemMood(phase: State['phase']): QuemMusicMood {
   if (phase === 'lobby') return 'lobby'
-  if (phase === 'silent') return 'silent'
-  if (phase === 'debate') return 'debate'
+  if (phase === 'guess') return 'debate'
   return 'off'
 }
 
@@ -155,10 +151,8 @@ export function QuemAudioSync({ state }: { state: State }) {
     if (!prev) return
     if (prev.phase === phase && prev.step === step && prev.roundId === roundId) return
 
-    if (phase === 'silent') {
+    if (phase === 'guess') {
       playQuemVoice(role === 'accomplice' ? 'accomplice' : 'silent')
-    } else if (phase === 'debate' && prev.phase !== 'debate') {
-      playQuemVoice('debate')
     } else if (phase === 'reveal' && step === 'votes') {
       playQuemSfx('votes_reveal')
       playQuemVoice('votes')
@@ -358,7 +352,7 @@ export function QuemHero() {
       <div className="overline">Sala de espera</div>
       <h1>Quem disse <span>isso?</span></h1>
       <p>Uma pérola do chat sem o nome de quem mandou. Adivinhe o autor e veja o que veio depois.</p>
-      <div className="hero-eras">3 a 12 jogadores <i>·</i> baralho da WG</div>
+      <div className="hero-eras">2 a 12 jogadores <i>·</i> baralho da WG</div>
     </div>
     <img className="qd-art" src="/quem-banner.webp" alt="" />
   </section>
@@ -367,27 +361,24 @@ export function QuemHero() {
 export function QuemInstructions() {
   return <section className="instructions">
     <div><Inbox /><p><b>Um baralho feito pela WG</b>
-      Onde a busca está ativa, o anfitrião traz pérolas de qualquer pessoa nos canais abertos da WG. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
-    <div><Lock /><p><b>Primeiro, em silêncio</b>
-      A frase aparece sem o nome do autor. Cada um marca um palpite sem ver o dos outros.</p></div>
-    <div><Search /><p><b>Depois, o debate</b>
-      A conversa de antes aparece aos poucos. Acertar vale 4 pontos em silêncio e 1 a menos a cada trecho revelado até o seu palpite. A pista particular custa 1 ponto.</p></div>
-    <div><VenetianMask /><p><b>Cúmplices despistam</b>
-      Numa carta manual, quem escreveu, indicou, aprovou ou já viu conhece a resposta. Pode marcar qualquer nome, mas não pontua nela. Nas pérolas da busca, todo mundo joga, até o autor.</p></div>
-    <div><MessageSquareQuote /><p><b>A revelação</b>
-      Primeiro os votos, depois o autor e, por fim, o resto da conversa. O placar usa a porcentagem dos pontos possíveis.</p></div>
+      Onde a busca está ativa, o anfitrião sorteia pérolas de qualquer canal e de qualquer época da WG, de qualquer pessoa. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
+    <div><Zap /><p><b>Rápido no gatilho</b>
+      A frase aparece sem o nome do autor. Cada um tem um palpite só, e secreto. Acertar na hora vale {MAX_POINTS} pontos, caindo até {MIN_POINTS} no fim do tempo.</p></div>
+    <div><Search /><p><b>A conversa aparece aos poucos</b>
+      Com o relógio correndo, as mensagens de antes vão surgindo. Esperar ajuda, mas custa pontos. A pista particular custa {HINT_COST}.</p></div>
+    <div><VenetianMask /><p><b>Quem já sabe só assiste</b>
+      Numa carta manual, quem escreveu, indicou, aprovou ou já viu conhece a resposta e não joga a rodada. Nas pérolas da busca, todo mundo joga, até o autor.</p></div>
+    <div><MessageSquareQuote /><p><b>Revelação e resenha</b>
+      Primeiro os votos, depois o autor e o resto da conversa, com data, hora e canal. A resenha não tem relógio: o anfitrião avança quando a call quiser. O placar usa a porcentagem dos pontos possíveis.</p></div>
     <div><Flag /><p><b>Qualquer um pode retirar uma carta</b>
       Sem precisar explicar. A rodada é anulada e trocada por outra, se houver.</p></div>
   </section>
 }
 
 export function QuemSettings({ quem, send, disabled }: { quem: Quem; send: AppProps['send']; disabled: boolean }) {
-  const pace = paceOf(quem)
-  const configure = (rounds: number, nextPace: QuemPace) => sendQuem(send, { type: 'quemSettings', rounds, pace: nextPace })
+  const pace = quem.pace
+  const configure = (rounds: number, nextPace: Quem['pace']) => send({ type: 'quemSettings', rounds, pace: nextPace })
   const deck = quem.deck
-  const paceSummary = pace === 'free'
-    ? 'Sem limite de tempo: avança quando todos concluírem.'
-    : `${quem.seconds.silent}s em silêncio · ${quem.seconds.debate}s de debate`
   return <fieldset disabled={disabled}>
     <div>
       <h3>Rodadas</h3>
@@ -401,9 +392,8 @@ export function QuemSettings({ quem, send, disabled }: { quem: Quem; send: AppPr
       <div className="toggle qd-pace-toggle">
         <button aria-pressed={pace === 'normal'} onClick={() => configure(quem.rounds, 'normal')}>Padrão</button>
         <button aria-pressed={pace === 'relaxed'} onClick={() => configure(quem.rounds, 'relaxed')}>Com calma</button>
-        <button aria-pressed={pace === 'free'} onClick={() => configure(quem.rounds, 'free')}>Sem tempo</button>
       </div>
-      <p className="qd-hint">{paceSummary}</p>
+      <p className="qd-hint">{quem.seconds}s pra responder. A resenha depois não tem relógio.</p>
     </div>
     {deck && !deck.discord && deck.planned > 0 && !deck.fair && <p className="qd-warning" role="status">
       Tem gente que já conhece cartas demais. Se continuar assim, a partida vai sem placar.
@@ -429,8 +419,8 @@ function Sheet({ title, children, onClose, wide }: {
 }
 
 // The quote as a chat message, with the author hidden until the reveal.
-function Message({ people, author, quote, year, label }: {
-  people: People; author?: string; quote: string; year?: number | null; label?: string
+function Message({ people, author, quote, year, at, label }: {
+  people: People; author?: string; quote: string; year?: number | null; at?: number; label?: string
 }) {
   return <article className={'qd-message' + (author ? ' revealed' : '')} aria-label={label ?? 'Mensagem'}>
     <div className="qd-message-avatar">
@@ -439,7 +429,7 @@ function Message({ people, author, quote, year, label }: {
     <div className="qd-message-body">
       <div className="qd-message-head">
         <strong>{author ? nameOf(people, author) : 'Alguém da WG'}</strong>
-        {year ? <time>{year}</time> : null}
+        {at ? <time dateTime={new Date(at * 1000).toISOString()}>{sentAt(at)}</time> : year ? <time>{year}</time> : null}
         {author && <span className="qd-revealed-stamp">Autor</span>}
       </div>
       <p className="qd-quote">{quote}</p>
@@ -452,7 +442,7 @@ function Story({ people, lines, gap }: { people: People; lines: QuemLine[]; gap?
     {gap && <span className="qd-gap"><Hourglass /> {gap}</span>}
     {lines.map((line, i) => <div key={i} className="qd-line" style={{ '--i': i } as CSSProperties}>
       <Face people={people} uid={line.who} />
-      <p><strong>{nameOf(people, line.who)}</strong>{line.text}</p>
+      <p><strong>{nameOf(people, line.who)}{line.at ? <time>{sentAt(line.at)}</time> : null}</strong>{line.text}</p>
     </div>)}
   </section>
 }
@@ -462,9 +452,16 @@ function ratio(item: QuemMedia): CSSProperties | undefined {
   return item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined
 }
 
+// Some browsers can't play Discord's MP4 clips (Chromium with hardware decoding, for one).
+// Those get the same clip from the server as an animated picture instead.
+const playsMp4 = typeof document !== 'undefined'
+  && document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') !== ''
+
 function MediaItem({ item, onZoom }: { item: QuemMedia; onZoom?: (src: string, alt?: string) => void }) {
   const [shown, setShown] = useState(!item.spoiler)
   const [failed, setFailed] = useState(false)
+  const clip = item.kind === 'gifv' || item.kind === 'video'
+  const [still, setStill] = useState(clip && !playsMp4)
   if (item.kind === 'file') return <span className="qd-file"><Paperclip /> {item.name || 'Arquivo'}</span>
   if (item.kind === 'link') {
     return <div className="qd-embed">
@@ -477,12 +474,14 @@ function MediaItem({ item, onZoom }: { item: QuemMedia; onZoom?: (src: string, a
     </div>
   }
   if (!item.src || failed) return <span className="qd-file"><ImageOff /> Mídia indisponível</span>
-  const canZoom = shown && item.kind !== 'video' && item.kind !== 'gifv' && !!onZoom
-  const media = item.kind === 'gifv'
-    ? <video src={item.src} autoPlay loop muted playsInline onError={() => setFailed(true)} style={ratio(item)} />
-    : item.kind === 'video'
-      ? <video src={item.src} controls muted playsInline preload="metadata" onError={() => setFailed(true)} style={ratio(item)} />
-      : <img src={item.src} alt={item.name ?? ''} loading="lazy" onError={() => setFailed(true)} style={ratio(item)} />
+  const canZoom = shown && !clip && !!onZoom
+  const media = clip && still
+    ? <img src={item.src + '?as=webp'} alt={item.name ?? ''} onError={() => setFailed(true)} style={ratio(item)} />
+    : item.kind === 'gifv'
+      ? <video src={item.src} autoPlay loop muted playsInline onError={() => setStill(true)} style={ratio(item)} />
+      : item.kind === 'video'
+        ? <video src={item.src} controls muted playsInline preload="metadata" onError={() => setStill(true)} style={ratio(item)} />
+        : <img src={item.src} alt={item.name ?? ''} loading="lazy" onError={() => setFailed(true)} style={ratio(item)} />
   return <div
     className={'qd-media qd-media-' + item.kind + (shown ? '' : ' spoiler') + (canZoom ? ' is-zoomable' : '')}
     onClick={canZoom ? () => onZoom!(item.src!, item.name) : undefined}
@@ -519,7 +518,7 @@ function Conversation({ people, lines, label, onZoom }: {
     {lines.map(line => <li key={line.offset} className={'qd-context-line' + (line.who ? '' : ' masked')}>
       {line.who ? <Face people={people} uid={line.who} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
       <div className="qd-context-body">
-        <strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}</strong>
+        <strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}{line.at ? <time>{sentAt(line.at)}</time> : null}</strong>
         {line.text && <RichText text={line.text} emoji={line.emoji} />}
         {line.media && line.media.length > 0 && (
           <div className={'qd-media-grid' + (line.media.length > 1 ? ' is-multi' : '')}>
@@ -707,7 +706,7 @@ function Approval({ state, send, card, onClose }: Pick<AppProps, 'state' | 'send
   return <Sheet title={approved ? 'Carta aprovada' : 'Pedem sua aprovação'} onClose={onClose} wide>
     <p className="qd-consent">{nameOf(people, card.by)} indicou esta carta e você aparece nela. {approved
       ? 'Se retirar a autorização, ela sai do baralho de vez.'
-      : 'Ela só entra no jogo se você aprovar. Nessa rodada você vira cúmplice: seu palpite não conta.'}</p>
+      : 'Ela só entra no jogo se você aprovar. Nessa rodada você só assiste, porque já sabe a resposta.'}</p>
     <Preview people={people} draft={card} />
     <div className="actions qd-form-actions">
       <button type="button" className="secondary" onClick={() => { send({ type: 'quemRefuse', id: card.id }); onClose() }}>
@@ -731,7 +730,7 @@ export function QuemDiscord({ state, send, connected }: Pick<AppProps, 'state' |
   const [until, setUntil] = useState('')
   return <section className="panel qd-source" aria-label="Pérolas do Discord">
     <h2><MessageSquareQuote /> Pérolas do Discord</h2>
-    <p>O Magna busca conversas nos canais abertos à WG, de qualquer pessoa, esteja ela na call ou não.</p>
+    <p>O Magna sorteia conversas de qualquer canal e de qualquer época da WG, de qualquer pessoa, esteja ela na call ou não.</p>
     {isHost(state) ? <>
       <details>
         <summary>Voltar no tempo{until && ' · até ' + until.split('-').reverse().join('/')}</summary>
@@ -821,9 +820,8 @@ function useRemaining(state: State, latency: number | null) {
 function Clock({ ms, seconds, label, onUrgentChange }: {
   ms: number; seconds: number; label: string; onUrgentChange?: (urgent: boolean) => void
 }) {
-  const untimed = seconds <= 0
-  const secs = untimed ? 0 : Math.ceil(ms / 1000)
-  const urgent = !untimed && secs > 0 && secs <= 5
+  const secs = Math.ceil(ms / 1000)
+  const urgent = secs > 0 && secs <= 5
   const lastTick = useRef<number | null>(null)
   useEffect(() => {
     onUrgentChange?.(urgent)
@@ -839,12 +837,6 @@ function Clock({ ms, seconds, label, onUrgentChange }: {
     }
   }, [secs, urgent])
 
-  if (untimed) {
-    return <div className="qd-clock qd-untimed">
-      <span className="qd-ring" role="status" aria-label="Sem limite de tempo"><InfinityIcon /></span>
-      <small>{label}</small>
-    </div>
-  }
   return <div className={'qd-clock' + (urgent ? ' urgent' : '')}
     style={{ '--share': Math.min(1, ms / (seconds * 1000)) } as CSSProperties}>
     <span className="qd-ring" role="timer" aria-label={secs + ' segundos'}><b>{secs}</b></span>
@@ -852,11 +844,11 @@ function Clock({ ms, seconds, label, onUrgentChange }: {
   </div>
 }
 
-function StepBar({ phase }: { phase: State['phase'] }) {
-  const current = phase === 'silent' ? 0 : phase === 'debate' ? 1 : 2
+function StepBar({ phase, step }: { phase: State['phase']; step?: QuemStep }) {
+  const current = phase === 'guess' ? 0 : step === 'votes' || step === 'author' ? 1 : 2
   return <ol className="qd-steps" aria-label="Etapas da rodada">
-    {ROUND_STEPS.map((s, idx) => <li key={s.key} className={idx < current ? 'done' : idx === current ? 'active' : ''}>
-      <span>{s.label}</span>
+    {ROUND_STEPS.map((label, idx) => <li key={label} className={idx < current ? 'done' : idx === current ? 'active' : ''}>
+      <span>{label}</span>
     </li>)}
   </ol>
 }
@@ -867,7 +859,7 @@ function Options({ view }: { view: View }) {
   const { round, people, state, send, connected } = view
   const reveal = state.phase === 'reveal'
   const shown = !!round.author
-  const open = connected && !reveal && round.role !== 'spectator' && !round.confirmed
+  const open = connected && !reveal && round.role === 'investigator' && !round.mark
   const voters = (uid: string) => Object.entries(round.votes ?? {}).filter(([, mark]) => mark === uid).map(([voter]) => voter)
   return <div className={'qd-options n' + round.options.length} role="group" aria-label="Quem disse?">
     {round.options.map(uid => {
@@ -920,20 +912,16 @@ function Tally({ view }: { view: View }) {
   const result = round.result!
   const rows = Object.entries(result).sort(([, a], [, b]) =>
     (b.role === 'investigator' ? b.points : -1) - (a.role === 'investigator' ? a.points : -1))
-  const switched = rows.filter(([, r]) => r.role === 'investigator' && r.switched).map(([uid]) => nameOf(people, uid))
   return <>
     <ul className="qd-tally">
       {rows.map(([uid, r]) => <li key={uid} className={r.role === 'investigator' && r.right ? 'right' : ''}>
         <Face people={people} uid={uid} />
         <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
-        {r.role === 'accomplice' ? <small><VenetianMask /> cúmplice</small>
-          : <b>{r.points ? '+' + r.points : '0'}{r.right && (r.level || r.hinted)
-            ? <small> {[r.level ? (r.level === 1 ? '1 trecho' : r.level + ' trechos') : '', r.hinted ? 'pista' : ''].filter(Boolean).join(' + ')}</small>
-            : null}</b>}
+        {r.role === 'accomplice' ? <small><VenetianMask /> já sabia</small>
+          : <b>{r.points ? '+' + r.points : '0'}<small> {r.seconds === null ? 'sem palpite'
+            : seconds(r.seconds) + (r.hinted ? ' + pista' : '')}</small></b>}
       </li>)}
     </ul>
-    {switched.length > 0 && <p className="qd-switched"><ArrowLeftRight />
-      {list(switched)} {switched.length === 1 ? 'tinha acertado em silêncio e mudou' : 'tinham acertado em silêncio e mudaram'} no debate.</p>}
   </>
 }
 
@@ -942,20 +930,20 @@ function RoleHeroCard({ view }: { view: View }) {
   const phase = state.phase
   const portrait = rolePortrait(round.role)
   const roleLabel = round.role === 'investigator' ? <><Search /> Investigador</>
-    : round.role === 'accomplice' ? <><VenetianMask /> Cúmplice</> : <><Eye /> Assistindo</>
+    : round.role === 'accomplice' ? <><VenetianMask /> Já sabe</> : <><Eye /> Assistindo</>
 
   let voiceCue: { mode: 'quiet' | 'talk' | 'bluff'; icon: ReactNode; label: string } | null = null
-  if (phase === 'silent') {
-    voiceCue = { mode: 'quiet', icon: <MicOff />, label: 'Silêncio na call' }
-  } else if (phase === 'debate') {
-    if (round.role === 'investigator') voiceCue = { mode: 'talk', icon: <Mic />, label: 'Pode falar' }
-    else if (round.role === 'accomplice') voiceCue = { mode: 'bluff', icon: <VenetianMask />, label: 'Blefe na call' }
+  if (phase === 'guess') {
+    if (round.role === 'investigator') voiceCue = { mode: 'quiet', icon: <Zap />, label: 'Rápido no gatilho' }
+    else if (round.role === 'accomplice') voiceCue = { mode: 'bluff', icon: <VenetianMask />, label: 'Só assiste' }
+  } else if (round.step === 'story' || round.step === 'points') {
+    voiceCue = { mode: 'talk', icon: <Mic />, label: 'Resenha liberada' }
   }
 
   const motto = round.role === 'investigator'
-    ? 'Descubra quem mandou'
+    ? 'Acerte antes do relógio'
     : round.role === 'accomplice'
-      ? 'Você sabe · despiste a call'
+      ? 'Você já sabe essa'
       : 'Entra na próxima rodada'
 
   return (
@@ -989,10 +977,9 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
   const ms = useRemaining(state, latency)
   const phase = state.phase
   const host = isHost(state)
-  const pace = paceOf(quem)
 
   useEffect(() => {
-    if (phase !== 'silent' && phase !== 'debate') onUrgentChange(false)
+    if (phase !== 'guess') onUrgentChange(false)
   }, [phase, onUrgentChange])
 
   let title: string
@@ -1001,58 +988,44 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
   let action: ReactNode = null
   let progress: { done: number; total: number; label: string } | null = null
 
-  if (phase === 'silent' || phase === 'debate') {
+  if (phase === 'guess') {
     if (round.role === 'spectator') {
       title = 'Aguardando rodada'
       chips = <span className="qd-stat-chip">Entra na próxima</span>
-    } else if (phase === 'silent') {
-      title = round.role === 'accomplice' ? 'Você conhece essa' : 'Quem mandou?'
-      chips = round.role === 'accomplice'
-        ? <>
-            <span className="qd-stat-chip is-violet">Sem ponto</span>
-            <span className="qd-stat-chip">Blefe livre</span>
-          </>
-        : <>
-            <span className="qd-stat-chip is-gold">Vale 4 pts</span>
-            <span className="qd-stat-chip">Voto secreto</span>
-          </>
-    } else if (round.confirmed) {
-      title = 'Palpite travado'
-      chips = <span className="qd-stat-chip is-mint"><Check /> Esperando a call</span>
-    } else {
-      title = round.role === 'accomplice' ? 'Hora do blefe' : 'Debate aberto'
-      chips = round.role === 'accomplice'
-        ? <span className="qd-stat-chip is-violet">Defenda um falso culpado</span>
-        : round.context
-          ? <>
-              <span className="qd-stat-chip is-gold">Novo: {plural(round.context.worth, 'pt', 'pts')}</span>
-              {round.worth ? <span className="qd-stat-chip is-mint">Seu: {plural(round.worth, 'pt', 'pts')}</span> : null}
-            </>
-          : <span className="qd-stat-chip is-gold">Vale mudar até confirmar</span>
-      action = <>
-        {round.role === 'investigator' && round.hasHint && !round.hinted && <button className="secondary qd-hint-btn"
-          disabled={!connected} onClick={e => {
-            playQuemSfx('hint')
-            burstFromElement(e.currentTarget, { count: 16, colors: ['#FDEAA0', '#F8D67B', '#FFFFFF'] })
-            send({ type: 'quemHint', roundId: state.roundId })
-          }}>
-          <Lightbulb /> Pedir pista (-1 pt)
-        </button>}
-        <button className="primary" disabled={!connected || !round.mark}
-          onClick={e => {
-            playQuemSfx('confirm')
-            burstFromElement(e.currentTarget, { count: 24, colors: ['#FDEAA0', '#6EE7A8', '#FFFFFF'] })
-            send({ type: 'quemConfirm', roundId: state.roundId })
-          }}>
-          {round.mark ? <>Confirmar {nameOf(people, round.mark)} <Check /></> : 'Marque um nome'}
-        </button>
+    } else if (round.role === 'accomplice') {
+      title = 'Você conhece essa'
+      chips = <>
+        <span className="qd-stat-chip is-violet">Sem ponto</span>
+        <span className="qd-stat-chip">Só assiste</span>
       </>
+    } else if (round.mark) {
+      title = 'Palpite enviado'
+      chips = <>
+        <span className="qd-stat-chip is-mint"><Check /> {nameOf(people, round.mark)}</span>
+        {round.seconds !== null && <span className="qd-stat-chip">em {seconds(round.seconds)}</span>}
+      </>
+    } else {
+      // What a right answer is worth now, as the server will count it.
+      const share = quem.seconds ? Math.min(1, ms / (quem.seconds * 1000)) : 0
+      const worth = Math.max(10, MIN_POINTS + Math.round((MAX_POINTS - MIN_POINTS) * share) - (round.hinted ? HINT_COST : 0))
+      title = 'Quem mandou?'
+      chips = <>
+        <span className="qd-stat-chip is-gold">Vale {points(worth)}</span>
+        <span className="qd-stat-chip">Um palpite só</span>
+      </>
+      if (round.hasHint && !round.hinted) action = <button className="secondary qd-hint-btn"
+        disabled={!connected} onClick={e => {
+          playQuemSfx('hint')
+          burstFromElement(e.currentTarget, { count: 16, colors: ['#FDEAA0', '#F8D67B', '#FFFFFF'] })
+          send({ type: 'quemHint', roundId: state.roundId })
+        }}>
+        <Lightbulb /> Pedir pista (-{HINT_COST} pts)
+      </button>
     }
-    const waiting = phase === 'silent' ? round.marked : round.done
     progress = {
-      done: waiting.length,
-      total: Math.max(1, round.participants.length),
-      label: `${waiting.length}/${round.participants.length} ${phase === 'silent' ? 'marcaram' : 'confirmaram'}`,
+      done: round.answered.length,
+      total: Math.max(1, round.investigators.length),
+      label: `${round.answered.length}/${round.investigators.length} responderam`,
     }
   } else {
     const step = round.step!
@@ -1065,7 +1038,8 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
       title = 'Foi ' + author + '!'
       text = accompliceText(round, people, state.me)
     } else if (step === 'story') {
-      title = 'O que veio depois'
+      title = 'Resenha'
+      chips = <span className="qd-stat-chip is-mint"><Mic /> Sem relógio</span>
       text = accompliceText(round, people, state.me)
     } else {
       title = 'Pontos da rodada'
@@ -1081,14 +1055,12 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
     </>
   }
 
-  const showHostAdvance = pace === 'free' && host && (phase === 'silent' || phase === 'debate')
-
   return <section className="qd-brief">
-    <StepBar phase={phase} />
+    <StepBar phase={phase} step={round.step} />
     <div className="qd-brief-head">
-      {phase === 'silent' || phase === 'debate'
-        ? <Clock ms={ms} seconds={phase === 'debate' && round.context ? round.context.stage : quem.seconds[phase]}
-          label={phase === 'debate' && round.context ? `Contexto ${round.context.level}/${round.context.levels}` : STEP_NAMES[phase]}
+      {phase === 'guess'
+        ? <Clock ms={ms} seconds={quem.seconds}
+          label={round.context && round.context.levels > 0 ? `Contexto ${round.context.level}/${round.context.levels}` : STEP_NAMES.guess}
           onUrgentChange={onUrgentChange} />
         : <div className="qd-clock done"><span className="qd-ring"><MessageSquareQuote /></span><small>Revelação</small></div>}
       <div className="qd-brief-title">
@@ -1108,18 +1080,6 @@ function Brief({ view, onUrgentChange }: { view: View; onUrgentChange: (urgent: 
     {round.hint && (phase !== 'reveal' || round.step !== 'votes') && <p className="qd-hint-box"><Lightbulb />
       <span><small>Pista</small>{round.hint}</span></p>}
     {action && <div className="qd-action-group">{action}</div>}
-    {showHostAdvance && phase === 'debate' && round.context?.more && (
-      <button type="button" className="secondary qd-host-advance" disabled={!connected}
-        onClick={() => sendQuem(send, { type: 'quemMore', roundId: state.roundId })}>
-        <MessageSquareQuote /> Mais contexto
-      </button>
-    )}
-    {showHostAdvance && (
-      <button type="button" className="quiet qd-host-advance" disabled={!connected}
-        onClick={() => sendQuem(send, { type: 'quemAdvance', roundId: state.roundId })}>
-        <FastForward /> Avançar etapa
-      </button>
-    )}
   </section>
 }
 
@@ -1141,11 +1101,11 @@ function Table({ view }: { view: View }) {
       {order.map(uid => {
         const p = people.get(uid)
         const score = scores[uid]
-        const ready = phase === 'silent' ? round.marked.includes(uid) : phase === 'debate' ? round.done.includes(uid) : false
+        const ready = phase === 'guess' && round.answered.includes(uid)
         return <li key={uid} className={p && !p.online ? 'offline' : ''}>
           <Face people={people} uid={uid} />
           <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
-          {known.has(uid) && <small className="qd-tag"><VenetianMask /> cúmplice</small>}
+          {known.has(uid) && <small className="qd-tag"><VenetianMask /> já sabia</small>}
           {ready && <Check className="qd-ready" aria-label="Pronto" />}
           {quem.scored && <b>{score?.possible ? percent(score) + '%' : '-'}</b>}
         </li>
@@ -1173,24 +1133,14 @@ export function QuemRound(props: AppProps) {
   // Stinger spec on key phase transitions
   const stinger = useMemo<StingerSpec | null>(() => {
     const key = `${state.roundId}:${state.phase}:${round.step ?? ''}`
-    if (state.phase === 'silent') {
+    if (state.phase === 'guess') {
       return {
         id: key,
         eyebrow: `Rodada ${String(state.round).padStart(2, '0')}`,
-        title: round.role === 'accomplice' ? 'Você conhece essa!' : 'Silêncio na call!',
-        badge: round.role === 'accomplice' ? 'Blefe livre' : 'Vale 4 pts · voto secreto',
+        title: round.role === 'accomplice' ? 'Você conhece essa!' : 'Quem mandou?',
+        badge: round.role === 'accomplice' ? 'Só assiste' : `Até ${MAX_POINTS} pts · quanto antes, melhor`,
         portrait,
         accent: round.role === 'accomplice' ? 'violet' : 'gold',
-      }
-    }
-    if (state.phase === 'debate') {
-      return {
-        id: key,
-        eyebrow: 'Microfones abertos',
-        title: round.role === 'accomplice' ? 'Hora do blefe!' : 'Hora do debate!',
-        badge: round.role === 'accomplice' ? 'Despiste a call' : 'Pode falar na call',
-        portrait,
-        accent: round.role === 'accomplice' ? 'violet' : 'mint',
       }
     }
     if (state.phase === 'reveal' && round.step === 'votes') {
@@ -1255,16 +1205,18 @@ export function QuemRound(props: AppProps) {
           : 'Carta retirada sem reserva no baralho.'}</p>}
       <div className="qd-meta">
         <span className={'qd-level qd-level-' + round.level}>{LEVELS[round.level].name}</span>
-        {round.year && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
-        {round.topic && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
+        {round.year && !round.at && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
+        {round.topic && !round.at && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
         {round.context && !revealed && round.context.levels > 0
-          ? <span className="qd-context-meter">Contexto {round.context.level}/{round.context.levels} · +{round.context.worth} pts</span> : null}
+          ? <span className="qd-context-meter">Contexto {round.context.level}/{round.context.levels}</span> : null}
       </div>
+      {round.at && round.topic && <p className="qd-channel"><Hash /><b>{round.topic.replace(/^#/, '')}</b>
+        <time>{new Date(round.at * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</time></p>}
       <div className="qd-evidence">
         {before.length > 0 && <Conversation people={people} lines={before} label="O que veio antes"
           onZoom={(src, alt) => setZoomed({ src, alt })} />}
         <Message people={people} quote={round.quote} author={round.author} year={revealed ? round.year : null}
-          label="Mensagem da rodada" />
+          at={round.at} label="Mensagem da rodada" />
         {after.length > 0 && <Conversation people={people} lines={after} label="O que veio depois"
           onZoom={(src, alt) => setZoomed({ src, alt })} />}
       </div>
@@ -1301,7 +1253,7 @@ export function QuemFinal({ state, send, connected }: AppProps) {
   const scores = Object.entries(quem.scores ?? {}).filter(([, s]) => s.possible > 0)
     .sort(([, a], [, b]) => percent(b) - percent(a) || b.points - a.points)
   const place = (s: QuemScore) => scores.findIndex(([, t]) => percent(t) === percent(s)) + 1
-  const { pearl, accused, switched } = quem.awards!
+  const { pearl, accused, fastest } = quem.awards!
   const history = quem.history ?? []
 
   useEffect(() => {
@@ -1349,11 +1301,12 @@ export function QuemFinal({ state, send, connected }: AppProps) {
             <strong>{accused.id === state.me ? 'Você' : nameOf(people, accused.id)}</strong></p>
           <small>{plural(accused.votes, 'acusação', 'acusações')} sem culpa</small>
         </TiltCard>}
-        <TiltCard className="qd-award" maxTilt={5}>
-          <h2><ArrowLeftRight /> Trocaram a certa pela errada</h2>
-          <p className="qd-award-number">{switched}</p>
-          <small>{switched === 1 ? 'vez em que o debate atrapalhou' : 'vezes em que o debate atrapalhou'}</small>
-        </TiltCard>
+        {fastest && <TiltCard className="qd-award" maxTilt={5}>
+          <h2><Zap /> Gatilho mais rápido</h2>
+          <p className="qd-award-who"><Face people={people} uid={fastest.id} />
+            <strong>{fastest.id === state.me ? 'Você' : nameOf(people, fastest.id)}</strong></p>
+          <small>Acertou em {seconds(fastest.seconds)}</small>
+        </TiltCard>}
       </section>
     </div>
     {history.length > 0 && <details className="qd-history">

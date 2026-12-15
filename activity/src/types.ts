@@ -129,7 +129,7 @@ export type QuemLevel = 'warmup' | 'normal' | 'archive'
 export type QuemReaction = 'pearl' | 'meh' | 'context'
 export type QuemStep = 'votes' | 'author' | 'story' | 'points'
 export type QuemPerson = { name: string; avatar: string | null }
-export type QuemLine = { who: string; text: string }
+export type QuemLine = { who: string; text: string; at?: number } // at: epoch seconds, Discord only
 // A line of the conversation around a Discord quote. who is null while it would give the author away.
 // Something Discord showed with a context line. Pictures and videos come through /api/media.
 export type QuemMedia = {
@@ -139,12 +139,11 @@ export type QuemMedia = {
 }
 // Custom emoji sit in the text as \uE000 index \uE001, pointing into emoji. null: cut from the text.
 export type QuemEmoji = { name: string; src?: string }
+// at (epoch seconds) only arrives with the author, since a date narrows down who was around.
 export type QuemContextLine = {
-  who: string | null; text: string; offset: number; media?: QuemMedia[]; emoji?: (QuemEmoji | null)[]
+  who: string | null; text: string; offset: number; media?: QuemMedia[]; emoji?: (QuemEmoji | null)[]; at?: number
 }
-export type QuemContext = {
-  level: number; levels: number; worth: number; stage: number; more: boolean; lines: QuemContextLine[]
-}
+export type QuemContext = { level: number; levels: number; lines: QuemContextLine[] }
 export type QuemDraft = {
   quote: string; author: string; level: QuemLevel; year: number | null; topic: string
   hint: string; story: QuemLine[]; gap: string; decoys: string[]; twist: boolean; note: string
@@ -158,17 +157,17 @@ export type QuemCard = Omit<QuemDraft, 'note'> & {
   note?: string; stats?: Record<string, number> // only for whoever suggested the card
 }
 export type QuemOutcome =
-  | { role: 'investigator'; mark: string | null; right: boolean; hinted: boolean; level: number; points: number; switched: boolean }
-  | { role: 'accomplice'; mark: string | null }
+  | { role: 'investigator'; mark: string | null; right: boolean; hinted: boolean; seconds: number | null; points: number }
+  | { role: 'accomplice'; mark: null }
 export type QuemRound = {
   quote: string; level: QuemLevel; options: string[]; hasHint: boolean
   role: 'investigator' | 'accomplice' | 'spectator'
-  mark: string | null; confirmed: boolean; hinted: boolean
-  participants: string[]; marked: string[]; done: string[]
-  context?: QuemContext; worth?: number // what this player's mark is worth if right
+  mark: string | null; seconds: number | null; hinted: boolean // seconds: how long this player took
+  participants: string[]; investigators: string[]; answered: string[]
+  context?: QuemContext
   year?: number | null; topic?: string; hint?: string
   step?: QuemStep; votes?: Record<string, string>; reaction?: QuemReaction | null
-  author?: string; accomplices?: string[] // from the author step on
+  author?: string; accomplices?: string[]; at?: number // from the author step on
   story?: QuemLine[]; gap?: string // from the story step on
   result?: Record<string, QuemOutcome>; reactions?: Partial<Record<QuemReaction, number>> // points step
 }
@@ -177,7 +176,7 @@ export type QuemHistory = {
   round: number; quote: string; author: string; right: number; investigators: number; pearls: number
 }
 export type Quem = {
-  rounds: number; pace: 'normal' | 'relaxed' | 'free'; seconds: { silent: number; debate: number }
+  rounds: number; pace: 'normal' | 'relaxed'; seconds: number // to answer
   total: number; scored: boolean; notice: 'replaced' | 'dropped' | null
   people: Record<string, QuemPerson> // everyone named in what this player sees
   deck?: {
@@ -188,7 +187,10 @@ export type Quem = {
   round?: QuemRound
   scores?: Record<string, QuemScore>
   history?: QuemHistory[]
-  awards?: { pearl: QuemHistory | null; accused: { id: string; votes: number } | null; switched: number }
+  awards?: {
+    pearl: QuemHistory | null; accused: { id: string; votes: number } | null
+    fastest: { id: string; seconds: number } | null // the quickest right answer
+  }
 }
 export type State = {
   spy?: Spy
@@ -196,7 +198,7 @@ export type State = {
   codenames?: Codenames
   quem?: Quem
   type: 'state'; me: string; host: string
-  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'silent' | 'debate' | 'reveal' | 'final'
+  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -234,7 +236,7 @@ export type Action =
   | { type: 'quemCard'; card: QuemDraft; id?: string }
   | { type: 'quemDelete' | 'quemApprove' | 'quemRefuse'; id: string }
   | { type: 'quemMark'; option: string; roundId: string }
-  | { type: 'quemConfirm' | 'quemHint' | 'quemVeto' | 'quemAdvance' | 'quemMore'; roundId: string }
+  | { type: 'quemHint' | 'quemVeto'; roundId: string }
   | { type: 'quemReact'; kind: QuemReaction | null; roundId: string }
   | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }

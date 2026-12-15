@@ -1,10 +1,11 @@
 """Quem disse isso?: guess which friend wrote a saved message, then see what came next.
 
 Each guild keeps its own deck in DATA_DIR. A card enters play only after everyone
-quoted in it approves, and whoever already knows the answer plays as an accomplice:
-they can mark a name to mislead the call, but only the others score. Where Discord
-search is enabled, it can quote anyone in the server's open channels, and the
-debate shows more and more of the conversation before the quote, for fewer points.
+quoted in it approves, and whoever already knows the answer watches as an accomplice
+while the others guess. Where Discord search is enabled, it can quote anyone in any
+channel, from any time. Each player answers once, and a right answer
+is worth more the sooner it comes, while more and more of the conversation before
+the quote appears. The reveal has no clock: the call talks it over and the host moves on.
 """
 import asyncio
 import logging
@@ -26,18 +27,15 @@ MIN_PLAYERS, MAX_PLAYERS = 2, 12
 MAX_ROUNDS = 12
 # Fewer people than this who don't know the answer make a round a lottery or a formality.
 MIN_INVESTIGATORS = 2
-# Seconds for the silent individual guess and the open discussion.
-# Zero means untimed: each phase advances when everyone finishes (or host advances).
-PACES = {
-    "normal": dict(silent=15, debate=20, stage=15),
-    "relaxed": dict(silent=25, debate=45, stage=25),
-    "free": dict(silent=0, debate=0, stage=0),
-}
-# Lines before the quote at each context level. The silent guess sees none, and each
-# step of the debate shows more. A right answer is worth what was visible when marked.
+# Seconds to answer.
+PACES = {"normal": 30, "relaxed": 45}
+# A right answer is worth MAX_POINTS at once, falling evenly to MIN_POINTS at the buzzer.
+MAX_POINTS, MIN_POINTS = 100, 50
+HINT_COST = 20
+# Lines before the quote at each context level. The guess opens on the quote alone,
+# and each equal share of the clock shows more of the conversation.
 CONTEXT = (0, 2, 4, 7)
-POINTS = (4, 3, 2, 1)
-ACTIVE = ("silent", "debate", "reveal")
+ACTIVE = ("guess", "reveal")
 # The reveal shows one thing at a time. The votes and the author advance on their own;
 # the host moves on from the rest of the story and from the points.
 STEPS = ("votes", "author", "story", "points")
@@ -315,6 +313,11 @@ def _balance(online, chosen, pool, count):
             count.subtract(lost)
 
 
+def _sent(message_id):
+    """When a Discord message was sent, in epoch seconds, from its snowflake."""
+    return ((int(message_id) >> 22) + 1420070400000) // 1000
+
+
 def _public_media(item):
     view = {k: v for k, v in item.items() if k not in ("url", "thumb", "urlToken", "thumbToken")}
     if item.get("urlToken"):
@@ -365,6 +368,7 @@ class QuemDisse:
         self.rounds = 7
         self.pace = "normal"
         self._timer = None
+        self._stage = None  # shows the next part of the conversation during the guess
         self._deadline = None
         self._plan = None
         self._context = {}  # card id -> task fetching its conversation
@@ -387,10 +391,9 @@ class QuemDisse:
         self.participants = set()
         self.investigators = set()
         self.marks = {}
-        self.marked_at = {}  # context level when each player last changed their mark
+        self.answered = {}  # uid -> seconds from the start of the guess to the answer
         self.level = 0
-        self.first = {}  # marks at the end of the silent guess
-        self.confirmed = set()
+        self.started = 0.0
         self.hinted = set()
         self.reactions = {}
         self.result = None
@@ -399,7 +402,7 @@ class QuemDisse:
         self.scored = True
         self.history = []
         self.accused = Counter()
-        self.switched = 0
+        self.fastest = None  # (seconds, uid) of the quickest right answer in the match
         self.decoyed = Counter()
         self.used = set()
         self.notice = None
@@ -473,16 +476,15 @@ class QuemDisse:
     def update(self, room):
         """After a join or a leave: remember the players and end a step nobody is waiting on."""
         self.deck.register(p for p in room.players.values() if p.online)
-        if room.phase == "silent" and self._everyone(room, self.marks):
-            self._advance(room)
-        elif room.phase == "debate" and self._everyone(room, self.confirmed):
+        if room.phase == "guess" and self._everyone(room):
             self._advance(room)
         elif room.phase == "reveal" and self.step != "votes":
             self._learn(room)
 
-    def _everyone(self, room, done):
-        present = [uid for uid in self.participants if room.players.get(uid) and room.players[uid].online]
-        return bool(present) and all(uid in done for uid in present)
+    def _everyone(self, room):
+        """Whether every investigator still in the call has answered."""
+        present = [uid for uid in self.investigators if room.players.get(uid) and room.players[uid].online]
+        return bool(present) and all(uid in self.marks for uid in present)
 
     def handle(self, room, uid, command):
         action = command.get("type")
@@ -510,18 +512,6 @@ class QuemDisse:
             self._veto(room)
         elif action == "next" and host and phase == "reveal":
             self._next(room)
-        elif action == "quemAdvance":
-            if not host:
-                raise ValueError("Só o anfitrião pode avançar a etapa.")
-            if self.pace != "free" or phase not in ("silent", "debate"):
-                raise ValueError("Essa ação só vale no ritmo sem tempo.")
-            self._advance(room)
-        elif action == "quemMore":
-            if not host:
-                raise ValueError("Só o anfitrião pode mostrar mais contexto.")
-            if self.pace != "free" or phase != "debate" or not self._more_left():
-                raise ValueError("Não há mais contexto para mostrar agora.")
-            self._more(room)
         elif action == "quemReact" and phase == "reveal" and self.step in ("story", "points"):
             kind = command.get("kind")
             if kind is None:
@@ -620,14 +610,14 @@ class QuemDisse:
         self.participants = set(online)
         self.investigators = online - card.knows()
         self.options = self._options(card, online, rng)
-        self.marks, self.first, self.confirmed, self.hinted, self.reactions = {}, {}, set(), set(), {}
-        self.marked_at, self.level = {}, 0
+        self.marks, self.answered, self.hinted, self.reactions = {}, {}, set(), {}
+        self.level = 0
         self.result = None
         self.step = None
         self.token = secrets.token_urlsafe(16)
         room.round += 1
         self.total = room.round + len(self.queue)
-        self._enter(room, "silent")
+        self._guess(room)
 
     def _fetch_context(self, room, card):
         """Load the conversation around a Discord card in the background, once."""
@@ -645,12 +635,9 @@ class QuemDisse:
             finally:
                 card.context_loaded = True
                 self._context.pop(card.id, None)
-                if card is self.card and room.phase == "debate" and self.level == 0 and self._before():
-                    # Arrived after the debate began: start showing it from now on.
-                    self.level = 1
-                    stage = PACES[self.pace]["stage"]
-                    if stage > 0:
-                        self._schedule(room, stage)
+                if card is self.card and room.phase == "guess" and not self._stage:
+                    # Arrived after the guess began: show it over what is left of the clock.
+                    self._stages(room)
                 room.changed()
 
         self._context[card.id] = asyncio.create_task(load())
@@ -684,14 +671,10 @@ class QuemDisse:
         card = self.card
         return bool(card.story) or any(line["offset"] > 0 for line in getattr(card, "context", None) or [])
 
-    def _more_left(self):
-        return 0 < self.level < len(CONTEXT) - 1 and len(self._before()) > CONTEXT[self.level]
-
-    def _more(self, room):
-        self.level += 1
-        stage = PACES[self.pace]["stage"]
-        if stage > 0:
-            self._schedule(room, stage)
+    def _levels(self):
+        """How many steps of the conversation before the quote this card can show."""
+        before = len(self._before())
+        return sum(before > CONTEXT[level - 1] for level in range(1, len(CONTEXT)))
 
     def _options(self, card, online, rng):
         """The author among two or three plausible names, spreading the false ones around."""
@@ -718,39 +701,37 @@ class QuemDisse:
 
     def _play(self, room, uid, action, command):
         phase = room.phase
-        if action == "quemMark" and phase in ("silent", "debate"):
+        if action == "quemMark" and phase == "guess":
             option = command.get("option")
             if option not in self.options:
                 raise ValueError("Escolha um dos nomes.")
-            if uid in self.confirmed:
-                raise ValueError("Seu palpite já foi confirmado.")
-            if self.marks.get(uid) != option:
-                self.marked_at[uid] = self.level
+            if uid not in self.investigators:
+                raise ValueError("Você já conhece essa história.")
+            if uid in self.marks:
+                raise ValueError("Seu palpite já foi.")
             self.marks[uid] = option
-            if phase == "silent" and self._everyone(room, self.marks):
+            self.answered[uid] = round(min(self._elapsed(), PACES[self.pace]), 1)
+            if self._everyone(room):
                 self._advance(room)
-        elif action == "quemConfirm" and phase == "debate":
-            if uid not in self.marks:
-                raise ValueError("Marque um nome antes de confirmar.")
-            self.confirmed.add(uid)
-            if self._everyone(room, self.confirmed):
-                self._advance(room)
-        elif action == "quemHint" and phase == "debate":
+        elif action == "quemHint" and phase == "guess":
             if not self.card.hint:
                 raise ValueError("Essa carta não tem pista.")
             if uid not in self.investigators:
                 raise ValueError("Você já conhece essa história.")
-            if uid in self.confirmed:
-                raise ValueError("Seu palpite já foi confirmado.")
+            if uid in self.marks:
+                raise ValueError("Seu palpite já foi.")
             self.hinted.add(uid)
         else:
             raise ValueError("Ação indisponível agora.")
 
+    def _worth(self, uid):
+        """What a right answer from uid is worth."""
+        share = max(0.0, 1 - self.answered[uid] / PACES[self.pace])
+        worth = MIN_POINTS + round((MAX_POINTS - MIN_POINTS) * share)
+        return max(10, worth - HINT_COST * (uid in self.hinted))
+
     def _advance(self, room):
-        if room.phase == "silent":
-            self.first = dict(self.marks)
-            self._enter(room, "debate")
-        elif room.phase == "debate":
+        if room.phase == "guess":
             self._reveal(room)
         elif self.step == "votes":
             self._step(room, "author")
@@ -764,14 +745,13 @@ class QuemDisse:
             mark = self.marks.get(uid)
             if uid in self.investigators:
                 right = mark == author
-                worth = POINTS[self.marked_at.get(uid, 0)] - (uid in self.hinted)
                 result[uid] = dict(
                     role="investigator", mark=mark, right=right, hinted=uid in self.hinted,
-                    level=self.marked_at.get(uid, 0), points=max(1, worth) if right else 0,
-                    switched=self.first.get(uid) == author and not right)
+                    seconds=self.answered.get(uid), points=self._worth(uid) if right else 0)
             else:
-                result[uid] = dict(role="accomplice", mark=mark)
+                result[uid] = dict(role="accomplice", mark=None)
         self.result = result
+        self._cancel()
         room.phase = "reveal"
         self._step(room, "votes")
 
@@ -810,12 +790,13 @@ class QuemDisse:
                 continue
             score = self.scores.setdefault(uid, dict(points=0, possible=0, right=0))
             score["points"] += outcome["points"]
-            score["possible"] += POINTS[0]
+            score["possible"] += MAX_POINTS
             score["right"] += outcome["right"]
             right += outcome["right"]
             if outcome["mark"] and not outcome["right"]:
                 self.accused[outcome["mark"]] += 1
-            self.switched += outcome["switched"]
+            if outcome["right"] and (self.fastest is None or outcome["seconds"] < self.fastest[0]):
+                self.fastest = (outcome["seconds"], uid)
         reactions = Counter(self.reactions.values())
         stats = card.stats
         stats["plays"] = stats.get("plays", 0) + 1
@@ -860,16 +841,33 @@ class QuemDisse:
 
     # Clock
 
-    def _enter(self, room, phase):
-        room.phase = phase
+    def _guess(self, room):
+        room.phase = "guess"
         self._cancel()
-        limit = PACES[self.pace][phase]
-        if phase == "debate" and self._before():
-            # The debate then runs in stages, each showing more of the conversation.
-            self.level = 1
-            limit = PACES[self.pace]["stage"]
-        if limit > 0:
-            self._schedule(room, limit)
+        self.started = asyncio.get_running_loop().time()
+        self._schedule(room, PACES[self.pace])
+        if self._before():
+            self._stages(room)
+
+    def _elapsed(self):
+        return asyncio.get_running_loop().time() - self.started
+
+    def _stages(self, room):
+        """Show each step of the conversation after an equal share of what is left of the clock."""
+        left = self._levels() - self.level
+        if left <= 0 or self._deadline is None:
+            return
+        loop = asyncio.get_running_loop()
+        wait = (self._deadline - loop.time()) / (left + 1)
+        self._stage = loop.call_later(max(0.5, wait), self._show_more, room, self.token)
+
+    def _show_more(self, room, token):
+        self._stage = None
+        if token != self.token or room.phase != "guess":
+            return
+        self.level += 1
+        self._stages(room)
+        room.changed()
 
     def _schedule(self, room, seconds):
         self._cancel()
@@ -884,16 +882,15 @@ class QuemDisse:
             return
         self._timer = None
         self._deadline = None
-        if phase == "debate" and self._more_left():
-            self._more(room)
-        else:
-            self._advance(room)
+        self._advance(room)
         room.changed()
 
     def _cancel(self):
-        if self._timer:
-            self._timer.cancel()
+        for timer in (self._timer, self._stage):
+            if timer:
+                timer.cancel()
         self._timer = None
+        self._stage = None
         self._deadline = None
 
     def remaining(self):
@@ -939,10 +936,9 @@ class QuemDisse:
                 "accomplice" if uid in self.participants else "spectator")
         view = dict(quote=card.quote, level=card.level, options=list(self.options),
                     hasHint=bool(card.hint), role=role, mark=self.marks.get(uid),
-                    confirmed=uid in self.confirmed, hinted=uid in self.hinted,
-                    participants=sorted(self.participants),
-                    marked=sorted(u for u in self.participants if u in self.marks),
-                    done=sorted(self.confirmed))
+                    seconds=self.answered.get(uid), hinted=uid in self.hinted,
+                    participants=sorted(self.participants), investigators=sorted(self.investigators),
+                    answered=sorted(self.marks))
         if card.level == "warmup":
             view.update(year=card.year, topic=card.topic)
         if uid in self.hinted:
@@ -951,8 +947,6 @@ class QuemDisse:
         context = self._context_view(room, reached)
         if context:
             view["context"] = context
-            if uid in self.marks:
-                view["worth"] = POINTS[self.marked_at.get(uid, 0)]
         if room.phase != "reveal":
             return view
         view["step"] = self.step
@@ -961,6 +955,8 @@ class QuemDisse:
         if reached >= 1:
             view.update(author=card.author, year=card.year, topic=card.topic, hint=card.hint,
                         accomplices=sorted(self.participants - self.investigators))
+            if getattr(card, "message", ""):
+                view["at"] = _sent(card.message)
         if reached >= 2:
             # A reply already in the conversation shows there, in its place.
             shown = {line["text"] for line in context["lines"]} if context else set()
@@ -982,15 +978,15 @@ class QuemDisse:
         else:
             visible = before[max(0, len(before) - CONTEXT[self.level]):] if self.level else []
         hidden = reached < 1
-        return dict(
-            level=self.level, worth=POINTS[self.level],
-            levels=sum(len(before) > CONTEXT[level - 1] for level in range(1, len(CONTEXT))),
-            stage=PACES[self.pace]["stage"], more=self._more_left(),
-            lines=[dict(line, who=None if hidden and line["who"] == card.author else line["who"],
-                        media=[_public_media(item) for item in line.get("media", [])],
-                        emoji=[item and _public_media(item) for item in line.get("emoji", [])])
-                   for line in visible],
-        )
+        lines = []
+        for line in visible:
+            shown = dict(line, who=None if hidden and line["who"] == card.author else line["who"],
+                         media=[_public_media(item) for item in line.get("media", [])],
+                         emoji=[item and _public_media(item) for item in line.get("emoji", [])])
+            if hidden:
+                shown.pop("at", None)  # the date would narrow down who was around
+            lines.append(shown)
+        return dict(level=self.level, levels=self._levels(), lines=lines)
 
     def _score_view(self, room):
         scores = {uid: dict(score) for uid, score in self.scores.items()}
@@ -999,7 +995,7 @@ class QuemDisse:
                 if outcome["role"] == "investigator":
                     score = scores.setdefault(uid, dict(points=0, possible=0, right=0))
                     score["points"] += outcome["points"]
-                    score["possible"] += POINTS[0]
+                    score["possible"] += MAX_POINTS
                     score["right"] += outcome["right"]
         return scores
 
@@ -1008,11 +1004,11 @@ class QuemDisse:
         accused = self.accused.most_common(1)
         return dict(pearl=dict(pearl) if pearl and pearl["pearls"] else None,
                     accused=dict(id=accused[0][0], votes=accused[0][1]) if accused else None,
-                    switched=self.switched)
+                    fastest=dict(id=self.fastest[1], seconds=self.fastest[0]) if self.fastest else None)
 
     def snapshot(self, room, uid):
         phase = room.phase
-        data = dict(rounds=self.rounds, pace=self.pace, seconds=dict(PACES[self.pace]),
+        data = dict(rounds=self.rounds, pace=self.pace, seconds=PACES[self.pace],
                     total=self.total, scored=self.scored, notice=self.notice)
         named = set()
         if phase == "lobby":
@@ -1028,8 +1024,7 @@ class QuemDisse:
             data["history"] = [dict(entry) for entry in self.history]
             data["awards"] = awards = self._awards()
             named |= {entry["author"] for entry in self.history}
-            if awards["accused"]:
-                named.add(awards["accused"]["id"])
+            named |= {award["id"] for award in (awards["accused"], awards["fastest"]) if award}
         current = getattr(self.card, "names", None) or {}
         directory = {**self.names, **current, **self.deck.people}
         data["people"] = {u: dict(directory[u]) for u in named if u in directory}

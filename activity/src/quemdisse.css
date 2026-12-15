@@ -392,6 +392,18 @@ dialog:has(.qd-form-actions) { scroll-padding-bottom: 140px }
 }
 .qd-notice svg { color: #FF9A8A; flex: none }
 .qd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px }
+/* Where and when the Discord conversation happened, above it at the reveal. */
+.qd-channel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; margin: 0;
+  color: var(--muted); font-size: 13px;
+}
+.qd-channel svg { flex: none; width: 16px; height: 16px; color: var(--gold-bright) }
+.qd-channel b { min-width: 0; overflow-wrap: anywhere; color: #F3EEFF; font: 700 clamp(14px, 1.3vw, 17px) var(--display) }
+.qd-channel time { font: 700 12px var(--mono); color: var(--gold-bright); opacity: 0.85 }
+/* The time beside each name in the conversation, as Discord shows it. */
+.qd-context-body strong time, .qd-line strong time {
+  margin-left: 8px; font: 600 11px var(--mono); color: var(--muted); opacity: 0.8; white-space: nowrap;
+}
 .qd-meta span {
   padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(159, 179, 200, 0.22);
   font: 700 12px var(--display); color: var(--ink-soft); background: rgba(11, 16, 34, 0.78);
@@ -832,12 +844,6 @@ button.qd-option:disabled { opacity: .58; cursor: not-allowed }
   0%, 100% { transform: scale(1) }
   50% { transform: scale(1.06) }
 }
-.qd-clock.qd-untimed .qd-ring {
-  color: var(--gold-bright);
-  background: radial-gradient(closest-side, #0A0F22 79%, transparent 82%),
-              conic-gradient(rgba(248, 214, 123, 0.88), rgba(211, 166, 255, 0.78), rgba(139, 108, 230, 0.65), rgba(248, 214, 123, 0.88));
-  box-shadow: 0 0 20px rgba(211, 166, 255, 0.25);
-}
 
 .qd-reactions { display: flex; flex-wrap: wrap; gap: 6px }
 .qd-reactions button {
@@ -861,8 +867,6 @@ button.qd-option:disabled { opacity: .58; cursor: not-allowed }
 .qd-tally li.right b { color: var(--mint) }
 .qd-tally li > small { display: inline-flex; align-items: center; gap: 4px; color: var(--qd-violet) }
 .qd-tally svg { width: 14px; height: 14px }
-.qd-switched { display: flex; gap: 6px; font-size: 13px; color: #FFB9A6 }
-.qd-switched svg { flex: none; width: 15px; height: 15px; margin-top: 2px }
 
 .qd-table { flex: 0 1 auto }
 .qd-table h3 { justify-content: space-between; margin-bottom: 6px }

@@ -1,8 +1,10 @@
 """One on-demand sample for Quem disse isso?, using the Activity's own bot.
 
-Anyone's messages in the server's public text channels can be quoted, whether or
-not they are in the call. Each round can also show the conversation around the
-quote, fetched only when the round is dealt.
+Anyone's messages can be quoted, whether or not they are in the call, from any
+channel the bot can read and any time in the server's history: the search opens
+random pages of random months, so each match draws from all of it. Bot commands are
+left out, and the rest only ranks the lines, it doesn't discard them. Each round can
+also show the conversation around the quote, fetched only when the round is dealt.
 """
 import asyncio
 import hashlib
@@ -18,35 +20,37 @@ import aiohttp
 import discord
 
 from magna.activity.access import API, _avatar
-from magna.activity.quem_disse import Card, LINE, QUOTE, _clean
+from magna.activity.quem_disse import Card, LINE, _clean
 
-READ = discord.Permissions(view_channel=True, read_message_history=True).value
 FAILED = "Não consegui buscar as pérolas. Confira o acesso do Magna Games aos canais e tente novamente."
-UNSAFE = re.compile(
-    r"(?i)https?://|www\.|discord\.gg|@|<[#:/]|<a:|\|\||```|(?:\d[ .()+/-]*){7}|"
-    r"\b(?:senha|token|cpf|pix|endereço|telefone|whatsapp|diagnóstico|segredo)\b"
-)
-# Context lines may mention people or link things. Only these hide a line entirely.
-PRIVATE = re.compile(
-    r"(?i)\|\||(?:\d[ .()+/-]*){7}|\b(?:senha|token|cpf|pix|endereço|telefone|whatsapp|diagnóstico|segredo)\b"
-)
+# Bot commands, which are mostly dull: %play, !skip, /roll, $w, ;;queue, -p, m!help.
+COMMAND = re.compile(r"(?i)^(?:[%!/$]|;;|-\w|[a-z]{1,2}!\w)")
 LAUGH = re.compile(r"😂|🤣|💀|😹|😆|k{3,}|(?:ha){2,}|(?:rs){3,}|risad|laugh|lul|hehe", re.I)
 TURN = re.compile(r"\b(?:mas|até que|só que|agora|afinal|nunca|sempre|juro|prometo|literalmente)\b", re.I)
 
 
-# Rotate the prompts between matches. A search hit alone never qualifies a line.
-COMMON = ("nunca", "achei", "queria", "pior")
-SPECIFIC = ("juro", "odeio", "prefiro", "sonhei", "medo")
+# Words that often open a story worth telling. They rank lines, they don't pick them.
+HOOKS = ("nunca", "achei", "queria", "pior", "juro", "odeio", "prefiro", "sonhei", "medo")
 PERSONAL = re.compile(
     r"\b(?:eu|meu|minha|comigo|sou|fui|tive|tenho|vou|tava|estava|fiz|faria|quero|gosto|"
     r"juro|odeio|prefiro|sonhei|achei|queria|prometo|acredito|descobri)\b", re.I
 )
 PAGE = 25
-# Discord search refuses offsets past this. Deeper pages sample older conversations.
+# Discord search refuses offsets past this, so each search looks at a stretch of the
+# history short enough to reach any of its messages: a month here is about 9000.
 MAX_OFFSET = 9975
+ERA = timedelta(days=30)
+# Random months to sample, two random pages each.
+ERAS = 7
 MAX_CHANNELS = 25
-# Authors to ask Discord for replies to, among those found in the first searches.
-REPLY_AUTHORS = 10
+# A quote needs this much to say, as Discord counts it.
+QUOTE_WORDS, QUOTE_CHARS, DISCORD_QUOTE = 4, 20, 400
+# Authors who showed up without a line yet get one search of their own.
+QUIET_AUTHORS = 10
+# Threads and forum posts named for the cards that come from them.
+MAX_THREADS = 8
+# A rate limit this short is waited out, a few times per request.
+MAX_PAUSE, RETRIES = 10, 4
 # Messages fetched around a quote: up to this many before and after it.
 AROUND = 15
 BEFORE, AFTER = 7, 5
@@ -67,6 +71,14 @@ LINK = re.compile(r"(?i)\bhttps?://[^\s<>]+|\bwww\.[^\s<>]+|\bdiscord\.gg/[^\s<>
 
 class QuoteError(ValueError):
     """Safe to display in the lobby."""
+
+
+class Pause(Exception):
+    """Discord asked to wait this many seconds."""
+
+    def __init__(self, delay):
+        super().__init__(delay)
+        self.delay = delay
 
 
 @dataclass
@@ -94,17 +106,8 @@ def _profile(author):
     return dict(name=str(name)[:32], avatar=_avatar(author["id"], key) if isinstance(key, str) else None)
 
 
-def _public(channel, guild, base):
-    # Even one member/role exception denying either permission disqualifies a channel.
-    if (channel.get("guild_id") != guild or channel.get("type") != 0 or channel.get("nsfw")
-            or not isinstance(channel.get("permission_overwrites"), list)):
-        return False
-    for rule in channel["permission_overwrites"]:
-        if rule["id"] == guild and rule["type"] == 0:
-            base = (base & ~int(rule["deny"])) | int(rule["allow"])
-        elif int(rule["deny"]) & READ:
-            return False
-    return base & READ == READ
+def _sent(message_id):
+    return int(discord.utils.snowflake_time(int(message_id)).timestamp())
 
 
 def _person(message):
@@ -115,18 +118,25 @@ def _person(message):
             and not message.get("webhook_id") and message.get("type") in (0, 19))
 
 
-def _line(message, channel):
-    """Anyone's plain text message, never a bot's, a link, an attachment or private data."""
-    if (message.get("channel_id") != channel or not _person(message)
-            or any(message.get(key) for key in ("attachments", "embeds", "sticker_items", "message_snapshots", "poll"))):
+def _readable(message):
+    """A message's text as people read it: mentions as names, links as their site, custom emoji by name."""
+    mentions = {m["id"]: _profile(m)["name"] for m in message.get("mentions", []) if isinstance(m.get("id"), str)}
+    text = message.get("content") or ""
+    text = re.sub(r"<@!?(\d+)>", lambda m: "@" + mentions.get(m.group(1), "alguém"), text)
+    text = re.sub(r"<[#@&][!&]?\d+>", "#canal", text)
+    text = re.sub(r"<a?:(\w{1,32}):[0-9]{1,20}>", r":\1:", text)
+    return LINK.sub(lambda m: "🔗 " + _link_label(m.group(0)), text)
+
+
+def _line(message):
+    """Anyone's text message, never a bot's or a command. Text only: a picture would be lost."""
+    if (not _person(message) or COMMAND.match((message.get("content") or "").lstrip())
+            or any(message.get(key) for key in ("attachments", "sticker_items", "message_snapshots", "poll"))):
         return None
     try:
-        text = _clean(message.get("content"), QUOTE, "frase", required=True, lines=6)
+        return _clean(_readable(message), DISCORD_QUOTE, "frase", required=True, lines=8)
     except ValueError:
         return None
-    if text.startswith(("%", "/", "!", ">")) or UNSAFE.search(text):
-        return None
-    return text
 
 
 def _short(text, limit):
@@ -180,10 +190,6 @@ def _media(message):
         else:
             description = _short(embed.get("description"), 160)
             title = _short(embed.get("title") or (embed.get("author") or {}).get("name"), 100)
-            if PRIVATE.search(description):
-                description = ""
-            if PRIVATE.search(title):
-                title = ""
             site = (embed.get("provider") or {}).get("name") or (_link_label(embed.get("url") or "").split("/")[0])
             picture = _picture(embed.get("image") or embed.get("thumbnail"))
             if title or description or picture:
@@ -216,8 +222,6 @@ def _context_text(message):
     if media and not LINK.sub("", text).strip() and any(m["kind"] != "link" for m in media):
         text = ""  # a bare GIF or picture link: Discord shows only the picture
     text = LINK.sub(lambda m: "🔗 " + _link_label(m.group(0)), text)
-    if PRIVATE.search(text):
-        return "(mensagem oculta)", [], []
     try:
         text = _clean(text, 10_000, "fala", lines=6)
     except ValueError:
@@ -242,7 +246,7 @@ def _distinctive(text):
     # A self-contained personal take with a hook. "eu nunca vi isso" isn't one.
     words = _words(text)
     return (len(words) >= 7 and len(text) >= 38 and bool(PERSONAL.search(text))
-            and bool(words.intersection(COMMON + SPECIFIC) or TURN.search(text) or LAUGH.search(text)))
+            and bool(words.intersection(HOOKS) or TURN.search(text) or LAUGH.search(text)))
 
 
 def _laughs(message):
@@ -251,32 +255,35 @@ def _laughs(message):
                 if LAUGH.search(r["emoji"].get("name") or "")), default=0)
 
 
-def highlights(messages, channel, name):
-    """Only pair explicit Discord replies. Never infer a conversation by adjacency."""
+def highlights(messages, channels):
+    """Every line with something to say, best first by the call's reactions and replies.
+
+    channels names each channel id. Only explicit Discord replies make a story:
+    never infer a conversation by adjacency.
+    """
     lines = {}
     replies = {}
     laughing = {}
     for msg in messages:
-        text = _line(msg, channel)
+        text = _line(msg)
         if not text:
             continue
-        useful = len(_words(text)) >= 3 and len(text) >= 15
-        if useful:
+        if len(_words(text)) >= QUOTE_WORDS and len(text) >= QUOTE_CHARS:
             lines[msg["id"]] = (msg, text)
         ref = msg.get("message_reference") or {}
-        if msg["type"] != 19 or ref.get("channel_id") != channel:
+        if msg["type"] != 19 or ref.get("channel_id") != msg["channel_id"]:
             continue
         if LAUGH.search(text):
             laughing.setdefault(ref.get("message_id"), set()).add(msg["author"]["id"])
-        if useful and len(text) <= LINE and text.count("\n") < 4:
+        if len(_words(text)) >= 3 and len(text) <= LINE and text.count("\n") < 4:
             replies.setdefault(ref.get("message_id"), []).append((msg, text))
 
     for mid, (msg, text) in lines.items():
-        author = msg["author"]["id"]
+        author, channel = msg["author"]["id"], msg["channel_id"]
         laughs = max(_laughs(msg), len(laughing.get(mid, set()) - {author}))
         pinned = msg.get("pinned", False)
         personal = _distinctive(text)
-        score = 4 * pinned + min(laughs, 4) + bool(TURN.search(text))
+        score = 4 * pinned + min(laughs, 4) + bool(TURN.search(text)) + min(len(_words(text)) // 8, 2)
         story = []
         best = 0
         ids = [mid]
@@ -291,17 +298,13 @@ def highlights(messages, channel, name):
                 strength += 1
                 if len(_words(body)) >= 6 and (PERSONAL.search(text) or text.endswith("?")):
                     strength += 1
-            relevant = laughs or pinned or strength or (personal and len(_words(body)) >= 5)
-            if relevant and strength + 1 > best:
-                story = [dict(who=who, text=body)]
+            if strength + 1 > best:
+                story = [dict(who=who, text=body, at=_sent(reply["id"]))]
                 best = strength + 1
                 ids = [mid, reply["id"]]
                 names = {author: _profile(msg["author"]), who: _profile(reply["author"])}
-        # A generic exchange, or a single reaction in isolation, is too little.
-        if not (personal or (pinned and len(_words(text)) >= 5) or laughs >= 2 or (story and (laughs or best >= 3))):
-            continue
         when = discord.utils.snowflake_time(int(mid))
-        topic = "#" + name[:59]
+        topic = "#" + (channels.get(channel) or "conversa")[:59]
         yield DiscordCard(
             quality=score + best * 2 + (2 if personal else 0),
             fingerprints=tuple(hashlib.sha256(key.encode()).hexdigest() for key in ids),
@@ -317,7 +320,7 @@ class DiscordQuotes:
 
     def __init__(self, guild, channels, token):
         self.guild = guild
-        self.channels = channels  # empty: every text channel the whole server can read
+        self.channels = channels  # empty: every channel the bot can read
         self._token = token
         self._next = 0
 
@@ -333,6 +336,17 @@ class DiscordQuotes:
         return {guild: cls(guild, channels, token)}
 
     async def _get(self, session, path, **params):
+        # Many searches in a row hit Discord's rate limit. Wait out a short pause.
+        for _ in range(RETRIES):
+            try:
+                return await self._request(session, path, params)
+            except Pause as pause:
+                if pause.delay > MAX_PAUSE:
+                    raise QuoteError(f"O Discord pediu uma pausa. Tente novamente em {math.ceil(pause.delay)} s.") from None
+                await asyncio.sleep(pause.delay)
+        raise QuoteError("O Discord pediu uma pausa. Tente novamente em alguns segundos.")
+
+    async def _request(self, session, path, params):
         async with session.get(API + path, params=params, allow_redirects=False,
                                headers={"Authorization": f"Bot {self._token}"}) as response:
             if response.status == 202:
@@ -340,9 +354,9 @@ class DiscordQuotes:
             if response.status == 404 and path.startswith("/channels/") and "/messages/" in path:
                 return None  # Deleted reply target.
             if response.status == 429:
-                delay = math.ceil(float(response.headers.get("Retry-After", 60)))
+                delay = float(response.headers.get("Retry-After", 60))
                 self._next = max(self._next, time.monotonic() + delay)
-                raise QuoteError(f"O Discord pediu uma pausa. Tente novamente em {delay} s.")
+                raise Pause(delay)
             if response.status == 403 and path.endswith("/search"):
                 raise QuoteError("Confira o Message Content Intent e o acesso ao histórico do Magna Games.")
             if response.status != 200:
@@ -350,8 +364,7 @@ class DiscordQuotes:
             return await response.json()
 
     async def fetch(self, session, players, until):
-        params = dict(limit=PAGE, author_type="user",
-                      has=["-link", "-image", "-file", "-video", "-sticker", "-snapshot"])
+        params = dict(limit=PAGE, author_type="user", has=["-image", "-file", "-video", "-sticker", "-snapshot"])
         if until:
             try:
                 day = date.fromisoformat(until)
@@ -366,95 +379,88 @@ class DiscordQuotes:
             raise ValueError(f"Aguarde {wait} s para buscar de novo.")
         self._next = time.monotonic() + 30
         try:
-            async with asyncio.timeout(25):
-                return await self._sample(session, players, params)
+            async with asyncio.timeout(40):
+                return await self._sample(session, params)
         except QuoteError:
             raise
         except (aiohttp.ClientError, TimeoutError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
             raise QuoteError(FAILED) from None
 
     async def _channels(self, session):
-        roles = await self._get(session, f"/guilds/{self.guild}/roles")
-        base = next((int(role["permissions"]) for role in roles if role["id"] == self.guild), 0)
+        """Channel names by id. With channels set in QUEM_DISCORD, only those."""
         if not self.channels:
-            found = await self._get(session, f"/guilds/{self.guild}/channels")
-            channels = {c["id"]: c["name"] for c in found if _public(c, self.guild, base)}
-            if not channels:
-                raise QuoteError("Nenhum canal de texto aberto a todo o servidor.")
-            return dict(sorted(channels.items())[:MAX_CHANNELS])
-        channels = {}
+            return {c["id"]: c.get("name") or "conversa" for c in await self._get(session, f"/guilds/{self.guild}/channels")}
+        names = {}
         for cid in self.channels:
             channel = await self._get(session, f"/channels/{cid}")
-            if channel.get("id") != cid or not _public(channel, self.guild, base):
-                raise QuoteError("Use somente canais de texto que todo o servidor pode ler, inclusive o histórico.")
-            channels[cid] = channel["name"]
-        return channels
+            if channel.get("id") != cid or channel.get("guild_id") != self.guild:
+                raise QuoteError("Use somente canais do servidor.")
+            names[cid] = channel.get("name") or "conversa"
+        return names
 
-    async def _sample(self, session, players, params):
-        channels = await self._channels(session)
-        params = dict(params, channel_id=list(channels))
+    async def _sample(self, session, params):
+        names = await self._channels(session)
+        if self.channels:
+            params = dict(params, channel_id=list(names))
         rng = secrets.SystemRandom()
         seen = Counter()  # every person in the results, even without a usable line
+        first_day = discord.utils.snowflake_time(int(self.guild))
+        last_day = (discord.utils.snowflake_time(params["max_id"]) if "max_id" in params
+                    else datetime.now(UTC))
 
-        # No history crawl. Ask Discord directly for a few kinds of message.
-        async def search(**query):
-            data = await self._get(session, f"/guilds/{self.guild}/messages/search", **params, **query)
+        def era():
+            """A random month of the history, so old conversations come up as often as new ones."""
+            size = min(ERA, last_day - first_day)
+            start = first_day + (last_day - first_day - size) * rng.random()
+            return dict(min_id=discord.utils.time_snowflake(start),
+                        max_id=discord.utils.time_snowflake(start + size, high=True))
+
+        # No history crawl. Ask Discord directly for random pages.
+        async def search(when=None, **query):
+            data = await self._get(session, f"/guilds/{self.guild}/messages/search",
+                                   **{**params, **(when or {}), **query})
             hits = [m for group in data["messages"] for m in group
-                    if m.get("channel_id") in channels and m.get("hit") is not False]
-            if hits and not any(m.get("content") for m in hits):
+                    if m.get("hit") is not False and (not self.channels or m.get("channel_id") in names)]
+            if len(hits) >= 5 and not any(m.get("content") for m in hits):
                 raise QuoteError("Não recebi texto. Confira o Message Content Intent do Magna Games.")
             seen.update(m["author"]["id"] for m in hits if _person(m))
             total = data.get("total_results")
-            return {m["id"]: m for m in hits if _line(m, m["channel_id"])}, total if type(total) is int else 0
+            return {m["id"]: m for m in hits if _line(m)}, total if type(total) is int else 0
+
+        async def pages(when=None, **query):
+            """The first page and one random page further in."""
+            found, total = await search(when, **query)
+            messages.update(found)
+            if total > PAGE:
+                messages.update((await search(when, offset=rng.randrange(PAGE, min(total, MAX_OFFSET)), **query))[0])
 
         messages = {}
-        first, second, reserve = rng.sample(COMMON, 3)
-        for word in (first, second, rng.choice(SPECIFIC)):
-            found, total = await search(content=word)
-            messages.update(found)
-            if word != first and total > PAGE:
-                # The latest page alone keeps the same few people and weeks in every match.
-                found, _ = await search(content=word, offset=rng.randrange(PAGE, min(total, MAX_OFFSET)))
-                messages.update(found)
+        for _ in range(ERAS):
+            await pages(era())
         if "max_id" not in params:
-            messages.update((await search(pinned="true"))[0])
-
-        def strong():
-            return [mid for mid, msg in messages.items() if msg.get("pinned") or _distinctive(msg["content"])]
-
-        def authors(ids):
-            return Counter(messages[mid]["author"]["id"] for mid in ids)
-
-        if len(strong()) < 7:
-            messages.update((await search(content=reserve))[0])
-        # Whoever showed up without a good line yet gets one search of their own.
-        quiet = [uid for uid, _ in seen.most_common() if uid not in authors(strong())][:REPLY_AUTHORS]
+            await pages(pinned="true")
+        # Whoever showed up without a line yet gets one search of their own.
+        authors = Counter(msg["author"]["id"] for msg in messages.values())
+        quiet = [uid for uid, _ in seen.most_common() if uid not in authors][:QUIET_AUTHORS]
         if quiet:
-            messages.update((await search(author_id=quiet))[0])
-        # Replies to whoever wrote the most promising lines so far.
-        talkers = authors(strong())
-        talkers.update(authors(messages))
-        repliers = [uid for uid, _ in talkers.most_common(REPLY_AUTHORS)]
-        replies = {}
-        if repliers:
-            replies = (await search(replied_to_user_id=repliers))[0]
-            if len(players) >= 4:
-                # Busy channels often have few pairs of text messages among the latest replies.
-                replies.update((await search(replied_to_user_id=repliers, content="mas"))[0])
-        messages.update(replies)
-        if len(players) >= 4:
-            # Search for the payoff to the promising lines, not just recent replies.
-            targets = strong()[:25]
-            if targets:
-                messages.update((await search(replied_to_message_id=targets))[0])
-            # Search omits the original text. Resolve a few parents of promising replies.
-            await self._parents(session, replies.values(), messages)
-        ranked = []
-        for cid, name in channels.items():
-            ranked.extend(highlights(messages.values(), cid, name))
+            messages.update((await search(era(), author_id=quiet))[0])
+        # The payoff to the lines people reacted to.
+        targets = [mid for mid, msg in messages.items()
+                   if msg.get("pinned") or _laughs(msg) or _distinctive(_line(msg) or "")][:25]
+        if targets:
+            messages.update((await search(replied_to_message_id=targets))[0])
+        # Search omits the original text of a reply. Resolve a few promising ones.
+        await self._parents(session, [m for m in messages.values() if m["type"] == 19], messages)
+        # Threads and forum posts aren't in the channel list. Name the busiest.
+        unknown = Counter(m["channel_id"] for m in messages.values() if m["channel_id"] not in names)
+        for cid, _ in unknown.most_common(MAX_THREADS):
+            try:
+                names[cid] = (await self._get(session, f"/channels/{cid}")).get("name") or "conversa"
+            except QuoteError:
+                break
         result = []
         used = set()
-        for card in sorted(ranked, key=lambda c: -c.quality):
+        for card in sorted(highlights(messages.values(), names), key=lambda c: -c.quality):
             texts = {" ".join(body.casefold().split()) for body in
                      [card.quote, *(line["text"] for line in card.story)]}
             if texts.isdisjoint(used):
@@ -482,7 +488,7 @@ class DiscordQuotes:
             parent = await self._get(session, f"/channels/{cid}/messages/{key}")
             if not parent or parent.get("id") != key:
                 continue
-            text = _line(parent, cid)
+            text = _line(parent)
             if text and len(text) >= 15 and len(_words(text)) >= 3:
                 messages[key] = parent
                 resolved += 1
@@ -512,7 +518,8 @@ class DiscordQuotes:
                 card.names[who] = _profile(message["author"])
             text, media, emoji = _context_text(message)
             if text or media:
-                (before if key < mid else after).append(dict(who=who, text=text, media=media, emoji=emoji))
+                (before if key < mid else after).append(dict(who=who, text=text, media=media, emoji=emoji,
+                                                             at=_sent(key)))
         before, after = before[-BEFORE:], after[:AFTER]
         return ([dict(line, offset=i - len(before)) for i, line in enumerate(before)]
                 + [dict(line, offset=i + 1) for i, line in enumerate(after)])

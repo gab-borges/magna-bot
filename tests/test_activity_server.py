@@ -417,7 +417,7 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.state(other, "lobby"))["quem"]["deck"]["ready"], 1)
         await host.send_json(dict(type="start"))
         for uid, ws in clients.items():
-            shown = (await self.state(ws, "silent"))["quem"]["round"]
+            shown = (await self.state(ws, "guess"))["quem"]["round"]
             self.assertEqual(shown["quote"], quote)
             self.assertNotIn("author", shown)
             self.assertNotIn("story", shown)

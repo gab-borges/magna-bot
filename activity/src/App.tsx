@@ -669,7 +669,7 @@ export default function App(props: AppProps) {
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
   const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
   const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)
-  const quemRound = state.quem?.round && ['silent', 'debate', 'reveal'].includes(state.phase)
+  const quemRound = state.quem?.round && ['guess', 'reveal'].includes(state.phase)
   const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames'
     : state.quem ? 'quemdisse' : 'timeguessr'
   const isTimeGuessr = gameKey === 'timeguessr' && state.phase !== 'menu'

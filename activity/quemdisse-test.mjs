@@ -140,52 +140,53 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await checkLayout(ana, 'sala')
 
   const watcher = participants.find(p => p !== host)
-  await host.getByRole('button', { name: 'Sem tempo', exact: true }).click()
-  await watcher.getByText('Sem limite de tempo: avança quando todos concluírem.').waitFor({ state: 'attached' })
   await host.getByRole('button', { name: 'Com calma', exact: true }).click()
-  for (const p of [host, watcher]) await p.getByText('25s em silêncio · 45s de debate').waitFor({ state: 'attached' })
+  for (const p of [host, watcher]) await p.getByText('45s pra responder.', { exact: false }).waitFor({ state: 'attached' })
+  assert.equal(await host.getByRole('button', { name: 'Sem tempo', exact: true }).count(), 0)
   await host.getByLabel('rodadas', { exact: true }).fill('2')
   await host.getByLabel('rodadas', { exact: true }).blur()
   await watcher.waitForFunction(() => document.querySelector('input[aria-label="rodadas"]').value === '2')
   await host.getByRole('button', { name: /Iniciar partida/ }).click()
 
-  // The card with more people in the dark opens. Its sender plays as an accomplice.
+  // The card with more people in the dark opens. Its sender knows the answer and only watches.
   for (const p of participants) await p.locator('.qd-round .qd-quote', { hasText: QUOTE }).waitFor()
   assert.equal(await ana.locator('.qd-message .qd-message-head strong').textContent(), 'Alguém da WG')
   assert.equal(await ana.locator('.qd-story').count(), 0)
-  assert.match(await bia.locator('.qd-role').textContent(), /Cúmplice/)
+  assert.match(await bia.locator('.qd-role').textContent(), /Já sabe/)
   assert.match(await ana.locator('.qd-role').textContent(), /Investigador/)
+  assert.equal(await bia.locator('.qd-options button').count(), 0)
+  await checkLayout(ana, 'palpite')
+  // One answer each: the button becomes the chosen name.
   const mark = async (p, name) => {
     await option(p, name).click()
-    await p.locator('.qd-option[aria-pressed=true]', { hasText: name }).waitFor()
+    await p.locator('.qd-option.mine', { hasText: name }).waitFor()
+    assert.equal(await p.locator('.qd-options button').count(), 0)
   }
-  // Mark early: the silent phase is short, and Caio's silent mark is the one he later drops.
-  for (const [p, name] of [[ana, 'Bia'], [caio, 'Bia'], [dani, 'Ana']]) await mark(p, name)
-  await checkLayout(ana, 'silencio')
-  await mark(bia, 'Dani')
 
-  // Debate: a private hint, a change of heart and a reload that keeps the mark.
+  // A private hint, then a right answer that is worth less for it.
   await ana.getByRole('button', { name: /Pedir pista/ }).click()
   await ana.locator('.qd-hint-box', { hasText: 'currículo' }).waitFor()
   assert.equal(await caio.locator('.qd-hint-box').count(), 0)
-  await option(caio, 'Ana').click()
-  await caio.locator('.qd-option[aria-pressed=true]', { hasText: 'Ana' }).waitFor()
-  // Both now mark Ana. Reload one that is not the host, so the room keeps its host.
+  await mark(ana, 'Bia')
+  // A reload keeps the answer. Reload one that is not the host, so the room keeps its host.
   const reloaded = [dani, caio].find(p => p !== host)
+  const last = reloaded === dani ? caio : dani
+  await mark(reloaded, 'Ana')
   await reloaded.reload()
-  await reloaded.locator('.qd-option[aria-pressed=true]', { hasText: 'Ana' }).waitFor()
-  await checkLayout(caio, 'debate')
-  for (const p of [ana, caio, dani, bia]) {
-    await p.getByRole('button', { name: /^Confirmar / }).click()
-  }
+  await reloaded.locator('.qd-option.mine', { hasText: 'Ana' }).waitFor()
+  await reloaded.getByRole('heading', { name: 'Palpite enviado' }).waitFor()
+  await checkLayout(reloaded, 'respondido')
+  // The last answer ends the guess at once.
+  await mark(last, 'Ana')
 
-  // Reveal: the votes, then the author, then the rest of the story.
+  // Reveal: the votes, then the author, then the talk with the rest of the story and no clock.
   const skip = host.getByRole('button', { name: /Pular/ })
   await skip.waitFor()
   assert.equal(await ana.locator('.qd-story').count(), 0)
   await skip.click()
   for (const p of participants) await p.locator('.qd-story .qd-line', { hasText: REPLY }).waitFor()
   await ana.locator('.qd-message.revealed .qd-message-head strong', { hasText: 'Bia' }).waitFor()
+  await ana.getByRole('heading', { name: 'Resenha' }).waitFor()
   await ana.getByText('Sabiam a resposta: Bia.').waitFor()
   await ana.locator('.qd-gap', { hasText: '8 segundos depois' }).waitFor()
   for (const p of [ana, caio]) await p.getByRole('button', { name: 'Pérola' }).click()
@@ -193,22 +194,25 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await host.getByRole('button', { name: /Ver pontos/ }).click()
   await ana.getByRole('heading', { name: 'Pontos da rodada' }).waitFor()
   const tally = ana.locator('.qd-tally')
-  // Right with the hint: 4 points for the silent guess, minus 1.
-  assert.match(await tally.locator('li', { hasText: 'Você' }).textContent(), /\+3/)
+  // Right with the hint: up to 100 for the speed, minus 20.
+  const mine = await tally.locator('li', { hasText: 'Você' }).textContent()
+  const earned = Number(mine.match(/\+(\d+)/)[1])
+  assert.ok(earned >= 30 && earned <= 80, mine)
+  assert.match(mine, /pista/)
   assert.match(await tally.locator('li', { hasText: 'Caio' }).textContent(), /0/)
-  await ana.locator('.qd-switched', { hasText: 'Caio' }).waitFor()
   await checkLayout(bia, 'pontos')
   await host.getByRole('button', { name: /Próxima rodada/ }).click()
 
   // Anyone can pull a card. Without a spare card the round is dropped and the match ends.
   for (const p of [ana, caio]) await p.locator('.qd-round .qd-quote', { hasText: SECOND }).waitFor()
-  assert.match(await caio.locator('.qd-role').textContent(), /Cúmplice/)
+  assert.match(await caio.locator('.qd-role').textContent(), /Já sabe/)
   await ana.getByRole('button', { name: 'Retirar esta carta' }).click()
   await ana.locator('dialog[open]').getByRole('button', { name: 'Retirar carta' }).click()
   for (const p of participants) await p.locator('.qd-final').waitFor()
-  await ana.locator('.qd-ranking li.first', { hasText: 'Você' }).getByText('75%').waitFor()
+  await ana.locator('.qd-ranking li.first', { hasText: 'Você' }).getByText(earned + '%').waitFor()
   await ana.locator('.qd-award.pearl', { hasText: 'agente' }).waitFor()
   await ana.locator('.qd-award', { hasText: 'Inocente mais acusado' }).getByText('Você').waitFor()
+  await ana.locator('.qd-award', { hasText: 'Gatilho mais rápido' }).getByText('Você').waitFor()
   await bia.locator('.final-crest[src="/quem-logo.webp"]').evaluate(img => img.decode())
   await checkLayout(bia, 'final')
 
@@ -218,5 +222,5 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await bia.locator('.qd-deck-status', { hasText: 'Nenhuma carta pronta' }).waitFor()
   await host.getByRole('button', { name: 'Trocar jogo' }).click()
   await watcher.locator('.game-menu').waitFor()
-  console.log('OK: Quem disse isso? deck, approval, secret author, hint, reveal steps, pulled card and final.')
+  console.log('OK: Quem disse isso? deck, approval, secret author, one timed answer, hint, reveal, talk, pulled card and final.')
 }

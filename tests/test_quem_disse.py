@@ -145,7 +145,7 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.room.join("e", "E", None)
         self.room.join("f", "F", None)
         self.start()
-        self.assertEqual(self.room.phase, "silent")
+        self.assertEqual(self.room.phase, "guess")
         options = self.view("d")["round"]["options"]
         self.assertIn("b", options)
         self.assertEqual(len(options), 4)
@@ -157,50 +157,66 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
             self.assertNotIn("currículo", text)
         self.assertEqual(self.view("a")["round"]["role"], "accomplice")
         self.assertEqual(self.view("d")["round"]["role"], "investigator")
+        self.assertEqual(self.view("d")["round"]["investigators"], list("def"))
         decoy = next(o for o in options if o != "b")
-        # The silent guess ends once everyone has a mark.
-        marks = dict(a=decoy, b=decoy, c="b", d="b", e="b", f=decoy)
-        for uid, option in marks.items():
-            self.play(uid, "quemMark", option=option)
-        self.assertEqual(self.room.phase, "debate")
-        self.assertEqual(self.view("a")["round"]["marked"], list("abcdef"))
-        self.assertNotIn("votes", self.view("a")["round"])
+        # Whoever knows the answer only watches.
+        with self.assertRaisesRegex(ValueError, "conhece"):
+            self.play("a", "quemMark", option=decoy)
         with self.assertRaisesRegex(ValueError, "conhece"):
             self.play("a", "quemHint")
         self.play("e", "quemHint")
         self.assertEqual(self.view("e")["round"]["hint"], "começou num currículo")
         self.assertNotIn("hint", self.view("d")["round"])
-        self.play("d", "quemMark", option=decoy)  # d had it right and talked out of it
-        for uid in "abcdef":
-            self.play(uid, "quemConfirm")
+        # Halfway through the clock a right answer is worth 75, less 20 for the hint.
+        with patch.object(self.qd, "_elapsed", return_value=15):
+            self.play("e", "quemMark", option="b")
+        with patch.object(self.qd, "_elapsed", return_value=3):
+            self.play("d", "quemMark", option=decoy)
+        with self.assertRaisesRegex(ValueError, "já foi"):
+            self.play("d", "quemMark", option="b")
+        self.assertEqual(self.view("a")["round"]["answered"], ["d", "e"])
+        self.assertEqual(self.view("e")["round"]["seconds"], 15)
+        self.assertNotIn("votes", self.view("a")["round"])
+        # The guess ends once every investigator has answered.
+        self.play("f", "quemMark", option=decoy)
         self.assertEqual((self.room.phase, self.view("d")["round"]["step"]), ("reveal", "votes"))
         votes = self.view("d")["round"]
-        self.assertEqual(votes["votes"]["c"], "b")
+        self.assertEqual(votes["votes"], dict(d=decoy, e="b", f=decoy))
         self.assertNotIn("author", votes)
         self.assertNotIn("story", votes)
         self.play("a", "next")
         shown = self.view("d")["round"]
         self.assertEqual((shown["step"], shown["author"], shown["accomplices"]), ("story", "b", list("abc")))
         self.assertEqual(shown["story"][0]["text"], "caio ele escreveu agente funerário")
+        self.assertNotIn("at", shown)  # only Discord messages have a date
         self.assertEqual(set(made.seen), set("abcdef"))
         self.play("a", "next")
         result = self.view("d")["round"]["result"]
         self.assertEqual({u: r.get("points") for u, r in result.items()},
-                         dict(a=None, b=None, c=None, d=0, e=3, f=0))
-        self.assertTrue(result["d"]["switched"])
+                         dict(a=None, b=None, c=None, d=0, e=55, f=0))
+        self.assertEqual(result["e"]["seconds"], 15)
         scores = self.view("d")["scores"]
-        self.assertEqual(scores["e"], dict(points=3, possible=4, right=1))
+        self.assertEqual(scores["e"], dict(points=55, possible=100, right=1))
         self.assertNotIn("a", scores)
         self.play("a", "next")
         self.assertEqual(self.room.phase, "final")
         final = self.view("d")
         self.assertEqual(final["awards"]["accused"], dict(id=decoy, votes=2))
-        self.assertEqual(final["awards"]["switched"], 1)
+        self.assertEqual(final["awards"]["fastest"], dict(id="e", seconds=15))
         self.assertEqual(final["history"][0]["right"], 1)
         self.assertEqual(made.stats["plays"], 1)
         # Everyone who saw the answer now plays it as an accomplice, so it leaves this call's deck.
         self.room.handle("a", dict(type="rematch"))
         self.assertEqual(self.view("a")["deck"]["playable"], 0)
+
+    async def test_sooner_is_worth_more(self):
+        self.submit("a", author="a")
+        self.start()
+        for elapsed, worth in ((0, 100), (6, 90), (29.96, 50), (45, 50)):
+            self.qd.answered["x"] = round(min(elapsed, 30), 1)
+            self.assertEqual(self.qd._worth("x"), worth)
+        self.qd.hinted.add("x")
+        self.assertEqual(self.qd._worth("x"), 30)
 
     async def test_card_pulled_mid_round_is_replaced_without_counting(self):
         first = self.submit("a", author="a", quote="primeira")
@@ -212,7 +228,7 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.play("d", "quemVeto")
         self.assertEqual((dealt.status, dealt.reason), ("withdrawn", "match"))
         self.assertIs(self.qd.card, spare)
-        self.assertEqual((self.room.round, self.qd.total, self.room.phase), (1, 1, "silent"))
+        self.assertEqual((self.room.round, self.qd.total, self.room.phase), (1, 1, "guess"))
         view = self.view("c")
         self.assertEqual(view["notice"], "replaced")
         self.assertIsNone(view["round"]["mark"])
@@ -224,10 +240,8 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
     async def test_dull_cards_go_back_to_their_sender(self):
         made = self.submit("a", author="a")
         self.start()
-        for uid in "abcd":
+        for uid in "bcd":
             self.play(uid, "quemMark", option="a")
-        for uid in "abcd":
-            self.play(uid, "quemConfirm")
         with self.assertRaisesRegex(ValueError, "Ação indisponível|rodada atual"):
             self.play("b", "quemReact", kind="meh")
         self.play("a", "next")  # without a story, straight to the points
@@ -240,9 +254,9 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.assertEqual((made.stats["meh"], made.stats["pearl"], made.stats["right"]), (2, 1, 3))
         self.assertEqual(self.view("a")["awards"]["pearl"]["quote"], made.quote)
 
-    async def test_clock_moves_from_silence_to_debate_to_reveal(self):
+    async def test_clock_ends_the_guess_and_the_reveal_waits_for_the_host(self):
         self.submit("a", author="a")
-        with patch.dict(quem_disse.PACES, normal=dict(silent=0.01, debate=0.01)), \
+        with patch.dict(quem_disse.PACES, normal=0.05), \
                 patch.dict(quem_disse.REVEAL_SECONDS, votes=0.01, author=0.01):
             self.start()
             self.play("b", "quemMark", option="a")
@@ -252,16 +266,19 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
                 if self.room.phase == "reveal" and self.qd.step == "points":
                     break
         self.assertEqual(self.qd.step, "points")
+        # The talk after the reveal has no clock.
+        self.assertIsNone(self.qd._timer)
+        self.assertEqual(self.room.snapshot("b")["remaining"], 0)
         result = self.view("b")["round"]["result"]
-        self.assertEqual((result["b"]["points"], result["c"]["points"]), (4, 0))
+        self.assertEqual((result["b"]["points"], result["c"]["points"]), (100, 0))
+        self.assertIsNone(result["c"]["seconds"])
 
-    async def test_debate_ends_when_the_last_undecided_player_leaves(self):
+    async def test_guess_ends_when_the_last_player_without_an_answer_leaves(self):
         self.submit("a", author="a")
         self.start()
-        for uid in "abcd":
+        for uid in "bc":
             self.play(uid, "quemMark", option="a")
-        for uid in "abc":
-            self.play(uid, "quemConfirm")
+        self.assertEqual(self.room.phase, "guess")
         self.room.leave("d")
         self.assertEqual(self.room.phase, "reveal")
 
@@ -284,68 +301,14 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         shown = self.view("b")["round"]
         self.assertEqual((shown["year"], shown["topic"], len(shown["options"])), (2021, "currículo", 3))
 
-    async def test_free_pace_runs_without_timers_and_advances_on_completion(self):
-        self.assertEqual(quem_disse.PACES["normal"], dict(silent=15, debate=20, stage=15))
-        self.assertEqual(quem_disse.PACES["relaxed"], dict(silent=25, debate=45, stage=25))
-        self.assertEqual(quem_disse.PACES["free"], dict(silent=0, debate=0, stage=0))
+    async def test_paces_set_the_clock_to_answer(self):
+        self.assertEqual(quem_disse.PACES, dict(normal=30, relaxed=45))
+        with self.assertRaisesRegex(ValueError, "ritmo"):
+            self.send("a", "quemSettings", rounds=3, pace="free")
         self.submit("a", author="a")
-        self.start(pace="free")
-        self.assertEqual(self.room.phase, "silent")
-        self.assertIsNone(self.qd._timer)
-        self.assertIsNone(self.qd._deadline)
-        self.assertEqual(self.qd.remaining(), 0)
-        self.assertEqual(self.room.snapshot("b")["remaining"], 0)
-        self.assertEqual(self.view("b")["pace"], "free")
-        self.assertEqual(self.view("b")["seconds"], dict(silent=0, debate=0, stage=0))
-        # Everyone marking auto-advances to debate, also untimed.
-        for uid in "abcd":
-            self.play(uid, "quemMark", option="a")
-        self.assertEqual(self.room.phase, "debate")
-        self.assertIsNone(self.qd._timer)
-        self.assertIsNone(self.qd._deadline)
-        self.assertEqual(self.qd.remaining(), 0)
-        # Everyone confirming auto-advances to reveal.
-        for uid in "abcd":
-            self.play(uid, "quemConfirm")
-        self.assertEqual((self.room.phase, self.qd.step), ("reveal", "votes"))
-
-    async def test_quem_advance_is_host_and_free_pace_only(self):
-        self.submit("a", author="a")
-        self.start(pace="normal")
-        with self.assertRaisesRegex(ValueError, "sem tempo"):
-            self.play("a", "quemAdvance")
-        with self.assertRaisesRegex(ValueError, "anfitrião"):
-            self.play("b", "quemAdvance")
-        self.send("a", "stop")
-
         self.start(pace="relaxed")
-        with self.assertRaisesRegex(ValueError, "sem tempo"):
-            self.play("a", "quemAdvance")
-        self.send("a", "stop")
-
-        self.start(pace="free")
-        with self.assertRaisesRegex(ValueError, "anfitrião"):
-            self.play("b", "quemAdvance")
-        with self.assertRaisesRegex(ValueError, "rodada atual"):
-            self.send("a", "quemAdvance", roundId="stale-token")
-
-        # Partial marks in silent: host can escape-hatch advance to debate.
-        self.play("b", "quemMark", option="a")
-        self.play("a", "quemAdvance")
-        self.assertEqual(self.room.phase, "debate")
-        self.assertEqual(self.qd.first, dict(b="a"))
-        self.assertIsNone(self.qd._timer)
-        self.assertEqual(self.qd.remaining(), 0)
-
-        # Non-host still blocked in debate; host can advance to reveal even with AFK players.
-        with self.assertRaisesRegex(ValueError, "anfitrião"):
-            self.play("c", "quemAdvance")
-        self.play("a", "quemAdvance")
-        self.assertEqual((self.room.phase, self.qd.step), ("reveal", "votes"))
-
-        # In reveal, quemAdvance is no longer valid (use next instead).
-        with self.assertRaisesRegex(ValueError, "sem tempo"):
-            self.play("a", "quemAdvance")
-        self.play("a", "next")
-        result = self.view("b")["round"]["result"]
-        self.assertEqual((result["b"]["points"], result["c"]["points"], result["d"]["points"]), (4, 0, 0))
+        self.assertEqual(self.view("b")["seconds"], 45)
+        self.assertGreater(self.qd.remaining(), 44_000)
+        for action in ("quemConfirm", "quemAdvance", "quemMore"):
+            with self.assertRaises(ValueError):
+                self.play("a", action)
