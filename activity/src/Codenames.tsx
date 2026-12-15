@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import {
   Check, ChevronRight, Crosshair, Eye, FastForward, Flame, Infinity as InfinityIcon,
   LayoutGrid, Lightbulb, LockKeyhole, Megaphone, MessagesSquare, Mic, MicOff, Music,
-  Pause, RotateCcw, Search, Send, Shuffle, SkipForward, Snowflake, Sparkles, Star,
+  Pause, RotateCcw, Search, Send, Shuffle, SkipForward, Skull, Snowflake, Sparkles, Star,
   Trophy, Volume2, VolumeX, X,
 } from 'lucide-react'
 import Avatar from './Avatar'
@@ -23,6 +23,10 @@ const NAMES: Record<Team, string> = { red: 'Vermelho', blue: 'Azul' }
 const MIN_PLAYERS = 4
 const MAX_PLAYERS = 16
 const TARGETS = 3
+// Board sizes the host can pick, as columns × rows.
+const GRIDS: Record<number, [number, number]> = { 12: [4, 3], 16: [4, 4], 20: [5, 4], 25: [5, 5] }
+const grid = (size: number) => GRIDS[size] ?? [Math.ceil(Math.sqrt(size)), Math.ceil(size / Math.ceil(Math.sqrt(size)))]
+const words = (n: number) => n + (n === 1 ? ' palavra' : ' palavras')
 const STEP_ORDER: CodenamesStep[] = ['hint', 'intercept', 'guess', 'reveal']
 export const STEPS: Record<CodenamesStep, string> = {
   hint: 'Pistas', intercept: 'Interceptação', guess: 'Debate', reveal: 'Apuração',
@@ -121,6 +125,7 @@ export function CodenamesAudioSync({ state }: { state: State }) {
   const myTeam = cn?.me?.team
   const myPoints = myTeam && cn?.result ? cn.result[myTeam].points : null
   const myIntercepted = myTeam && cn?.result ? cn.result[myTeam].intercepted : false
+  const myBlack = myTeam && cn?.result ? cn.result[myTeam].black : false
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
 
   useEffect(() => {
@@ -150,11 +155,11 @@ export function CodenamesAudioSync({ state }: { state: State }) {
     } else if (phase === 'guess' && prev.phase === 'intercept') {
       playCodenamesSfx('intercept_lock')
     } else if (phase === 'reveal' && prev.phase !== 'reveal') {
-      playCodenamesSfx(myIntercepted || (myPoints !== null && myPoints >= 2) ? 'reveal_good' : 'reveal_even')
+      playCodenamesSfx(!myBlack && (myIntercepted || (myPoints !== null && myPoints >= 2)) ? 'reveal_good' : 'reveal_even')
     } else if (phase === 'final' && prev.phase !== 'final') {
       playCodenamesSfx('victory')
     }
-  }, [phase, roundId, myPoints, myIntercepted])
+  }, [phase, roundId, myPoints, myIntercepted, myBlack])
 
   return null
 }
@@ -332,22 +337,27 @@ export function CodenamesHero() {
 export function CodenamesInstructions() {
   return <section className="instructions">
     <div><LockKeyhole /><p><b>Três alvos secretos por time</b>
-      Todos veem as mesmas 16 palavras. Só o capitão de cada time vê os 3 alvos do próprio time, que sempre têm ligação entre si.</p></div>
-    <div><Lightbulb /><p><b>Uma palavra de pista</b>
-      Os dois capitães escrevem ao mesmo tempo. As pistas são reveladas juntas, e o outro time também lê.</p></div>
+      Todos veem o mesmo tabuleiro. Só o capitão de cada time vê os 3 alvos do próprio time, que sempre têm ligação entre si.</p></div>
+    <div><Lightbulb /><p><b>Uma palavra de pista e um número</b>
+      Os dois capitães escrevem ao mesmo tempo e dizem para quantas palavras, de 1 a 3, é a pista. As pistas são reveladas juntas, e o outro time também lê.</p></div>
     <div><Crosshair /><p><b>Interceptação em silêncio</b>
       Ninguém fala na call! Olhe a pista do adversário e aposte em 1 palavra que você acha que é alvo dele.</p></div>
     <div><MessagesSquare /><p><b>Debate e palpites na call</b>
-      Agora vale falar! Investigadores sugerem com cliques e o porta-voz confirma até 3 palavras. Errar não tira ponto, e o capitão faz cara de paisagem.</p></div>
-    <div><Trophy /><p><b>Até 4 pontos por rodada</b>
-      Cada alvo certo do seu time vale 1 ponto e a interceptação certa vale +1 ponto. Empate no fim leva a uma rodada extra.</p></div>
+      Agora vale falar! Investigadores sugerem com cliques e o porta-voz confirma quantas palavras a pista disser. Errar não tira ponto, e o capitão faz cara de paisagem.</p></div>
+    <div><Skull /><p><b>Cuidado com a carta preta</b>
+      Só os capitães sabem qual é. O time que marcar a carta preta, no palpite ou na interceptação, perde a partida na hora.</p></div>
+    <div><Trophy /><p><b>Até 5 pontos por rodada</b>
+      Cada alvo certo vale 1 ponto. Acertar todas as palavras da pista vale +1, e a interceptação certa vale +1. Empate no fim leva a uma rodada extra.</p></div>
   </section>
 }
 
 export function CodenamesSettings({ cn, send, disabled }: {
   cn: Codenames; send: AppProps['send']; disabled: boolean
 }) {
-  const configure = (rounds: number, pace: Codenames['pace']) => send({ type: 'codenamesSettings', rounds, pace })
+  type Options = { rounds: number; pace: Codenames['pace']; size: number; black: boolean }
+  const configure = (change: Partial<Options>) => send({
+    type: 'codenamesSettings', rounds: cn.rounds, pace: cn.pace, size: cn.size, black: cn.blackCard, ...change,
+  })
   const { hint, intercept, guess } = cn.seconds
   const paceSummary = cn.pace === 'free'
     ? 'Sem limite de tempo: avança quando os dois times concluírem.'
@@ -356,7 +366,7 @@ export function CodenamesSettings({ cn, send, disabled }: {
     <div className="settings-row">
       <div>
         <h3>Rodadas</h3>
-        <Stepper name="rodadas" value={cn.rounds} min={1} max={10} onChange={n => configure(n, cn.pace)} />
+        <Stepper name="rodadas" value={cn.rounds} min={1} max={10} onChange={rounds => configure({ rounds })} />
       </div>
       <div className="cn-team-setting">
         <h3>Times</h3>
@@ -368,11 +378,27 @@ export function CodenamesSettings({ cn, send, disabled }: {
     <div>
       <h3>Ritmo</h3>
       <div className="toggle cn-pace-toggle">
-        <button aria-pressed={cn.pace === 'normal'} onClick={() => configure(cn.rounds, 'normal')}>Padrão</button>
-        <button aria-pressed={cn.pace === 'relaxed'} onClick={() => configure(cn.rounds, 'relaxed')}>Com calma</button>
-        <button aria-pressed={cn.pace === 'free'} onClick={() => configure(cn.rounds, 'free')}>Sem tempo</button>
+        <button aria-pressed={cn.pace === 'normal'} onClick={() => configure({ pace: 'normal' })}>Padrão</button>
+        <button aria-pressed={cn.pace === 'relaxed'} onClick={() => configure({ pace: 'relaxed' })}>Com calma</button>
+        <button aria-pressed={cn.pace === 'free'} onClick={() => configure({ pace: 'free' })}>Sem tempo</button>
       </div>
       <p className="cn-hint">{paceSummary}</p>
+    </div>
+    <div className="settings-row cn-board-settings">
+      <div>
+        <h3>Palavras</h3>
+        <div className="toggle cn-size-toggle" role="group" aria-label="Palavras no tabuleiro">
+          {Object.keys(GRIDS).map(Number).map(size => <button key={size} aria-pressed={cn.size === size}
+            onClick={() => configure({ size })}>{size}</button>)}
+        </div>
+      </div>
+      <div>
+        <h3>Carta preta</h3>
+        <div className="toggle" role="group" aria-label="Carta preta">
+          <button aria-pressed={cn.blackCard} onClick={() => configure({ black: true })}><Skull />Com</button>
+          <button aria-pressed={!cn.blackCard} onClick={() => configure({ black: false })}>Sem</button>
+        </div>
+      </div>
     </div>
   </fieldset>
 }
@@ -474,6 +500,8 @@ function Scoreline({ view, ms }: { view: View; ms: number }) {
     const isInterceptTarget = step === 'intercept' && !!view.team && !own
     const isActiveFocus = (step === 'hint' || step === 'guess') && own
     const clue = step === 'hint' ? (own && cn.myClue) || null : side.clue
+    const count = step === 'hint' ? (own ? cn.myCount : null) : side.count
+    const out = step === 'reveal' && result![team].black
     const status = step === 'hint' ? (side.sent ? 'Pista enviada' : 'Escrevendo…')
       : step === 'intercept' ? (side.locked ? 'Aposta travada' : 'Interceptando…')
       : step === 'guess' ? (side.confirmed ? 'Palpites confirmados' : 'Debatendo…')
@@ -481,7 +509,7 @@ function Scoreline({ view, ms }: { view: View; ms: number }) {
     const captain = byId.get(side.captain)
     return <div className={'cn-clue-card cn-' + team
       + (isActiveFocus ? ' mine' : '')
-      + (isInterceptTarget ? ' target-clue' : '')}>
+      + (isInterceptTarget ? ' target-clue' : '') + (out ? ' out' : '')}>
       <div className="cn-clue-head">
         <TeamIcon team={team} />
         <span className="cn-team-name">{NAMES[team]}</span>
@@ -490,8 +518,9 @@ function Scoreline({ view, ms }: { view: View; ms: number }) {
       </div>
       <strong className={'cn-clue' + (clue ? '' : ' empty')} aria-live="polite">
         {clue ?? (step === 'hint' ? '• • •' : 'Sem pista')}
+        {clue && count ? <ClueCount n={count} /> : null}
       </strong>
-      <small>{captain && <Avatar player={captain} />}<span>{status}</span></small>
+      <small>{captain && <Avatar player={captain} />}<span>{out ? 'Pegou a carta preta' : status}</span></small>
     </div>
   }
   const center = step === 'reveal'
@@ -503,17 +532,23 @@ function Scoreline({ view, ms }: { view: View; ms: number }) {
   </section>
 }
 
-function Constellation({ team, indices, faint }: { team: Team; indices: number[]; faint?: boolean }) {
-  const points = indices.map(i => `${i % 4 + 0.5},${Math.floor(i / 4) + 0.5}`).join(' ')
+function ClueCount({ n }: { n: number }) {
+  return <span className="cn-clue-count" title={'Pista para ' + words(n)} aria-label={'para ' + words(n)}>{n}</span>
+}
+
+function Constellation({ team, indices, cols, faint }: { team: Team; indices: number[]; cols: number; faint?: boolean }) {
+  const points = indices.map(i => `${i % cols + 0.5},${Math.floor(i / cols) + 0.5}`).join(' ')
   return <polygon className={'cn-line cn-' + team + (faint ? ' faint' : '')} points={points} />
 }
 
 type Mode = 'intercept' | 'pick' | 'suggest' | null
 
 function Board({ view, mode }: { view: View; mode: Mode }) {
-  const { cn, board, byId, state, send, team } = view
+  const { cn, board, byId, state, send, team, side } = view
   const { result } = cn
   const picks = cn.picks ?? []
+  const limit = side?.count || TARGETS
+  const [cols, rows] = grid(board.length)
   const fans = (i: number) => Object.entries(cn.suggestions ?? {})
     .filter(([, marks]) => marks.includes(i)).flatMap(([uid]) => byId.get(uid) ?? [])
   function choose(index: number) {
@@ -522,10 +557,10 @@ function Board({ view, mode }: { view: View; mode: Mode }) {
     else if (mode) send({ type: mode, index, roundId: state.roundId })
   }
   return <section className="cn-board" aria-label="Tabuleiro">
-    <div className={'cn-grid' + (mode ? ' choosing' : '')}>
-      <svg className="cn-lines" viewBox="0 0 4 4" preserveAspectRatio="none" aria-hidden="true">
-        {result ? TEAMS.map(t => <Constellation key={t} team={t} indices={result[t].targets} />)
-          : cn.targets && team && <Constellation team={team} indices={cn.targets} faint />}
+    <div className={'cn-grid' + (mode ? ' choosing' : '')} style={{ '--cols': cols, '--rows': rows } as CSSProperties}>
+      <svg className="cn-lines" viewBox={`0 0 ${cols} ${rows}`} preserveAspectRatio="none" aria-hidden="true">
+        {result ? TEAMS.map(t => <Constellation key={t} team={t} indices={result[t].targets} cols={cols} />)
+          : cn.targets && team && <Constellation team={team} indices={cn.targets} cols={cols} faint />}
       </svg>
       {board.map((word, i) => {
         const owner = result ? TEAMS.find(t => result[t].targets.includes(i)) : cn.targets?.includes(i) ? team : undefined
@@ -533,18 +568,21 @@ function Board({ view, mode }: { view: View; mode: Mode }) {
         const aimed = !result && cn.intercept === i
         const backers = fans(i)
         const mine = !!cn.suggestions?.[state.me]?.includes(i)
-        const full = mode === 'pick' && !picked && picks.length >= TARGETS
+        const black = cn.black === i
+        const full = mode === 'pick' && !picked && picks.length >= limit
         const pressed = mode === 'pick' ? picked : mode === 'intercept' ? aimed : mode === 'suggest' ? mine : undefined
         const marks = result ? TEAMS.flatMap(t => [
           ...(result[t].picks.includes(i) ? [{ team: t, aim: false, ok: result[t].hits.includes(i) }] : []),
           ...(result[t].intercept === i ? [{ team: t, aim: true, ok: result[t].intercepted }] : []),
         ]) : []
-        const className = 'cn-card' + (owner ? ' cn-' + owner + (result ? ' owned' : ' target') : result ? ' decoy' : '')
+        const className = 'cn-card' + (owner ? ' cn-' + owner + (result ? ' owned' : ' target')
+          : black ? ' black' : result ? ' decoy' : '')
           + (picked ? ' picked' : '') + (aimed ? ' aimed' : '') + (mine ? ' backed' : '')
         const content = <>
           <span className="cn-word" style={{ '--len': Math.max(5, word.length) } as CSSProperties}>{word}</span>
           {owner && <span className="cn-owner" title={result ? 'Alvo do ' + NAMES[owner] : 'Alvo do seu time'}>
             <TeamIcon team={owner} /></span>}
+          {black && <span className="cn-owner" title="Carta preta: quem marcar perde a partida"><Skull /></span>}
           {(picked || aimed) && <span className="cn-badge" title={picked ? 'Palpite do time' : 'Aposta de interceptação'}>
             {picked ? <Check /> : <Crosshair />}</span>}
           {backers.length > 0 && <span className="cn-fans" title={'Sugerida por ' + backers.map(p => p.name).join(', ')}>
@@ -585,6 +623,7 @@ function StepBar({ step }: { step: CodenamesStep }) {
 function ClueForm({ view }: { view: View }) {
   const { board, send, state, connected, error, cn } = view
   const [text, setText] = useState('')
+  const [count, setCount] = useState(TARGETS)
   const [sending, setSending] = useState(false)
   useEffect(() => { if (error || !connected) setSending(false) }, [error, connected])
   const problem = clueProblem(text, board)
@@ -594,11 +633,18 @@ function ClueForm({ view }: { view: View }) {
     if (!clue || problem) return
     setSending(true)
     playCodenamesSfx('clue_send')
-    send({ type: 'clue', clue, roundId: state.roundId })
+    send({ type: 'clue', clue, count, roundId: state.roundId })
   }}>
     <input aria-label="Sua pista" placeholder="Digite 1 palavra de pista" maxLength={24} value={text} autoComplete="off"
       spellCheck={false} enterKeyHint="send" onChange={e => setText(e.target.value)} />
     {problem && <small className="cn-problem" role="status">{problem}</small>}
+    <div className="cn-count-row">
+      <small>Para quantas?</small>
+      <div className="toggle cn-count-toggle" role="group" aria-label="Para quantas palavras">
+        {Array.from({ length: TARGETS }, (_, i) => i + 1).map(n => <button key={n} type="button"
+          aria-pressed={count === n} aria-label={'Para ' + words(n)} onClick={() => setCount(n)}>{n}</button>)}
+      </div>
+    </div>
     <button className="primary" disabled={!connected || cn.paused || !clue || !!problem || sending}>
       Enviar pista <Send />
     </button>
@@ -623,24 +669,26 @@ function Tally({ view }: { view: View }) {
   return <div className="cn-tally">
     {TEAMS.map(team => {
       const r = result[team]
-      const clue = sides[team].clue
-      return <div key={team} className={'cn-tally-team cn-' + team}>
+      const { clue, count } = sides[team]
+      return <div key={team} className={'cn-tally-team cn-' + team + (r.black ? ' out' : '')}>
         <h3>
           <TeamIcon team={team} />
           <span>{NAMES[team]}</span>
-          <em className="cn-tally-clue">{clue ?? 'Sem pista'}</em>
+          <em className="cn-tally-clue">{clue ?? 'Sem pista'}{clue && count ? <ClueCount n={count} /> : null}</em>
           <b>+{r.points}</b>
         </h3>
+        {r.black && <p className="cn-tally-black"><Skull /> Pegou a carta preta e está fora</p>}
         <p className="cn-tally-targets"><small>Alvos</small><span className="cn-words">
           {r.targets.map(i => <b key={i} className="target-word">{board[i]}</b>)}
         </span></p>
         <p><small>Palpites</small><span className="cn-words">
-          {r.picks.length ? r.picks.map(i => <b key={i} className={r.hits.includes(i) ? 'ok' : 'miss'}>
-            {r.hits.includes(i) ? <Check /> : <X />}{board[i]}</b>) : <i>Nenhum</i>}
+          {r.picks.length ? r.picks.map(i => <b key={i} className={r.hits.includes(i) ? 'ok' : i === cn.black ? 'black' : 'miss'}>
+            {r.hits.includes(i) ? <Check /> : i === cn.black ? <Skull /> : <X />}{board[i]}</b>) : <i>Nenhum</i>}
         </span></p>
+        {r.perfect && <p className="cn-tally-perfect"><Sparkles /> Pista certeira: +1</p>}
         <p><small>Interceptação</small><span className="cn-words">
-          {r.intercept === null ? <i>Nenhuma</i> : <b className={r.intercepted ? 'ok' : 'miss'}>
-            {r.intercepted ? <Check /> : <X />}{board[r.intercept]}</b>}
+          {r.intercept === null ? <i>Nenhuma</i> : <b className={r.intercepted ? 'ok' : r.intercept === cn.black ? 'black' : 'miss'}>
+            {r.intercepted ? <Check /> : r.intercept === cn.black ? <Skull /> : <X />}{board[r.intercept]}</b>}
         </span></p>
       </div>
     })}
@@ -654,7 +702,11 @@ function Brief({ view }: { view: View }) {
   const enemyTeam = team ? rival(team) : undefined
   const enemy = enemyTeam && NAMES[enemyTeam]
   const rivalClue = enemyTeam ? sides[enemyTeam].clue : null
+  const rivalCount = enemyTeam ? sides[enemyTeam].count : null
   const ownClue = team ? sides[team].clue : null
+  const limit = side?.count || TARGETS
+  const blackWarning = cn.blackCard
+    ? <p className="cn-black-note"><Skull /> Cuidado: marcar a carta preta elimina o time.</p> : null
 
   let icon: ReactNode = <Eye />
   let role = 'Assistindo'
@@ -682,13 +734,21 @@ function Brief({ view }: { view: View }) {
   let action: ReactNode = null
 
   if (step === 'reveal') {
-    const last = state.round >= cn.rounds
+    const last = state.round >= cn.rounds || cn.eliminated.length > 0
     const tie = total(cn, 'red') === total(cn, 'blue')
-    title = cn.tiebreak ? 'Apuração da rodada extra' : 'Apuração da rodada'
-    text = <Tally view={view} />
+    const out = cn.eliminated
+    title = out.length === 2 ? 'Os dois times pegaram a carta preta'
+      : out.length ? 'O ' + NAMES[out[0]] + ' pegou a carta preta'
+      : cn.tiebreak ? 'Apuração da rodada extra' : 'Apuração da rodada'
+    text = <>
+      {out.length > 0 && <p className="cn-black-note">{out.length === 2
+        ? <><Skull /> Fim de jogo: o placar decide.</>
+        : <><Skull /> Fim de jogo: vitória do {NAMES[rival(out[0])]}.</>}</p>}
+      <Tally view={view} />
+    </>
     action = isHost(state)
       ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'next', roundId: state.roundId })}>
-        {!last ? 'Próxima rodada' : !cn.tiebreak && tie ? 'Rodada de desempate' : 'Ver placar final'} <ChevronRight />
+        {!last ? 'Próxima rodada' : !out.length && !cn.tiebreak && tie ? 'Rodada de desempate' : 'Ver placar final'} <ChevronRight />
       </button>
       : <p className="wait">Aguardando {hostName(state)} continuar</p>
   } else if (cn.paused) {
@@ -708,7 +768,8 @@ function Brief({ view }: { view: View }) {
   } else if (step === 'hint') {
     if (me.role === 'captain' && !side.sent) {
       title = 'Sua vez de dar a pista'
-      text = <>Digite <b>1 palavra</b> que ligue seus 3 alvos. O time {enemy} também vai ler!</>
+      text = <>Digite <b>1 palavra</b> e diga para quantos alvos ela vale. Se o time acertar todos, ganha +1. O time {enemy} também vai ler!
+        {cn.black !== undefined && <> Fuja de <b>{board[cn.black].toUpperCase()}</b>, a carta preta.</>}</>
       if (cn.targets && cn.targets.length > 0) {
         focus = <div className={'cn-focus-box cn-' + team}>
           <small>Seus 3 alvos secretos</small>
@@ -722,7 +783,7 @@ function Brief({ view }: { view: View }) {
       if (cn.myClue) {
         focus = <div className={'cn-focus-box cn-' + team}>
           <small>Sua pista secreta</small>
-          <strong className="cn-focus-clue">{cn.myClue}</strong>
+          <strong className="cn-focus-clue">{cn.myClue}{cn.myCount ? <ClueCount n={cn.myCount} /> : null}</strong>
         </div>
       }
     } else {
@@ -734,7 +795,7 @@ function Brief({ view }: { view: View }) {
     focus = <div className={'cn-focus-box cn-' + enemyTeam}>
       <small><Crosshair /> Pista do {enemy} (alvo)</small>
       <strong className={'cn-focus-clue' + (rivalClue ? '' : ' muted')}>
-        {rivalClue ?? 'Sem pista'}
+        {rivalClue ?? 'Sem pista'}{rivalClue && rivalCount ? <ClueCount n={rivalCount} /> : null}
       </strong>
     </div>
     if (me.role === 'speaker' && !side.locked) {
@@ -743,6 +804,7 @@ function Brief({ view }: { view: View }) {
         ? <>Leia a pista <b>{rivalClue.toUpperCase()}</b> e clique em 1 palavra que você acha que pertence ao {enemy}.</>
         : <>O time {enemy} não enviou pista. Você pode chutar 1 palavra ou pular esta etapa.</>
       action = <>
+        {blackWarning}
         <p className="cn-current"><small>Aposta</small><Words indices={aim === null ? [] : [aim]} board={board} empty="Clique numa palavra do tabuleiro" /></p>
         <div className="cn-action-stack">
           <button className="primary" disabled={!connected || aim === null}
@@ -750,7 +812,7 @@ function Brief({ view }: { view: View }) {
               playCodenamesSfx('intercept_lock')
               send({ type: 'lock', roundId: state.roundId })
             }}>Travar interceptação <LockKeyhole /></button>
-          {(cn.pace === 'free' || !rivalClue) && (
+          {(cn.pace === 'free' || !rivalClue || cn.blackCard) && (
             <button type="button" className="quiet cn-skip-btn" disabled={!connected}
               onClick={() => send({ type: 'skipIntercept', roundId: state.roundId })}>
               Pular interceptação
@@ -770,24 +832,26 @@ function Brief({ view }: { view: View }) {
     focus = <div className={'cn-focus-box cn-' + team}>
       <small>Pista do seu time</small>
       <strong className={'cn-focus-clue' + (ownClue ? '' : ' muted')}>
-        {ownClue ?? 'Sem pista'}
+        {ownClue ?? 'Sem pista'}{ownClue && side.count ? <ClueCount n={side.count} /> : null}
       </strong>
     </div>
     const list = <p className="cn-current"><small>Palpites do time</small><Words indices={picks} board={board} empty="Nenhum ainda" /></p>
     if (me.role === 'speaker' && !side.confirmed) {
       title = 'Registre os palpites'
-      text = <>Debata com o time e clique em até <b>3 palavras</b>. Errar não tira ponto!</>
-      action = <>{list}<button className="primary" disabled={!connected || !picks.length}
+      text = <>Debata com o time e clique em até <b>{words(limit)}</b>. Errar não tira ponto{side.count
+        ? <>, e acertar {side.count === 1 ? 'a palavra' : 'todas'} vale +1</> : null}!</>
+      action = <>{blackWarning}{list}<button className="primary" disabled={!connected || !picks.length}
         onClick={() => {
           playCodenamesSfx('confirm')
           send({ type: 'confirm', roundId: state.roundId })
         }}>
-        Confirmar palpites ({picks.length}/{TARGETS}) <Check /></button></>
+        Confirmar palpites ({picks.length}/{limit}) <Check /></button></>
     } else {
       title = side.confirmed ? 'Palpites confirmados' : me.role === 'captain' ? 'Cara de paisagem' : 'Debatam em voz alta'
       text = side.confirmed ? 'Agora é aguardar o outro time confirmar.'
         : me.role === 'captain' ? 'Você vê as escolhas do time, mas não pode dar dica - nem suspirar!'
-        : <>Discuta na call e clique para sugerir. {name(side.speaker)} confirma até 3 palavras (errar não tira ponto).</>
+        : <>Discuta na call e clique para sugerir. {name(side.speaker)} confirma até {words(limit)}{side.count
+          ? <>. Acertar {side.count === 1 ? 'a palavra' : 'todas'} vale +1</> : null} (errar não tira ponto).</>
       action = list
     }
   }
@@ -879,8 +943,14 @@ export function CodenamesRound(props: AppProps) {
 export function CodenamesFinal({ state, send, connected }: AppProps) {
   const cn = state.codenames!
   const { winner } = cn
+  const out = cn.eliminated
   let note = 'Os dois times dividem a vitória.'
-  if (winner) {
+  if (out.length === 2) {
+    note = 'Os dois times pegaram a carta preta na mesma rodada, e o placar decidiu.'
+      + (winner ? '' : ' Deu empate até nisso.')
+  } else if (out.length === 1) {
+    note = 'O ' + NAMES[out[0]] + ' pegou a carta preta e foi eliminado.'
+  } else if (winner) {
     const w = cn.score[winner], l = cn.score[rival(winner)]
     note = w.guesses > l.guesses && w.intercepts > l.intercepts ? 'Entendeu o próprio capitão e também o dos outros.'
       : w.guesses > l.guesses ? 'Venceu nos palpites: entendeu melhor o próprio capitão.'
@@ -905,7 +975,9 @@ export function CodenamesFinal({ state, send, connected }: AppProps) {
         <thead><tr><th>Rodada</th>{TEAMS.map(t => <th key={t} className={'cn-' + t}><TeamIcon team={t} /> {NAMES[t]}</th>)}</tr></thead>
         <tbody>{cn.history.map(entry => <tr key={entry.round}>
           <th>{entry.tiebreak ? 'Extra' : entry.round}</th>
-          {TEAMS.map(t => <td key={t}><span>{entry.clues[t] ?? 'Sem pista'}</span><b>+{entry.points[t]}</b></td>)}
+          {TEAMS.map(t => <td key={t}><span>{entry.clues[t] ?? 'Sem pista'}</span>
+            {entry.clues[t] && entry.counts?.[t] ? <ClueCount n={entry.counts[t]!} /> : null}
+            <b>+{entry.points[t]}</b>{entry.eliminated?.includes(t) && <Skull className="cn-history-black" aria-label="carta preta" />}</td>)}
         </tr>)}</tbody>
       </table>
     </div>}

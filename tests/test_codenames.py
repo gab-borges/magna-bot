@@ -4,7 +4,8 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock
 
 from magna.activity import codenames
-from magna.activity.codenames import BOARD_SIZE, CLUSTERS, PACES, RESUME_SECONDS, TARGETS, WORDS
+from magna.activity.codenames import (
+    BOARD_SIZE, BOARD_SIZES, CLUSTERS, PACES, RESUME_SECONDS, TARGETS, WORDS)
 from magna.activity.game import Room
 
 
@@ -48,15 +49,19 @@ class CodenamesTests(IsolatedAsyncioTestCase):
     def other_words(self, *excluded):
         return [i for i in range(BOARD_SIZE) if i not in excluded]
 
-    def clues(self):
-        for team, word in (('red', 'Primeira'), ('blue', 'Segunda')):
-            self.send(self.side(team).captain, 'clue', clue=word)
+    def safe(self):
+        """Cards that are nobody's target and not the black card."""
+        return [i for i in range(len(self.cn.board))
+                if i != self.cn.black and all(i not in s.targets for s in self.cn.sides.values())]
+
+    def clues(self, red=TARGETS, blue=TARGETS):
+        for team, word, count in (('red', 'Primeira', red), ('blue', 'Segunda', blue)):
+            self.send(self.side(team).captain, 'clue', clue=word, count=count)
 
     def play_round(self, red_hits=0, blue_hits=0, red_catch=False, blue_catch=False):
         """Make each team find the given number of its own targets and maybe intercept."""
         self.clues()
-        decoys = [i for i in range(BOARD_SIZE)
-                  if all(i not in s.targets for s in self.cn.sides.values())]
+        decoys = self.safe()
         for team, rival, catch in (('red', 'blue', red_catch), ('blue', 'red', blue_catch)):
             speaker = self.side(team).speaker
             self.send(speaker, 'intercept', index=self.side(rival).targets[0] if catch else decoys[0])
@@ -251,7 +256,7 @@ class CodenamesTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.room.phase, 'guess')
 
         # Picks and suggestions stay inside the team.
-        decoys = [i for i in range(BOARD_SIZE) if i not in red.targets + blue.targets]
+        decoys = self.safe()
         for index in red.targets[:2] + decoys[:1]:
             self.send(red.speaker, 'pick', index=index)
         with self.assertRaises(ValueError):
@@ -274,20 +279,168 @@ class CodenamesTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.room.phase, 'reveal')
         result = self.state('a')['result']
         self.assertEqual(result['red'], dict(targets=red.targets, picks=red.targets, hits=red.targets,
-                                             intercept=blue.targets[0], intercepted=True, points=4))
+                                             intercept=blue.targets[0], intercepted=True, perfect=True,
+                                             points=5, black=False))
         self.assertEqual(result['blue']['points'], 2)
-        self.assertEqual(self.state('d')['score'], dict(red=dict(guesses=3, intercepts=1),
+        self.assertFalse(result['blue']['perfect'])
+        self.assertEqual(self.state('d')['score'], dict(red=dict(guesses=4, intercepts=1),
                                                         blue=dict(guesses=1, intercepts=1)))
         self.assertNotIn('targets', self.state(red.captain))
         self.assertEqual(self.room.snapshot('a')['remaining'], 0)
         self.assertEqual(self.state('b')['history'][0]['clues'], dict(red='Casamento', blue='Drácula'))
+
+    async def test_board_size_setting(self):
+        self.teams()
+        for size in (11, 17, 36, '16', True, None):
+            with self.assertRaises(ValueError, msg=size):
+                self.room.handle('a', dict(type='codenamesSettings', rounds=2, pace='normal', size=size))
+        self.assertEqual(self.state('b')['size'], BOARD_SIZE)
+        # Older clients that send only rounds and pace keep the current board size.
+        self.room.handle('a', dict(type='codenamesSettings', rounds=2, pace='normal', size=25))
+        self.room.handle('a', dict(type='codenamesSettings', rounds=2, pace='normal'))
+        self.assertEqual(self.state('b')['size'], 25)
+        for size in BOARD_SIZES:
+            self.room.handle('a', dict(type='codenamesSettings', rounds=2, pace='normal', size=size))
+            self.room.handle('a', dict(type='start'))
+            self.assertEqual(len(self.cn.board), size)
+            self.assertEqual(len(set(self.cn.board)), size)
+            self.assertEqual(len(set(self.side('red').targets + self.side('blue').targets)), 2 * TARGETS)
+            self.fix_roles()
+            self.clues()
+            # Every card of a bigger board can be marked; nothing past its end.
+            with self.assertRaises(ValueError):
+                self.send('b', 'intercept', index=size)
+            self.send('b', 'intercept', index=size - 1)
+            self.room.handle('a', dict(type='stop'))
+
+    async def test_clue_count_limits_the_picks(self):
+        self.start()
+        self.fix_roles()
+        red, blue = self.side('red'), self.side('blue')
+        for count in (0, TARGETS + 1, '2', True, 1.5):
+            with self.assertRaises(ValueError, msg=count):
+                self.send('a', 'clue', clue='Casamento', count=count)
+        self.assertFalse(red.sent)
+        self.send('a', 'clue', clue='Casamento', count=2)
+        self.assertEqual(self.state('a')['myCount'], 2)
+        self.assertNotIn('count', self.state('d')['sides']['red'])
+        self.cn._expire(self.room, self.cn.token, 'hint')
+        sides = self.state('d')['sides']
+        self.assertEqual((sides['red']['clue'], sides['red']['count']), ('Casamento', 2))
+        # Without a clue the team may still try all of its targets.
+        self.assertEqual((sides['blue']['clue'], sides['blue']['count']), (None, None))
+        self.assertEqual(blue.limit, TARGETS)
+        self.cn._expire(self.room, self.cn.token, 'intercept')
+        self.room.join('e', 'E', None)
+        red.members.append('e')
+        for index in red.targets:
+            self.send('e', 'suggest', index=index)
+        self.assertEqual(self.state('b')['suggestions'], dict(e=red.targets[1:]))
+        self.send('b', 'pick', index=red.targets[0])
+        self.send('b', 'pick', index=red.targets[1])
+        with self.assertRaises(ValueError):
+            self.send('b', 'pick', index=red.targets[2])
+        self.send('b', 'confirm')
+        for index in blue.targets:
+            self.send('d', 'pick', index=index)
+        self.send('d', 'confirm')
+        # Two of two is a perfect clue, worth a bonus point; without a clue there is no bonus.
+        self.assertEqual(self.cn.result['red']['points'], 3)
+        self.assertTrue(self.cn.result['red']['perfect'])
+        self.assertEqual(self.cn.result['blue']['points'], 3)
+        self.assertFalse(self.cn.result['blue']['perfect'])
+        self.assertEqual(self.state('a')['history'][0]['counts'], dict(red=2, blue=None))
+
+    async def test_perfect_clue_bonus(self):
+        self.start()
+        self.fix_roles()
+        self.clues(red=1, blue=3)
+        self.send('b', 'skipIntercept')
+        self.send('d', 'skipIntercept')
+        red, blue = self.side('red'), self.side('blue')
+        self.send('b', 'pick', index=red.targets[0])
+        self.send('b', 'confirm')
+        for index in blue.targets[:2] + self.safe()[:1]:
+            self.send('d', 'pick', index=index)
+        self.send('d', 'confirm')
+        # One of one is worth as much as two of three: the bonus rewards a clue fully understood.
+        self.assertEqual(self.cn.result['red']['points'], 2)
+        self.assertEqual(self.cn.result['blue']['points'], 2)
+        self.assertEqual(self.cn.score['red'], dict(guesses=2, intercepts=0))
+
+    async def test_black_card_is_secret_and_knocks_out_the_team(self):
+        self.start(rounds=3)
+        self.fix_roles()
+        black = self.cn.black
+        self.assertIsNotNone(black)
+        self.assertNotIn(black, self.side('red').targets + self.side('blue').targets)
+        for uid in 'ac':
+            self.assertEqual(self.state(uid)['black'], black)
+        for uid in 'bd':
+            self.assertNotIn('black', self.state(uid))
+        self.clues()
+        self.assertEqual(self.state('a')['black'], black)
+        # Blue bets its interception on the black card; red plays it safe.
+        self.send('d', 'intercept', index=black)
+        self.send('d', 'lock')
+        self.send('b', 'skipIntercept')
+        self.assertNotIn('black', self.state('d'))
+        for index in self.side('red').targets[:1]:
+            self.send('b', 'pick', index=index)
+        self.send('b', 'confirm')
+        for index in self.side('blue').targets:
+            self.send('d', 'pick', index=index)
+        self.send('d', 'confirm')
+        state = self.state('d')
+        self.assertEqual(state['black'], black)
+        self.assertEqual(state['eliminated'], ['blue'])
+        self.assertTrue(state['result']['blue']['black'])
+        self.assertFalse(state['result']['red']['black'])
+        # Blue scored more but marked the black card, so the match ends with red ahead.
+        self.assertGreater(self.cn.total('blue'), self.cn.total('red'))
+        self.send('a', 'next')
+        self.assertEqual(self.room.phase, 'final')
+        self.assertEqual(self.state('c')['winner'], 'red')
+        self.assertEqual(self.state('c')['history'][0]['eliminated'], ['blue'])
+        self.room.handle('a', dict(type='rematch'))
+        self.assertEqual(self.state('a')['eliminated'], [])
+
+    async def test_both_teams_on_the_black_card_and_no_black_card(self):
+        self.start(rounds=3)
+        self.fix_roles()
+        self.clues()
+        black = self.cn.black
+        self.send('b', 'skipIntercept')
+        self.send('d', 'skipIntercept')
+        self.send('b', 'pick', index=self.side('red').targets[0])
+        self.send('b', 'pick', index=black)
+        self.send('b', 'confirm')
+        self.send('d', 'pick', index=black)
+        self.send('d', 'confirm')
+        self.assertEqual(self.cn.eliminated, ['red', 'blue'])
+        self.send('a', 'next')
+        # Both out at once: the score decides.
+        self.assertEqual(self.room.phase, 'final')
+        self.assertEqual(self.state('a')['winner'], 'red')
+
+        self.room.handle('a', dict(type='rematch'))
+        with self.assertRaises(ValueError):
+            self.room.handle('a', dict(type='codenamesSettings', rounds=1, pace='normal', black=1))
+        self.room.handle('a', dict(type='codenamesSettings', rounds=1, pace='normal', black=False))
+        self.assertFalse(self.state('b')['blackCard'])
+        self.room.handle('a', dict(type='start'))
+        self.assertIsNone(self.cn.black)
+        self.assertNotIn('black', self.state(self.side('red').captain))
+        self.play_round(red_hits=1, blue_hits=1)
+        self.assertNotIn('black', self.state('a'))
+        self.assertEqual(self.cn.eliminated, [])
 
     async def test_suggestions_rotation_tiebreak_and_rematch(self):
         self.start(rounds=2)
         red, blue = self.side('red'), self.side('blue')
         self.clues()
         self.assertEqual(sorted(red.members), sorted([red.captain, red.speaker]))
-        decoy = next(i for i in range(BOARD_SIZE) if i not in red.targets + blue.targets)
+        decoy = self.safe()[0]
         self.send(red.speaker, 'intercept', index=decoy)
         self.send(red.speaker, 'lock')
         self.assertEqual(self.room.phase, 'intercept')

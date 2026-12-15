@@ -127,7 +127,11 @@ export async function testCodenames(host, guest, player) {
   assert.equal(red.targets.length, 3)
   assert.equal(new Set([...red.targets, ...blue.targets]).size, 6)
   for (const p of [red.speaker, blue.speaker]) assert.equal(await p.locator('.cn-card.target').count(), 0)
-  const decoys = board.filter(word => !red.targets.includes(word) && !blue.targets.includes(word))
+  // Only the captains see the black card, and it is never a target.
+  const black = await red.captain.locator('.cn-card.black .cn-word').textContent()
+  assert.equal(await blue.captain.locator('.cn-card.black .cn-word').textContent(), black)
+  for (const p of [red.speaker, blue.speaker]) assert.equal(await p.locator('.cn-card.black').count(), 0)
+  const decoys = board.filter(word => word !== black && !red.targets.includes(word) && !blue.targets.includes(word))
   // Verify custom role portrait artwork decodes cleanly on desktop host & guest.
   await host.locator('.cn-role-art').evaluate(img => img.decode())
   await red.captain.locator('.cn-focus-box .cn-words b').first().waitFor({ state: 'attached' })
@@ -143,13 +147,16 @@ export async function testCodenames(host, guest, player) {
   await red.captain.getByRole('heading', { name: 'Pista enviada' }).waitFor()
   await blue.speaker.locator('.cn-clue-card.cn-red').getByText('Pista enviada').waitFor({ state: 'attached' })
   assert.equal(await blue.speaker.getByText('Galáxia').count(), 0)
+  // Blue's clue is for two words only, so its spokesperson can confirm at most two.
   await blue.captain.getByLabel('Sua pista').fill('Oceano')
+  await blue.captain.getByRole('button', { name: 'Para 2 palavras' }).click()
   await blue.captain.getByLabel('Sua pista').press('Enter')
 
   // Silent interception: rival's clue card is spotlighted; red bets on a blue target, blue on a decoy.
   for (const p of participants) await p.locator('.cn-clue-card.cn-blue .cn-clue', { hasText: 'Oceano' }).waitFor()
   await red.speaker.locator('.cn-clue-card.cn-blue.target-clue').waitFor()
   await red.speaker.locator('.cn-focus-box .cn-focus-clue', { hasText: 'Oceano' }).waitFor({ state: 'attached' })
+  assert.equal((await red.speaker.locator('.cn-clue-card.cn-blue .cn-clue-count').textContent()).trim(), '2')
   await card(red.speaker, blue.targets[0]).click()
   await red.speaker.locator('.cn-card.aimed').waitFor()
   await red.captain.locator('.cn-card.aimed').waitFor()
@@ -173,11 +180,15 @@ export async function testCodenames(host, guest, player) {
   await red.speaker.getByRole('button', { name: 'Confirmar palpites (3/3)' }).click()
   await card(blue.speaker, blue.targets[0]).click()
   await card(blue.speaker, decoys[1]).click()
-  await blue.speaker.getByRole('button', { name: 'Confirmar palpites (2/3)' }).click()
+  assert.ok(await card(blue.speaker, blue.targets[1]).isDisabled())
+  await blue.speaker.getByRole('button', { name: 'Confirmar palpites (2/2)' }).click()
 
-  // Reveal: three hits and an interception for red, one hit for blue.
+  // Reveal: a perfect clue (three of three) and an interception for red, one hit of two for blue.
   for (const p of participants) await count(p, '.cn-card.owned', 6)
-  assert.equal((await host.locator('.cn-tally-team.cn-red h3 b').textContent()).trim(), '+4')
+  for (const p of participants) await count(p, '.cn-card.black', 1)
+  assert.equal((await host.locator('.cn-tally-team.cn-red h3 b').textContent()).trim(), '+5')
+  await host.locator('.cn-tally-team.cn-red .cn-tally-perfect').waitFor()
+  assert.equal(await host.locator('.cn-tally-team.cn-blue .cn-tally-perfect').count(), 0)
   assert.equal((await host.locator('.cn-tally-team.cn-blue h3 b').textContent()).trim(), '+1')
   // If host drew red.speaker, reloading transferred host to another player; locate the active host cleanly.
   let activeHost = host
@@ -193,18 +204,22 @@ export async function testCodenames(host, guest, player) {
   for (const p of participants) await p.getByRole('heading', { name: 'Vitória do Vermelho' }).waitFor()
   await activeHost.locator('.final-crest[src="/conexoes-red.webp"]').evaluate(img => img.decode())
   await checkLayout(activeHost, 'final')
-  // Verify untimed mode ("Sem tempo") end-to-end before returning to menu.
+  // Verify untimed mode ("Sem tempo") end-to-end on the biggest board before returning to menu.
   await activeHost.getByText('Jogar de novo').click()
   await activeGuest.locator('.cn-lobby').waitFor()
   await activeHost.getByRole('button', { name: 'Sem tempo', exact: true }).click()
   await activeGuest.getByText('Sem limite de tempo: avança quando os dois times concluírem.').waitFor({ state: 'attached' })
+  await activeHost.getByRole('group', { name: 'Palavras no tabuleiro' }).getByRole('button', { name: '25' }).click()
+  await activeGuest.getByRole('group', { name: 'Palavras no tabuleiro' })
+    .getByRole('button', { name: '25', pressed: true }).waitFor()
   await activeHost.getByText('Iniciar partida').click()
   await activeHost.locator('.cn-clock.cn-untimed').waitFor()
+  await count(activeHost, '.cn-card', 25)
   await checkLayout(activeHost, 'sem-tempo')
   await activeHost.getByRole('button', { name: 'Encerrar partida' }).click()
   await activeHost.getByRole('button', { name: 'Encerrar', exact: true }).click()
   await activeGuest.locator('.cn-lobby').waitFor()
   await activeHost.getByRole('button', { name: 'Trocar jogo' }).click()
   await activeGuest.locator('.game-menu').waitFor()
-  console.log('OK: Codenames teams, balanced deck, untimed mode, audio controls, rival focus, reload, reveal and final.')
+  console.log('OK: Codenames teams, balanced deck, clue count, black card, 25-word board, untimed mode, audio controls, rival focus, reload, reveal and final.')
 }

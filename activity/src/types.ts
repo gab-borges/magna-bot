@@ -94,24 +94,33 @@ export type CodenamesSide = {
   captain: string; speaker: string; members: string[]
   sent: boolean; locked: boolean; confirmed: boolean
   clue?: string | null // sealed until both captains send theirs; null means no clue
+  count?: number | null // how many words the clue is for, sealed with it
 }
 export type CodenamesOutcome = {
   targets: number[]; picks: number[]; hits: number[]
   intercept: number | null; intercepted: boolean; points: number
+  perfect: boolean // found every word the clue was for: one bonus point
+  black: boolean // marked the black card and is out of the match
 }
 export type Codenames = {
   rounds: number; pace: 'normal' | 'relaxed' | 'free'
+  size: number; blackCard: boolean
   seconds: Record<Exclude<CodenamesStep, 'reveal'>, number>
   teams: Record<string, Team> // membership for the next deal
   pending: Record<string, Team> // changes made mid-round, applied in the next one
   score: Record<Team, { guesses: number; intercepts: number }>
-  history: { round: number; tiebreak: boolean; clues: Record<Team, string | null>; points: Record<Team, number> }[]
+  history: {
+    round: number; tiebreak: boolean; clues: Record<Team, string | null>
+    counts?: Record<Team, number | null>; points: Record<Team, number>; eliminated?: Team[]
+  }[]
+  eliminated: Team[] // teams that marked the black card
   tiebreak: boolean; paused: boolean; short?: Team[]
   board?: string[]
   sides?: Record<Team, CodenamesSide>
   me?: { team: Team; role: 'captain' | 'speaker' | 'investigator' }
   targets?: number[] // only the captain's own team
-  myClue?: string | null
+  black?: number // the black card: captains during the round, everyone in the reveal
+  myClue?: string | null; myCount?: number | null
   intercept?: number | null; picks?: number[]; suggestions?: Record<string, number[]> // own team only
   result?: Record<Team, CodenamesOutcome>
   winner?: Team | null
@@ -211,10 +220,10 @@ export type Action =
   | { type: 'tribunalVote'; roundId: string; verdict: 'guilty' | 'innocent' }
   | { type: 'tribunalCloseVote'; roundId: string }
   | { type: 'configure'; settings: Settings }
-  | { type: 'codenamesSettings'; rounds: number; pace: Codenames['pace'] }
+  | { type: 'codenamesSettings'; rounds: number; pace: Codenames['pace']; size: number; black: boolean }
   | { type: 'team'; team: Team }
   | { type: 'shuffleTeams' }
-  | { type: 'clue'; clue: string; roundId: string }
+  | { type: 'clue'; clue: string; count: number; roundId: string }
   | { type: 'intercept'; index: number | null; roundId: string }
   | { type: 'suggest' | 'pick'; index: number; roundId: string }
   | { type: 'lock' | 'skipIntercept' | 'confirm' | 'advance'; roundId: string }

@@ -11,7 +11,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 TEAMS = ("red", "blue")
-BOARD_SIZE = 16
+BOARD_SIZE = 16  # the default; the host picks one of BOARD_SIZES in the lobby
+BOARD_SIZES = (12, 16, 20, 25)
 TARGETS = 3
 CLUSTER_DECOYS = 2
 MIN_PLAYERS, MAX_PLAYERS = 4, 16
@@ -29,7 +30,7 @@ RESUME_SECONDS = 10
 ACTIVE = ("hint", "intercept", "guess")
 
 # Single words of up to 10 letters, kept on the server. Each match draws a new
-# board of 16 without repeating words until the deck runs out.
+# board without repeating words until the deck runs out.
 WORDS = (
     # Casa e objetos
     "Espelho", "Vela", "Garfo", "Faca", "Colher", "Panela", "Chave", "Porta", "Janela",
@@ -129,7 +130,7 @@ WORDS = (
 
 # Thematic clusters built strictly from WORDS. Each round draws 3 targets plus
 # 2 tempting decoys per team from two distinct low-overlap clusters, then fills
-# the remaining 6 board cards from the full deck. This keeps every 3-target trio
+# the remaining board cards from the full deck. This keeps every 3-target trio
 # genuinely linkable with one creative clue while giving both debate and
 # interception rich red herrings.
 CLUSTERS = (
@@ -377,10 +378,6 @@ def _clue(raw, board):
     return text
 
 
-def _index(value):
-    return type(value) is int and 0 <= value < BOARD_SIZE
-
-
 @dataclass
 class Side:
     captain: str
@@ -388,6 +385,7 @@ class Side:
     members: list  # everyone playing for the team this round, captain included
     targets: list
     clue: str | None = None
+    count: int | None = None  # how many words the clue is for; None without a clue
     sent: bool = False
     intercept: int | None = None
     locked: bool = False
@@ -400,13 +398,21 @@ class Side:
                     sent=self.sent, locked=self.locked, confirmed=self.confirmed)
         if phase != "hint":
             data["clue"] = self.clue
+            data["count"] = self.count
         return data
+
+    @property
+    def limit(self):
+        """How many words the team may pick: the captain's number, or all targets without a clue."""
+        return self.count or TARGETS
 
 
 class Codenames:
     def __init__(self):
         self.rounds = 5
         self.pace = "normal"
+        self.size = BOARD_SIZE
+        self.black_card = True  # one card per board knocks out the team that marks it
         self.teams = {}  # uid -> team, kept across rounds and rematches
         self.pending = {}  # team changes that take effect in the next round
         self.deck = []
@@ -420,6 +426,8 @@ class Codenames:
         self.teams.update(self.pending)
         self.pending = {}
         self.board = []
+        self.black = None  # board index of the black card this round
+        self.eliminated = []  # teams that marked the black card, which ends the match
         self.sides = {}
         self.result = None
         self.history = []
@@ -435,8 +443,13 @@ class Codenames:
         return sum(self.score[team].values())
 
     def winner(self):
+        if len(self.eliminated) == 1:
+            return TEAMS[1 - TEAMS.index(self.eliminated[0])]
         red, blue = (self.total(team) for team in TEAMS)
         return None if red == blue else "red" if red > blue else "blue"
+
+    def _index(self, value):
+        return type(value) is int and 0 <= value < len(self.board)
 
     def side_of(self, uid):
         for team, side in self.sides.items():
@@ -463,9 +476,14 @@ class Codenames:
             self._choose(room, uid, command.get("team"))
         elif action == "codenamesSettings" and host and phase == "lobby":
             rounds, pace = command.get("rounds"), command.get("pace")
+            size, black = command.get("size", self.size), command.get("black", self.black_card)
             if type(rounds) is not int or not 1 <= rounds <= MAX_ROUNDS or pace not in PACES:
                 raise ValueError(f"Escolha de 1 a {MAX_ROUNDS} rodadas e um ritmo.")
-            self.rounds, self.pace = rounds, pace
+            if type(size) is not int or size not in BOARD_SIZES:
+                raise ValueError("Escolha um tamanho de tabuleiro.")
+            if type(black) is not bool:
+                raise ValueError("Escolha se a carta preta entra no jogo.")
+            self.rounds, self.pace, self.size, self.black_card = rounds, pace, size, black
         elif action == "shuffleTeams" and host and phase == "lobby":
             online = [p.id for p in room.players.values() if p.online]
             secrets.SystemRandom().shuffle(online)
@@ -576,7 +594,7 @@ class Codenames:
         return picked
 
     def _build_board(self, rng):
-        """Build a 16-word board seeded from two distinct themes plus neutral cards."""
+        """Build a board seeded from two distinct themes plus neutral cards."""
         if len(WORDS) - len(self._seen_words) < 64:
             self._seen_words.clear()
         per_team = TARGETS + CLUSTER_DECOYS
@@ -588,7 +606,7 @@ class Codenames:
         blue_targets_words = blue_pool[:TARGETS]
         taken.update(blue_pool)
         avoid = set(red_cluster) | set(blue_cluster)
-        neutrals = self._draw_neutral_words(rng, BOARD_SIZE - len(taken), taken, avoid)
+        neutrals = self._draw_neutral_words(rng, self.size - len(taken), taken, avoid)
         board = list(red_pool) + list(blue_pool) + neutrals
         rng.shuffle(board)
         self._seen_words.update(board)
@@ -596,7 +614,10 @@ class Codenames:
             "red": sorted(board.index(w) for w in red_targets_words),
             "blue": sorted(board.index(w) for w in blue_targets_words),
         }
-        return board, targets
+        # Any card that is nobody's target may be the black one, a tempting decoy included.
+        others = [i for i in range(len(board)) if i not in targets["red"] + targets["blue"]]
+        black = rng.choice(others) if self.black_card else None
+        return board, targets, black
 
     def _deal(self, room):
         rng = secrets.SystemRandom()
@@ -611,7 +632,7 @@ class Codenames:
                 members[team].append(uid)
         if any(len(people) < 2 for people in members.values()):
             raise ValueError("Cada time precisa de pelo menos 2 pessoas conectadas.")
-        self.board, team_targets = self._build_board(rng)
+        self.board, team_targets, self.black = self._build_board(rng)
         previous, self.sides = self.sides, {}
         for team in TEAMS:
             people = members[team]
@@ -640,7 +661,11 @@ class Codenames:
                 raise ValueError("Só o capitão envia a pista.")
             if side.sent:
                 raise ValueError("Sua pista já foi enviada.")
+            count = command.get("count", TARGETS)
+            if type(count) is not int or not 1 <= count <= TARGETS:
+                raise ValueError(f"Diga para quantas palavras é a pista, de 1 a {TARGETS}.")
             side.clue = _clue(command.get("clue"), self.board)
+            side.count = count
             side.sent = True
             if all(s.sent for s in self.sides.values()):
                 self._advance(room)
@@ -650,7 +675,7 @@ class Codenames:
             if side.locked:
                 raise ValueError("A interceptação do seu time já está travada.")
             if action == "intercept":
-                if index is not None and not _index(index):
+                if index is not None and not self._index(index):
                     raise ValueError("Escolha uma palavra do tabuleiro.")
                 side.intercept = index
             elif action == "skipIntercept":
@@ -665,14 +690,14 @@ class Codenames:
                 if all(s.locked for s in self.sides.values()):
                     self._advance(room)
         elif action == "suggest" and phase in ("intercept", "guess"):
-            if uid in (side.captain, side.speaker) or not _index(index):
+            if uid in (side.captain, side.speaker) or not self._index(index):
                 raise ValueError("Só os investigadores sugerem palavras.")
             mine = side.suggestions.setdefault(uid, [])
             if index in mine:
                 mine.remove(index)
             else:
                 mine.append(index)
-                del mine[:-(1 if phase == "intercept" else TARGETS)]
+                del mine[:-(1 if phase == "intercept" else side.limit)]
             if not mine:
                 del side.suggestions[uid]
         elif action in ("pick", "confirm") and phase == "guess":
@@ -681,12 +706,13 @@ class Codenames:
             if side.confirmed:
                 raise ValueError("Os palpites do seu time já foram confirmados.")
             if action == "pick":
-                if not _index(index):
+                if not self._index(index):
                     raise ValueError("Escolha uma palavra do tabuleiro.")
                 if index in side.picks:
                     side.picks.remove(index)
-                elif len(side.picks) == TARGETS:
-                    raise ValueError(f"Escolha no máximo {TARGETS} palavras.")
+                elif len(side.picks) >= side.limit:
+                    raise ValueError(f"A pista vale no máximo {side.limit} "
+                                     f"{'palavra' if side.limit == 1 else 'palavras'}.")
                 else:
                     side.picks.append(index)
             elif not side.picks:
@@ -717,19 +743,29 @@ class Codenames:
             side = self.sides[team]
             hits = [i for i in side.picks if i in side.targets]
             caught = side.intercept is not None and side.intercept in self.sides[rival].targets
-            self.score[team]["guesses"] += len(hits)
+            # Marking the black card, as a guess or as the interception, knocks the team out.
+            black = self.black is not None and (self.black in side.picks or side.intercept == self.black)
+            if black:
+                self.eliminated.append(team)
+            # A perfect clue: the team found every word the captain announced, worth one more point.
+            perfect = side.count is not None and len(hits) == side.count
+            self.score[team]["guesses"] += len(hits) + int(perfect)
             self.score[team]["intercepts"] += int(caught)
             result[team] = dict(targets=list(side.targets), picks=list(side.picks), hits=hits,
-                                intercept=side.intercept, intercepted=caught,
-                                points=len(hits) + int(caught))
+                                intercept=side.intercept, intercepted=caught, perfect=perfect,
+                                points=len(hits) + int(perfect) + int(caught), black=black)
         self.result = result
         self.history.append(dict(round=room.round, tiebreak=self.tiebreak,
                                  clues={team: self.sides[team].clue for team in TEAMS},
-                                 points={team: result[team]["points"] for team in TEAMS}))
+                                 counts={team: self.sides[team].count for team in TEAMS},
+                                 points={team: result[team]["points"] for team in TEAMS},
+                                 eliminated=list(self.eliminated)))
         room.phase = "reveal"
 
     def _next(self, room):
-        if room.round < self.rounds:
+        if self.eliminated:
+            room.phase = "final"
+        elif room.round < self.rounds:
             self._deal(room)
         elif not self.tiebreak and self.winner() is None:
             self._deal(room)
@@ -809,6 +845,7 @@ class Codenames:
         phase = room.phase
         present = room.players
         data = dict(rounds=self.rounds, pace=self.pace, seconds=PACES[self.pace],
+                    size=self.size, blackCard=self.black_card, eliminated=list(self.eliminated),
                     teams={u: t for u, t in self.teams.items() if u in present},
                     pending={u: t for u, t in self.pending.items() if u in present},
                     score={team: dict(self.score[team]) for team in TEAMS},
@@ -822,11 +859,17 @@ class Codenames:
                 role = ("captain" if uid == side.captain else
                         "speaker" if uid == side.speaker else "investigator")
                 data["me"] = dict(team=team, role=role)
+            if phase == "reveal" and self.black is not None:
+                data["black"] = self.black
             if side and phase in ACTIVE:
                 if role == "captain":
                     data["targets"] = list(side.targets)
+                    # Both captains know the black card, so they can steer clear of it.
+                    if self.black is not None:
+                        data["black"] = self.black
                     if phase == "hint":
                         data["myClue"] = side.clue
+                        data["myCount"] = side.count
                 data["intercept"] = side.intercept
                 data["picks"] = list(side.picks)
                 data["suggestions"] = {u: list(marks) for u, marks in side.suggestions.items()}
