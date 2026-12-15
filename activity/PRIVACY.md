@@ -23,9 +23,12 @@ other players. In TimeGuessr it receives your location and year guesses.
 In Infiltrado it assigns private words, tracks turns and receives your vote.
 In Tribunal da WG it assigns private role cards, tracks trial stages and
 receives secret jury votes. Players see who voted and the final totals.
-Individual choices stay private. Audio settings for Tribunal da WG stay in
-your browser's local storage. The Activity does not record or process voice
-chat.
+Individual choices stay private. In Conexões it assigns teams and roles,
+shows each captain only their own team's targets and receives clues, clicks and
+team choices. Your clicks are visible to your own team. Clues, team choices and
+targets are shown to everyone at the end of each round. Audio settings for
+Tribunal da WG stay in your browser's local storage. The Activity does not
+record or process voice chat.
 
 ## How we use it
 
