@@ -38,6 +38,26 @@ PAIRS = (
     ("Bicicleta", "Moto"), ("Elevador", "Escada rolante"), ("Táxi", "Uber"),
     ("Ônibus", "Van"), ("Mapa", "Bússola"), ("Lua", "Sol"),
     ("Satélite", "Estação espacial"), ("Bateria", "Tambor"),
+    ("Churros", "Donut"), ("Pão de queijo", "Biscoito de polvilho"),
+    ("Açaí", "Milk-shake"), ("Sertanejo", "Pagode"),
+    ("Carnaval", "Festa junina"), ("Audiolivro", "E-book"),
+    ("Cachorro", "Gato"), ("Dentista", "Oftalmologista"),
+    ("Academia", "Crossfit"), ("Netflix", "YouTube"),
+    ("WhatsApp", "Discord"), ("Pix", "Cartão"),
+    ("Boleto", "Fatura"), ("Férias", "Feriado"),
+    ("Café da manhã", "Brunch"), ("Barbearia", "Salão"),
+    ("Sogra", "Cunhado"), ("Bota", "Coturno"),
+    ("Camiseta", "Regata"), ("Jaqueta", "Moletom"),
+    ("Almoço", "Jantar"), ("Panetone", "Chocotone"),
+    ("Pão francês", "Pão de forma"), ("Feijoada", "Virado"),
+    ("Caipirinha", "Mojito"), ("Cerveja", "Chopp"),
+    ("Sauna", "Hidromassagem"), ("Patinete", "Hoverboard"),
+    ("Avião", "Helicóptero"), ("Navio", "Submarino"),
+    ("Barco", "Lancha"), ("Montanha", "Morro"),
+    ("Vulcão", "Terremoto"), ("Fada", "Bruxa"),
+    ("Zumbi", "Fantasma"), ("Cuscuz", "Polenta"),
+    ("Paçoca", "Pé de moleque"), ("Energético", "Isotônico"),
+    ("Liquidificador", "Batedeira"), ("Novela", "Reality show"),
 )
 
 
@@ -46,7 +66,13 @@ class Infiltrado:
         self.mode = "similar"
         self.rounds = 3
         self.deck = []
+        self.agent_counts = Counter()
+        self.last_agent = None
         self.reset()
+
+    def reset_match(self):
+        self.agent_counts = Counter()
+        self.last_agent = None
 
     def reset(self):
         self.order = []
@@ -60,13 +86,21 @@ class Infiltrado:
         order = [p.id for p in room.players.values() if p.online]
         if not 3 <= len(order) <= 12:
             raise ValueError("O Infiltrado precisa de 3 a 12 jogadores conectados.")
+        if room.round == 0:
+            self.reset_match()
         self.reset()
-        secrets.SystemRandom().shuffle(order)
+        rng = secrets.SystemRandom()
+        rng.shuffle(order)
         self.order = order
-        self.agent = secrets.choice(order)
+        self.agent = min(
+            order,
+            key=lambda uid: (self.agent_counts[uid], uid == self.last_agent, rng.random()),
+        )
+        self.agent_counts[self.agent] += 1
+        self.last_agent = self.agent
         if not self.deck:
             self.deck = list(PAIRS)
-            secrets.SystemRandom().shuffle(self.deck)
+            rng.shuffle(self.deck)
         pair = self.deck.pop()
         self.common, self.alternate = pair if secrets.randbelow(2) else pair[::-1]
         if self.mode == "blank":
@@ -86,8 +120,10 @@ class Infiltrado:
         elif action == "start" and host and room.phase == "lobby":
             self.deal(room)
         elif action == "stop" and host and room.phase != "lobby":
+            self.reset_match()
             room._lobby()
         elif action == "rematch" and host and room.phase == "final":
+            self.reset_match()
             room._lobby()
         elif room.phase == "lobby" or command.get("roundId") != self.token:
             raise ValueError("Essa ação não vale para a rodada atual.")

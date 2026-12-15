@@ -31,9 +31,45 @@ class InfiltradoTests(TestCase):
 
     def test_deck_has_enough_distinct_words(self):
         words = [word.casefold().strip() for pair in PAIRS for word in pair]
-        self.assertGreaterEqual(len(PAIRS), 10)
+        self.assertGreaterEqual(len(PAIRS), 130)
         self.assertNotIn("", words)
         self.assertEqual(len(set(words)), len(words))
+        unordered_pairs = set()
+        for left, right in PAIRS:
+            a, b = left.casefold().strip(), right.casefold().strip()
+            self.assertNotEqual(a, b)
+            key = frozenset((a, b))
+            self.assertNotIn(key, unordered_pairs)
+            unordered_pairs.add(key)
+
+    def test_fair_infiltrator_rotation(self):
+        spy = self.start(rounds=6)
+        agents = []
+        for idx in range(6):
+            agents.append(spy.agent)
+            if idx > 0:
+                self.assertNotEqual(agents[idx], agents[idx - 1])
+            self.vote_phase()
+            for uid, target in zip('abc', 'bca'):
+                self.send(uid, 'vote', target=target)
+            self.assertEqual(self.room.phase, 'reveal')
+            self.send('a', 'next')
+        self.assertEqual(self.room.phase, 'final')
+        self.assertEqual(set(agents[:3]), {'a', 'b', 'c'})
+        self.assertEqual(Counter(agents), Counter({'a': 2, 'b': 2, 'c': 2}))
+        self.send('a', 'rematch')
+        self.assertEqual(spy.agent_counts, Counter())
+        self.assertIsNone(spy.last_agent)
+        # New 3-round match also gives every player a turn as infiltrator.
+        spy = self.start(rounds=3)
+        rematch_agents = []
+        for _ in range(3):
+            rematch_agents.append(spy.agent)
+            self.vote_phase()
+            for uid, target in zip('abc', 'bca'):
+                self.send(uid, 'vote', target=target)
+            self.send('a', 'next')
+        self.assertEqual(set(rematch_agents), {'a', 'b', 'c'})
 
     def test_lobby_bounds_and_switching(self):
         for command in [dict(type='selectGame', game='other'), None,
