@@ -1,6 +1,6 @@
 # Magna Games - Privacy Policy
 
-Effective: December 14, 2026
+Effective: December 15, 2026
 
 Magna Games is a free, non-commercial Discord Activity made by a hobbyist
 for a small group of friends. It is maintained in the public repository
@@ -60,8 +60,8 @@ data, show ads, use analytics or tracking, or set cookies.
   provider receives the tile coordinates, the server IP and the app origin,
   without player IDs, pins or guesses. Players share a limited in-memory
   cache of map images. See the [OSMF Privacy Policy](https://osmfoundation.org/wiki/Privacy_Policy).
-- **Hosting:** the server runs on a personal computer and is reached through
-  [Tailscale Funnel](https://tailscale.com/privacy-policy), which relays
+- **Hosting:** the server is privately run and is reached through
+  [Cloudflare](https://www.cloudflare.com/privacypolicy/), which relays
   encrypted connections to it.
 
 ## Your choices

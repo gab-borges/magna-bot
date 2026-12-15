@@ -20,3 +20,7 @@ activity/dist/
 
 .env.*
 !.env.example
+
+# Notas internas para agentes (deploy e infraestrutura). O repositório é público.
+AGENTS.md
+CLAUDE.md

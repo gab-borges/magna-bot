@@ -32,7 +32,7 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 1. **Jogo local implementado.** Sala, regras, fotos aleatórias ou diárias, zoom e movimento da imagem, pino no mapa ou país, ano, placar, revelação, pódio e revanche. O primeiro jogador é o anfitrião. O próximo assume se ele sair. Uma sala vazia aguarda cerca de dois minutos por reconexões. O cronômetro da rodada só começa quando todos carregam a foto, ou após 30 segundos. O servidor mantém a foto atual e as duas seguintes em memória, e cada jogador baixa a próxima foto durante a rodada. As fotos são recomprimidas em WebP de até 2560 px, com cerca de metade do tamanho. O placar mostra a latência de cada jogador, o cronômetro de cada um desconta a própria latência, e um palpite feito sem conexão é enviado quando ela volta.
 2. **Integração implementada e simulada.** O Embedded App SDK pede apenas `identify`. O serviço confirma a conta, a aplicação, a participação na instância e a lista de servidores. Amigos que entram na mesma Activity compartilham a sala.
 3. **Testado no Discord real.** Partida completa no servidor pessoal, com convite, avatares, mapa, fim da rodada e revanche funcionando.
-4. **Hospedagem na Jennie.** Container separado com endereço fixo pelo Tailscale Funnel (ver [Jennie](#jennie)). Para a WG, falta a [verificação da aplicação](#verificação-da-aplicação).
+4. **Hospedado.** Roda num servidor próprio, separado do bot, com endereço HTTPS fixo (ver [Hospedagem](#hospedagem)).
 
 ## Mapa e foto
 
@@ -84,11 +84,9 @@ cloudflared tunnel --url http://127.0.0.1:8787
 7. [Convide os amigos pelo menu App Testers](https://support-dev.discord.com/hc/en-us/articles/21204493235991-How-Can-Users-Discover-and-Play-My-Activity). Cada um deve aceitar por e-mail, ativar o Modo desenvolvedor e, em Avançado, habilitar Application Test Mode com o ID da aplicação. O convite da sala não substitui essa autorização.
 8. Remova o mapeamento temporário ao terminar e encerre o túnel e o container. O hostname muda quando o túnel reinicia. O servidor mantém partidas em memória e grava o histórico de fotos em seu próprio volume.
 
-## Jennie
+## Hospedagem
 
-O jogo roda na Jennie com a mesma imagem ARM64 do Magna, num compose próprio, separado do bot. O endereço HTTPS fixo vem do [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), num container ao lado do jogo. Não há domínio próprio, porta aberta no roteador nem instalação no host. Um atualizador próprio recria o jogo quando sai uma imagem nova, mas só quando ninguém está conectado: o servidor mantém `data/game_active` enquanto houver jogadores. Um firewall impede o jogo de alcançar a máquina, a rede local e os outros containers. As chamadas ao Discord têm um teto, para que tentativas falsas em massa não levem ao bloqueio do IP, que é o mesmo do bot.
-
-O passo a passo, o `compose.yaml`, os scripts e o firewall ficam nas notas de servidor da Jennie, fora deste repositório. Depois do deploy, aponte o Root Mapping para `magna-timeguessr.<tailnet>.ts.net` e encerre o túnel temporário do teste local.
+O jogo roda num servidor próprio, com a mesma imagem do Magna, num container separado do bot. Os detalhes de deploy ficam fora deste repositório. Depois do deploy, aponte o Root Mapping para o endereço fixo e encerre o túnel temporário do teste local.
 
 ## Verificação da aplicação
 
