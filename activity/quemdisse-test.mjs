@@ -193,7 +193,8 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await host.getByRole('button', { name: /Ver pontos/ }).click()
   await ana.getByRole('heading', { name: 'Pontos da rodada' }).waitFor()
   const tally = ana.locator('.qd-tally')
-  assert.match(await tally.locator('li', { hasText: 'Você' }).textContent(), /\+1/)
+  // Right with the hint: 4 points for the silent guess, minus 1.
+  assert.match(await tally.locator('li', { hasText: 'Você' }).textContent(), /\+3/)
   assert.match(await tally.locator('li', { hasText: 'Caio' }).textContent(), /0/)
   await ana.locator('.qd-switched', { hasText: 'Caio' }).waitFor()
   await checkLayout(bia, 'pontos')
@@ -205,7 +206,7 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await ana.getByRole('button', { name: 'Retirar esta carta' }).click()
   await ana.locator('dialog[open]').getByRole('button', { name: 'Retirar carta' }).click()
   for (const p of participants) await p.locator('.qd-final').waitFor()
-  await ana.locator('.qd-ranking li.first', { hasText: 'Você' }).getByText('50%').waitFor()
+  await ana.locator('.qd-ranking li.first', { hasText: 'Você' }).getByText('75%').waitFor()
   await ana.locator('.qd-award.pearl', { hasText: 'agente' }).waitFor()
   await ana.locator('.qd-award', { hasText: 'Inocente mais acusado' }).getByText('Você').waitFor()
   await bia.locator('.final-crest[src="/quem-logo.webp"]').evaluate(img => img.decode())
