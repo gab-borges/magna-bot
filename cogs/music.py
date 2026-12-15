@@ -163,11 +163,6 @@ class Music(commands.Cog, name="Música"):
             'fragment_retries': 5,
             'extract_flat': 'in_playlist',
             'concurrent_fragment_downloads': 5,
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android']
-                }
-            },
             'cookiefile': str(self.cookies_file) if self.cookies_file.exists() else None,
             'http_headers': {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
