@@ -38,6 +38,8 @@ async function checkLayout(page, scene) {
 }
 
 export async function testInfiltrado(host, guest, player) {
+  await host.getByRole('button', { name: 'Trocar jogo' }).click()
+  await guest.locator('.game-menu').waitFor()
   await host.getByRole('button', { name: 'Infiltrado', exact: true }).click()
   await host.getByText('Falta 1 jogador para começar.').waitFor()
   for (const p of [host, guest]) {
@@ -74,6 +76,8 @@ export async function testInfiltrado(host, guest, player) {
   await host.locator('.final-crest[src="/infiltrado-logo.webp"]').evaluate(img => img.decode())
   await checkLayout(host, 'podio')
   await host.getByText('Jogar de novo').click()
+  await host.getByRole('button', { name: 'Trocar jogo' }).click()
+  await third.locator('.game-menu').waitFor()
   await host.getByRole('button', { name: 'TimeGuessr', exact: true }).click()
   await third.getByText('Seleção de fotos').waitFor()
   await third.locator('.brand-mark[src="/logo-mark.webp"]').evaluate(img => img.decode())

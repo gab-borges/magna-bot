@@ -32,6 +32,27 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.room.close)
         self.room.join("a", "Ana", None)
         self.room.join("b", "Bia", "/avatar")
+        self.room.handle("a", {"type": "selectGame", "game": "timeguessr"})
+
+    def test_menu_is_shared_and_follows_the_current_host(self):
+        room = self.room
+        with self.assertRaises(ValueError):
+            room.handle("b", {"type": "openMenu"})
+        room.handle("a", {"type": "openMenu"})
+        self.assertEqual(room.snapshot("b")["phase"], "menu")
+        with self.assertRaises(ValueError):
+            room.handle("a", {"type": "start"})
+        with self.assertRaises(ValueError):
+            room.handle("b", {"type": "selectGame", "game": "infiltrado"})
+        room.leave("a")
+        room.handle("b", {"type": "selectGame", "game": "infiltrado"})
+        room.join("c", "Caio", None)
+        self.assertIn("spy", room.snapshot("c"))
+        room.leave("b")
+        room.leave("c")
+        room.join("d", "Dani", None)
+        self.assertEqual(room.snapshot("d")["phase"], "menu")
+        self.assertNotIn("spy", room.snapshot("d"))
 
     def configure(self, **changes):
         settings = dict(self.room.settings, **changes)

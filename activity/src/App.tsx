@@ -3,9 +3,10 @@ import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowRight, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, Crown,
   Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Minimize2,
-  Minus, Play, Plus, RotateCcw, Shuffle, UserPlus, X,
+  Minus, Play, Plus, RotateCcw, Shuffle, LayoutGrid, X,
 } from 'lucide-react'
 import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
+import GameMenu, { Invite } from './GameMenu'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
@@ -15,6 +16,7 @@ import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
 import './infiltrado.css'
+import './menu.css'
 
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
 const scoreLabel = (n: number) => format(n) + (n === 1 ? ' pt' : ' pts')
@@ -89,17 +91,9 @@ function Header({ state, send, connected }: AppProps) {
           ? <span className="brand-mark spy-mark"><img src="/infiltrado-logo.webp" alt="" /></span>
           : <img className="brand-mark" src="/logo-mark.webp" alt="" />}
         <span className="brand-lockup">
-          <span className="brand-tag" aria-hidden="true">MAGNA</span>
-          <strong>{state.phase === 'lobby' ? 'Games' : spy ? 'Infiltrado' : <>Time<span>Guessr</span></>}</strong>
+          <strong>{spy ? 'Infiltrado' : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
-      {state.phase === 'lobby' && <div role="group" aria-label="Jogo da sala" className="toggle game-picker"
-        title={isHost(state) ? 'Escolha o jogo' : 'O anfitrião escolhe o jogo'}>
-        <button disabled={!connected || !isHost(state) || !spy} aria-pressed={!spy}
-          onClick={() => send({ type: 'selectGame', game: 'timeguessr' })}>TimeGuessr</button>
-        <button disabled={!connected || !isHost(state) || !!spy} aria-pressed={!!spy}
-          onClick={() => send({ type: 'selectGame', game: 'infiltrado' })}>Infiltrado</button>
-      </div>}
       {inGame && <div className="round">
         <span>Rodada {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>
         <div className="progress" aria-hidden>
@@ -109,6 +103,10 @@ function Header({ state, send, connected }: AppProps) {
         {state.phase === 'playing' ? <Timer state={state} /> : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
+        {state.phase === 'lobby' && isHost(state) &&
+          <button className="quiet change-game" disabled={!connected} onClick={() => send({type: 'openMenu'})}>
+            <LayoutGrid /> Trocar jogo
+          </button>}
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
           <CircleHelp /><span>Como jogar</span>
         </button>
@@ -174,7 +172,6 @@ function Stepper({ name, value, min, max, step = 1, onChange, unit = '' }: {
 }
 
 function Lobby({ state, send, connected, error, invite }: AppProps) {
-  const [inviteError, setInviteError] = useState(false)
   const { players, spy } = state
   const limit = spy && playerLimit(players)
   function spySettings(mode: 'similar' | 'blank', rounds: number) {
@@ -272,11 +269,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
               <small className="presence">{p.online ? 'Na sala' : 'Ausente'}</small>}
           </div>)}
         </div>
-        {invite && <button className="secondary invite-btn" disabled={!connected} onClick={async () => {
-          setInviteError(false)
-          try { await invite() } catch { setInviteError(true) }
-        }}><UserPlus /> Convidar pelo Discord</button>}
-        {inviteError && <small>Convites indisponíveis. Seus amigos podem entrar pela atividade na call.</small>}
+        <Invite connected={connected} invite={invite} />
         {limit && <small>{limit}</small>}
         {host ? <button className="primary" disabled={!connected || !!limit} onClick={() => send({ type: 'start' })}>
           <Play fill="currentColor" /> Iniciar partida
@@ -503,7 +496,7 @@ export default function App(props: AppProps) {
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
   return <div className={'app phase-' + (spyRound ? 'spy' : state.phase)}>
     <Deadline value={deadline}>
-      <Header key={state.phase + !!state.spy} {...props} />
+      {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + !!state.spy} {...props} />}
       {message && <div role="alert">{message}</div>}
       {state.phase === 'lobby' && <Lobby key={state.spy ? "infiltrado" : "timeguessr"} {...props} />}
       {state.phase === 'loading' && <main className="preparing">

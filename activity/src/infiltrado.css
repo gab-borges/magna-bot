@@ -1,6 +1,4 @@
-/* Lobby game selector and private clue cards */
-.game-picker.toggle { width: min(46vw, 320px); height: min(40px, var(--header) - 6px) }
-.game-picker.toggle button { font-size: clamp(12px, 1.5vw, 14px) }
+/* Private clue cards and lobby artwork */
 .spy-hero {
   min-height: clamp(204px, 34dvh, 290px);
   background: radial-gradient(ellipse at 78% 62%, #452a38 0, transparent 52%),
@@ -76,8 +74,7 @@ button.spy-secret:hover { border-color: var(--gold-highlight); filter: brightnes
 .spy-rows small { flex: none }
 .spy-score { font: 600 12px var(--mono); color: var(--ink-soft) }
 @media (max-width: 700px) {
-  .phase-lobby .brand-lockup, .phase-spy .brand-tag, .phase-spy .round b { display: none }
-  .game-picker.toggle { width: min(68vw, 300px) }
+  .phase-spy .round b { display: none }
   .spy-panel { gap: 11px; padding: 14px }
   .spy-brief p { font-size: 13px }
   .spy-secret { padding-block: 13px; gap: 6px }
@@ -93,12 +90,6 @@ button.spy-secret:hover { border-color: var(--gold-highlight); filter: brightnes
 }
 @media (max-height: 650px) {
   .spy-hero { min-height: clamp(76px, 29dvh, 174px) }
-}
-@media (max-width: 660px) and (min-height: 501px) {
-  .spy-lobby { display: flex; flex-direction: column; max-height: calc(100dvh - var(--header) - 1px) }
-  .spy-hero { flex: none }
-  .spy-lobby .lobby-grid { min-height: 0; grid-template-rows: auto minmax(0, 1fr) }
-  .spy-lobby .players { min-height: 40px }
 }
 @media (max-width: 660px) and (max-height: 800px), (max-height: 410px) {
   .spy-hero { min-height: clamp(60px, 16dvh, 128px) }

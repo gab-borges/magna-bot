@@ -20,7 +20,7 @@ export type Spy = {
 export type State = {
   spy?: Spy
   type: 'state'; me: string; host: string
-  phase: 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'reveal' | 'final'
+  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -32,6 +32,7 @@ export type State = {
   error?: string
 }
 export type Action =
+  | { type: 'openMenu' }
   | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' }
   | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
   | { type: 'clue'; speaker: string; roundId: string }

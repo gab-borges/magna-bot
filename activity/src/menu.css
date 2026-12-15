@@ -1,0 +1,137 @@
+/* Shared Activity entrance */
+.games-title {
+  display: flex; align-items: center; justify-content: center; gap: .32em;
+  font: 800 clamp(26px, 5vw, 58px)/1.1 var(--serif);
+  letter-spacing: -.035em; text-shadow: 0 4px 18px #030d21;
+}
+.games-title em { color: var(--gold-bright); font-style: normal }
+.games-mark {
+  width: 1.36em; aspect-ratio: 1; flex: none; overflow: hidden;
+  border: 2px solid var(--gold-mid); border-radius: 50%;
+  box-shadow: 0 4px 16px #050e22aa, 0 0 20px #a365e33d;
+}
+.games-mark img { display: block; width: 250%; transform: translate(-30%, -18%) }
+.splash { min-height: 100dvh }
+.games-cover {
+  display: block; width: min(68vw, 46dvh, 340px); aspect-ratio: 1;
+  border-radius: 16%; border: 1px solid var(--line-brass-strong);
+  box-shadow: 0 16px 50px #050e2266, 0 0 72px #a365e326;
+}
+.phase-menu, .phase-status {
+  background-image:
+    radial-gradient(ellipse at 20% 44%, #174b6759, transparent 55%),
+    radial-gradient(ellipse at 82% 52%, #6732484d, transparent 55%),
+    radial-gradient(ellipse at 50% 0, #192e49, transparent 75%);
+}
+.game-menu {
+  --space: clamp(16px, 3.8dvh, 40px);
+  min-height: 100dvh; max-width: 960px; padding-block: var(--space);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  animation: enter .22s ease-out;
+}
+.menu-prompt {
+  display: flex; align-items: center; gap: 16px; margin-top: 12px;
+  color: var(--ink-soft); text-align: center; overflow-wrap: anywhere;
+  font: 600 clamp(14px, 1.6vw, 18px) var(--display);
+}
+.menu-prompt::before, .menu-prompt::after {
+  content: ""; width: clamp(22px, 6vw, 76px); height: 1px; flex: none;
+  background: linear-gradient(90deg, transparent, var(--line-brass-strong));
+}
+.menu-prompt::after { transform: scaleX(-1) }
+.game-grid {
+  width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2.6vw, 32px); margin-block: var(--space);
+}
+.game-tile {
+  --accent: #7fe1ff; --tone: #153953; --base: #0a192d;
+  position: relative; overflow: hidden; text-align: left;
+  display: flex; flex-direction: column;
+  border-radius: clamp(18px, 3vw, 30px); border: 2px solid color-mix(in srgb, var(--accent) 50%, var(--base));
+  background: linear-gradient(145deg, var(--tone) 5%, var(--base));
+  box-shadow: 0 14px 30px #030d204f, inset 0 -3px 0 #0003;
+  transition: box-shadow .2s, transform .2s, border-color .2s;
+}
+.game-tile.infiltrado { --accent: #ffcd83; --tone: #572f43; --base: #22172b }
+.tile-art {
+  position: relative; width: 100%; height: min(25vw, 32dvh, 258px);
+  overflow: hidden; background: var(--tone);
+}
+.tile-art img { position: absolute; display: block; width: 100% }
+.timeguessr .tile-art img { width: 108%; left: -4%; top: 50%; transform: translateY(-28%) }
+.infiltrado .tile-art img { right: 0; width: 165%; top: 50%; transform: translateY(-42%) }
+.tile-art::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg, var(--tone), transparent 21%);
+}
+.tile-info {
+  display: grid; gap: 6px; padding: 12px clamp(18px, 2.5vw, 30px) clamp(20px, 3dvh, 30px);
+}
+.tile-info strong { font: 800 clamp(24px, 3.2vw, 38px)/1.12 var(--serif); letter-spacing: -.025em }
+.tile-description { color: var(--ink-soft); font-size: clamp(13px, 1.3vw, 15px); text-wrap: pretty }
+.tile-count {
+  position: absolute; left: 4%; top: 4%; padding: 5px 10px;
+  display: inline-flex; gap: 7px; align-items: center;
+  background: #081426e0; border-radius: 100px; border: 1px solid #ffffff38;
+  color: var(--ink); font-size: 12px; font-weight: 700;
+}
+.tile-count svg { color: var(--accent); width: 16px }
+.tile-arrow {
+  position: absolute; right: 6%; top: calc(min(25vw, 32dvh, 258px) + 12px);
+  display: grid; place-items: center; border-radius: 50%;
+  width: clamp(28px, 3.2vw, 38px); aspect-ratio: 1;
+  color: var(--accent); border: 1px solid currentColor;
+}
+.game-tile:is(:enabled:hover, :focus-visible) {
+  border-color: var(--accent); transform: translateY(-5px);
+  box-shadow: 0 14px 34px #030d2066, 0 0 25px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.game-tile:is(:enabled:hover, :focus-visible) .tile-arrow { background: var(--accent); color: var(--base); border-color: var(--accent) }
+.game-tile:active:enabled { transform: scale(.985) }
+.menu-room, .menu-presence, .menu-faces { display: flex; align-items: center; justify-content: center }
+.menu-room { gap: 12px 24px; flex-wrap: wrap; color: var(--ink-soft); font-size: 14px }
+.menu-room .invite-btn { width: auto; min-height: 40px; font-size: 14px; border-radius: 22px; padding-inline: 18px }
+.menu-room small { flex-basis: 100%; text-align: center }
+.menu-presence { gap: 10px }
+.menu-faces .avatar { width: 32px; height: 32px; font-size: 14px; outline: 2px solid var(--bg) }
+.menu-faces .avatar + .avatar { margin-left: -8px }
+.change-game { border: 1px solid var(--line); font-weight: 700 }
+@media (max-width: 420px) {
+  .phase-lobby .change-game { font-size: 12px; padding-inline: 6px; gap: 5px }
+  .phase-lobby .help { padding-inline: 5px }
+}
+@media (max-height: 560px) {
+  .game-menu { --space: 12px; max-width: min(920px, 188dvh) }
+  .game-menu .games-title { font-size: clamp(23px, 7dvh, 34px) }
+  .menu-prompt { margin-top: 4px; font-size: 14px }
+  .tile-art { height: min(24vw, 30dvh) }
+  .timeguessr .tile-art img { transform: translateY(-34%) }
+  .tile-info { padding: 6px 16px 12px; gap: 2px }
+  .tile-info strong { font-size: clamp(19px, 3.2vw, 26px) }
+  .tile-arrow { top: auto; bottom: 11px; right: 4%; width: 26px }
+  .tile-description { font-size: 12px; padding-right: 36px }
+  .tile-count { font-size: 11px; line-height: 1; padding: 3px 7px; gap: 4px }
+  .tile-count svg { width: 13px; height: 13px }
+  .menu-room .invite-btn { min-height: 34px; font-size: 13px; padding: 6px 12px }
+}
+@media (max-height: 390px) {
+  .game-menu { --space: 9px }
+  .tile-description { display: none }
+  .tile-info { padding-block: 10px 14px }
+}
+@media (max-width: 640px) and (min-height: 501px), (max-width: 520px) {
+  .game-menu { --space: clamp(12px, 2.5dvh, 24px); max-width: 440px }
+  .game-grid { grid-template-columns: 1fr; gap: 14px }
+  .game-menu .games-title { font-size: clamp(24px, 7.4vw, 34px) }
+  .menu-prompt { margin-top: 6px }
+  .game-tile { flex-direction: row; min-height: clamp(146px, 25dvh, 207px) }
+  .tile-art { position: absolute; inset: 0 0 0 auto; width: 46%; height: 100%; mask-image: linear-gradient(90deg, transparent, #000 28%) }
+  .timeguessr .tile-art img { width: auto; height: 190%; top: 0; left: 54%; transform: translateX(-50%) }
+  .infiltrado .tile-art img { top: 50%; right: 46%; width: auto; height: 148%; transform: translate(25%, -43%) }
+  .tile-info { width: 61%; position: relative; align-content: center; justify-items: start; padding: 12px 0 12px 14px; gap: 8px }
+  .tile-info strong { font-size: clamp(19px, 5.9vw, 26px) }
+  .tile-description { padding: 0; font-size: clamp(12px, 3.3vw, 14px); text-shadow: 0 1px 3px #000 }
+  .tile-count { position: static; padding: 0; border: 0; font-size: 12px; color: var(--accent); background: none }
+  .tile-arrow { display: none }
+  .menu-room { flex-direction: column; font-size: 13px }
+}

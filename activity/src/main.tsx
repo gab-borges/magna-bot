@@ -11,8 +11,7 @@ let invite: (() => Promise<void>) | undefined
 function status(message: string, retry = false) {
   root.render(<div className="app phase-status">
     <main className="splash">
-      <img className="splash-logo" src="/logo.webp" alt="" />
-      <h1>Magna TimeGuessr</h1>
+      <h1><img className="games-cover" src="/magna-games.webp" alt="Magna Games" /></h1>
       <p role="status">{message}</p>
       {retry && <button className="primary" onClick={() => location.reload()}>Tentar novamente</button>}
     </main>
@@ -110,7 +109,9 @@ function play(config: Config, credentials: Credentials) {
           return
         case 'state':
           // Warm up the map during the lobby. The map itself offers a retry on failure.
-          if (!message.spy && (!state || state.spy)) void loadAtlas().catch(() => {})
+          if (message.phase !== 'menu' && !message.spy && (!state || state.phase === 'menu')) {
+            void loadAtlas().catch(() => {})
+          }
           if (!connected) window.setTimeout(ping)
           connected = true
           retries = 0

@@ -18,7 +18,7 @@ async function player(name, width, height) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 100)) })
   await mockStreets(page)
   await page.goto('http://127.0.0.1:8787/?nome=' + name)
-  await page.locator('main.lobby').waitFor()
+  await page.locator('main.game-menu, main.lobby').waitFor()
   return page
 }
 async function snapshot(page, name) {
@@ -35,6 +35,13 @@ try {
   await testEmbedded(browser)
   const host = await player('Bia', 1280, 800)
   const guest = await player('Ana', 390, 844)
+  await host.getByText('2 pessoas na sala').waitFor()
+  await guest.getByText('Aguardando Bia escolher um jogo').waitFor()
+  assert.equal(await guest.locator('.game-tile:disabled').count(), 2)
+  await snapshot(host, 'menu')
+  await snapshot(guest, 'menu-celular')
+  await host.getByRole('button', {name: 'TimeGuessr', exact: true}).click()
+  await guest.getByText('Seleção de fotos').waitFor()
   await host.getByText('Ana', {exact: true}).waitFor()
   await host.getByLabel('rodadas', {exact:true}).fill('1')
   await host.getByLabel('rodadas', {exact:true}).blur()

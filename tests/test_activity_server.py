@@ -66,13 +66,15 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         host = await self.connect(ticket=ticket)
         session = await host.receive_json(timeout=2)
         self.assertEqual(session["type"], "session")
-        self.assertEqual((await self.state(host, "lobby"))["host"], "34")
+        self.assertEqual((await self.state(host, "menu"))["host"], "34")
         replay = await self.connect(ticket=ticket)
         self.assertEqual((await replay.receive_json(timeout=2))["type"], "denied")
         await replay.close()
         other = await self.connect(ticket=await self.invite(35, 13))
         await other.receive_json(timeout=2)
-        self.assertEqual((await self.state(other, "lobby"))["host"], "35")
+        self.assertEqual((await self.state(other, "menu"))["host"], "35")
+        await host.send_json(dict(type="selectGame", game="timeguessr"))
+        await self.state(host, "lobby")
         guest = await self.connect(ticket=await self.invite(36))
         await guest.receive_json(timeout=2)
         lobby = await self.state(guest, "lobby")
@@ -113,7 +115,7 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         for uid in (34, 35, 36):
             ws = await self.connect(ticket=await self.invite(uid))
             self.assertEqual((await ws.receive_json(timeout=2))["type"], "session")
-            await self.state(ws, "lobby")
+            await self.state(ws, "menu")
             clients[str(uid)] = ws
         host = clients["34"]
         await host.send_json(dict(type="selectGame", game="infiltrado"))
@@ -146,6 +148,9 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         await self.state(host, "final")
         await host.send_json(dict(type="rematch"))
         await self.state(host, "lobby")
+        await host.send_json(dict(type="openMenu"))
+        for ws in clients.values():
+            self.assertNotIn("spy", await self.state(ws, "menu"))
         await host.send_json(dict(type="selectGame", game="timeguessr"))
         lobby = await self.state(host, "lobby")
         self.assertNotIn("spy", lobby)
@@ -163,6 +168,8 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         with patch("magna.activity.server.download_photo", side_effect=fetch):
             host = await self.connect(ticket=await self.invite())
             await host.receive_json(timeout=2)
+            await self.state(host, "menu")
+            await host.send_json(dict(type="selectGame", game="timeguessr"))
             await self.state(host, "lobby")
             await host.send_json({"type": "start"})
             game = await self.state(host, "playing")
@@ -179,6 +186,8 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
     async def test_tiles_require_an_active_room_and_valid_coordinates(self):
         host = await self.connect(ticket=await self.invite())
         await host.receive_json(timeout=2)
+        await self.state(host, "menu")
+        await host.send_json(dict(type="selectGame", game="timeguessr"))
         lobby = await self.state(host, "lobby")
         prefix = f"/api/map/{lobby['mapKey']}"
         url = prefix + "/16/33186/22546.png"
@@ -204,11 +213,11 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
     async def test_ping_is_answered_and_shared_as_latency(self):
         host = await self.connect(ticket=await self.invite())
         await host.receive_json(timeout=2)
-        await self.state(host, "lobby")
+        await self.state(host, "menu")
         await host.send_json({"type": "ping", "t": "x", "rtt": "y"})  # ignored, no reply
         await host.send_json({"type": "ping", "t": 123.5, "rtt": 300})
         self.assertEqual(await host.receive_json(timeout=2), {"type": "pong", "t": 123.5})
-        state = await self.state(host, "lobby")
+        state = await self.state(host, "menu")
         self.assertEqual(state["players"][0]["latency"], 300)
         await host.close()
 

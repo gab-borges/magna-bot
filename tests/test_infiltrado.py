@@ -56,7 +56,10 @@ class InfiltradoTests(TestCase):
         self.start()
         with self.assertRaises(ValueError):
             self.select('timeguessr')
+        with self.assertRaises(ValueError):
+            self.send('a', 'openMenu')
         self.send('a', 'stop')
+        self.send('a', 'openMenu')
         self.select('timeguessr')
         self.assertNotIn('spy', self.room.snapshot('a'))
         self.assertEqual(self.room.phase, 'lobby')

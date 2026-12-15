@@ -2,10 +2,9 @@
 // React app unmodified. The network stays local. No Discord credentials required.
 import assert from 'node:assert/strict'
 
-export async function testEmbedded(browser) {
+export async function testEmbedded(browser, base = 'http://127.0.0.1:8787') {
   const page = await browser.newPage()
   page.setDefaultTimeout(8000)
-  const base = 'http://127.0.0.1:8787'
   const messages = []
   let exchange
   await page.route('**/api/config', route => route.fulfill({
@@ -56,7 +55,23 @@ export async function testEmbedded(browser) {
     frame.height = 600
     document.body.appendChild(frame)
   })
-  await page.frameLocator('iframe').getByText('Sala de espera').waitFor()
+  const menu = page.frameLocator('iframe').locator('.game-menu')
+  await menu.getByRole('heading', { name: 'Magna Games' }).waitFor()
+  for (const [width, height] of [[1280, 800], [840, 480], [640, 360], [390, 844], [320, 568]]) {
+    await page.locator('iframe').evaluate((frame, size) => Object.assign(frame, size), {width, height})
+    const fits = await menu.evaluate(async root => {
+      await document.fonts.ready
+      await Promise.all([...root.querySelectorAll('img')].map(img => img.decode()))
+      const games = [...root.querySelectorAll('.game-tile')]
+      return document.documentElement.scrollWidth <= innerWidth && games.length === 2 &&
+        games.every(game => {
+          const box = game.getBoundingClientRect()
+          return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight &&
+            game.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+        })
+    })
+    assert.ok(fits, 'Game menu overflow at ' + width + 'x' + height)
+  }
   await page.frameLocator('iframe').getByText('Convidar pelo Discord').click()
   await page.waitForFunction(() => window.calls.includes('OPEN_INVITE_DIALOG'))
   assert.deepEqual((await page.evaluate(() => window.calls)).slice(0, 3), ['123', 'AUTHORIZE', 'AUTHENTICATE'])

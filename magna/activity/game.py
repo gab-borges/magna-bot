@@ -98,7 +98,7 @@ class Room:
         self.spy = None
         self.host = ""
         self.settings = dict(mode="aleatorio", location="map", seconds=30, rounds=ROUNDS_PER_GAME)
-        self.phase = "lobby"
+        self.phase = "menu"
         self.round = 0
         self.rounds = []
         self.photo_token = ""
@@ -129,8 +129,12 @@ class Room:
         self.changed()
 
     def leave(self, uid):
-        if self.phase == "lobby":
+        if self.phase in ("menu", "lobby"):
             del self.players[uid]
+            if not self.players:
+                self.phase = "menu"
+                self.spy = None
+                self.error = None
         else:
             self.players[uid].online = False
         if self.host == uid:
@@ -156,10 +160,19 @@ class Room:
         if uid not in self.players or not self.players[uid].online:
             raise ValueError("Entre na sala para jogar.")
         action = command.get("type") if isinstance(command, dict) else None
+        if action == "openMenu":
+            if uid != self.host or self.phase != "lobby":
+                raise ValueError("Só o anfitrião pode voltar ao menu na sala de espera.")
+            self.phase = "menu"
+            self.spy = None
+            self.error = None
+            self.changed()
+            return
         if action == "selectGame":
             game = command.get("game")
-            if uid != self.host or self.phase != "lobby" or game not in ("timeguessr", "infiltrado"):
-                raise ValueError("Só o anfitrião pode trocar o jogo na sala de espera.")
+            if uid != self.host or self.phase != "menu" or game not in ("timeguessr", "infiltrado"):
+                raise ValueError("Só o anfitrião pode escolher o jogo no menu.")
+            self.phase = "lobby"
             self.spy = Infiltrado() if game == "infiltrado" else None
             self.error = None
             self.changed()
