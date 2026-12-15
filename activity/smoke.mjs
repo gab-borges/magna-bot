@@ -1,5 +1,6 @@
 // With the local demo running, exercise two independent browsers and a reconnect.
 import assert from 'node:assert/strict'
+import { testInfiltrado } from './infiltrado-test.mjs'
 import { testEmbedded } from './embedded-test.mjs'
 import { checkBoard, mockStreets, refinePoint } from './board-test.mjs'
 import { chromium } from 'playwright-core'
@@ -17,7 +18,7 @@ async function player(name, width, height) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 100)) })
   await mockStreets(page)
   await page.goto('http://127.0.0.1:8787/?nome=' + name)
-  await page.getByText('Sala de espera').waitFor()
+  await page.locator('main.lobby').waitFor()
   return page
 }
 async function snapshot(page, name) {
@@ -68,6 +69,9 @@ try {
   }
   await host.getByText('Ver pódio').waitFor()
   if (!process.env.LIVE) assert.match(await host.locator('body').innerText(), /5\.000/)
+  await host.getByText('Ver pódio').click()
+  await host.getByText('Jogar de novo').click()
+  await testInfiltrado(host, guest, player)
   assert.deepEqual(errors, [])
   console.log('OK: two players, mobile, photo, pin, reconnect, reveal, podium, rematch and country.')
 } finally {

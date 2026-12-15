@@ -47,8 +47,10 @@ jobs:
           cache: npm
           cache-dependency-path: activity/package-lock.json
 
-      - name: Build and test two players in Chromium
+      - name: Build and test both multiplayer games in Chromium
         working-directory: activity
+        env:
+          PREVIEW_DIR: ${{ runner.temp }}/magna-previews
         run: |
           npm ci
           npm run build
@@ -58,6 +60,15 @@ jobs:
           trap 'kill "$game"' EXIT
           curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/ >/dev/null
           CHROMIUM="$(command -v google-chrome)" node activity/smoke.mjs
+
+      - name: Save demo screenshots for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: magna-previews
+          path: ${{ runner.temp }}/magna-previews/*.png
+          retention-days: 7
+          if-no-files-found: ignore
 
   publish:
     needs: test
