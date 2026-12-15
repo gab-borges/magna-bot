@@ -87,9 +87,9 @@ canal de voz do bot, a não ser que o membro tenha a permissão *Mover membros*.
 O bot sai do canal de voz sozinho depois de 5 minutos sem nada tocando nem na
 fila, ou 2 minutos depois que todo mundo saiu do canal.
 
-## Magna TimeGuessr no Discord
+## Magna Games no Discord
 
-A [Activity do Magna](activity/README.md) abre dentro da call em **Apps**. O anfitrião configura as rodadas e cada participante marca o local no mapa ou escolhe um país, além de palpitar o ano. A Activity usa um serviço separado e é opcional. O bot continua funcionando sozinho.
+A [Activity do Magna](activity/README.md) abre dentro da call em **Apps**. Em **Magna TimeGuessr**, o anfitrião escolhe o jogo da sala. No **TimeGuessr**, marque um lugar e um ano para cada foto. No **Infiltrado**, deem dicas em voz alta e votem em quem recebeu uma palavra diferente. A Activity usa um serviço separado e é opcional. O bot continua funcionando sozinho.
 
 ## TimeGuessr 🌍
 

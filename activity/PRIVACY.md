@@ -18,9 +18,11 @@ With it, our server receives:
 Our server also asks Discord which server the Activity was launched in and who
 is participating in it, so that only people in that Activity join the room.
 
-During a game, the server receives the guesses you make (a point on the map or
-a country, and a year), and your connection's response time, which is shown to
-the other players in the room.
+The server receives your connection's response time, which is visible to
+other players. In TimeGuessr it receives your location and year guesses.
+In Infiltrado it assigns private words, tracks turns and receives your vote.
+Players see who voted and the final totals. Individual choices stay private.
+The Activity does not record or process voice chat.
 
 ## How we use it
 
@@ -30,7 +32,7 @@ data, show ads, use analytics or tracking, or set cookies.
 
 ## What we keep, and for how long
 
-- **Rooms, players, guesses and scores** are kept only in the server's memory.
+- **Rooms, players, words, votes, guesses and scores** are kept only in the server's memory.
   They are discarded about two minutes after everyone leaves a room, or when the
   server restarts. A session lasts at most two hours.
 - **Access tokens** are used to verify your identity and are not stored.

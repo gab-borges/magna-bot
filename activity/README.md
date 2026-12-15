@@ -1,6 +1,16 @@
-# Magna TimeGuessr
+# Magna Games
 
-## Plano e estado atual
+Abra **Magna TimeGuessr** em Apps dentro da call. O anfitrião escolhe **TimeGuessr** ou **Infiltrado** no topo da sala de espera. Ambos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Para trocar depois de uma partida, clique em **Jogar de novo**.
+
+## Infiltrado
+
+- Reúna de 3 a 12 jogadores. São 3 rodadas por padrão, configuráveis de 1 a 10. O servidor sorteia um infiltrado e a ordem de fala a cada rodada.
+- Em **Palavra parecida**, uma pessoa recebe uma palavra diferente, como “rodoviária” em vez de “aeroporto”. Ninguém recebe o papel de infiltrado explicitamente. Em **Sem palavra**, o infiltrado sabe que é ele e improvisa.
+- Abra sua carta sem compartilhar a tela. Na sua vez, dê uma dica em voz alta sem dizer a palavra e clique em **Já dei minha dica**. O anfitrião pode passar a vez de outro jogador. O jogo não grava nem interpreta o áudio.
+- Depois da última dica, discutam e confirmem um voto por pessoa, sem votar em si. A apuração mostra apenas os totais. Se o infiltrado for o único mais votado, cada integrante do grupo ganha um ponto. Nos demais casos, incluindo empates, só o infiltrado ganha um ponto.
+- Quem entra no meio assiste e joga a partir da rodada seguinte. A reconexão na mesma instância preserva a carta e o voto. Votos já dados continuam valendo. A apuração exige dois votos e todos os participantes ainda conectados. Se não houver quórum, aguarde o retorno de alguém ou encerre pelo **X**.
+
+## TimeGuessr
 
 1. **Jogo local implementado.** Sala, regras, fotos aleatórias ou diárias, zoom e movimento da imagem, pino no mapa ou país, ano, placar, revelação, pódio e revanche. O primeiro jogador é o anfitrião. O próximo assume se ele sair. Uma sala vazia aguarda cerca de dois minutos por reconexões. O cronômetro da rodada só começa quando todos carregam a foto, ou após 30 segundos. O servidor mantém a foto atual e as duas seguintes em memória, e cada jogador baixa a próxima foto durante a rodada. As fotos são recomprimidas em WebP de até 2560 px, com cerca de metade do tamanho. O placar mostra a latência de cada jogador, o cronômetro de cada um desconta a própria latência, e um palpite feito sem conexão é enviado quando ela volta.
 2. **Integração implementada e simulada.** O Embedded App SDK pede apenas `identify`. O serviço confirma a conta, a aplicação, a participação na instância e a lista de servidores. Amigos que entram na mesma Activity compartilham a sala.
@@ -65,6 +75,7 @@ Activities não verificadas só abrem em servidores com menos de 25 membros. Par
 ## Desenvolvimento e alternativa opcional
 
 - Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
+- O teste da demo verifica os controles do Infiltrado em cinco tamanhos de tela, da sala ao pódio. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
 - A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes de fotos do bot. Para testar manualmente as ruas, use `--streets`. A demo padrão e os testes usam apenas recursos locais. Não publique a demonstração.
 - O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
 
