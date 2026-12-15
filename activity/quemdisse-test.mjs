@@ -99,6 +99,9 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
     await p.locator('.qd-art[src="/quem-banner.webp"]').evaluate(img => img.decode())
     await p.locator('.brand-mark[src="/quem-mark.webp"]').evaluate(img => img.decode())
   }
+  await bia.getByRole('button', { name: /Controles de áudio|Áudio mudo/ }).click()
+  await bia.getByRole('dialog', { name: 'Controles de áudio' }).locator('.audio-track-copy strong').waitFor()
+  await bia.keyboard.press('Escape')
   await bia.locator('.qd-deck-status', { hasText: 'Nenhuma carta pronta' }).waitFor()
   assert.ok(await host.getByRole('button', { name: /Iniciar partida/ }).isDisabled())
 
@@ -137,6 +140,8 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
   await checkLayout(ana, 'sala')
 
   const watcher = participants.find(p => p !== host)
+  await host.getByRole('button', { name: 'Sem tempo', exact: true }).click()
+  await watcher.getByText('Sem limite de tempo: avança quando todos concluírem.').waitFor({ state: 'attached' })
   await host.getByRole('button', { name: 'Com calma', exact: true }).click()
   for (const p of [host, watcher]) await p.getByText('25s em silêncio · 45s de debate').waitFor({ state: 'attached' })
   await host.getByLabel('rodadas', { exact: true }).fill('2')

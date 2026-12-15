@@ -31,9 +31,8 @@ it receives the cards players suggest: the text of a chat message, who wrote it
 and what came next, as typed by the player who suggests the card. It also
 receives approvals and refusals, guesses, hint requests and reactions. Until a
 card is played, only its sender and the people quoted in it can see it.
-Guesses stay private until the reveal. Audio settings for Tribunal da WG
-and Codenames stay in your browser's local storage. The Activity does not
-record or process voice chat.
+Guesses stay private until the reveal. Audio settings for the games stay in
+your browser's local storage. The Activity does not record or process voice chat.
 
 ## How we use it
 
