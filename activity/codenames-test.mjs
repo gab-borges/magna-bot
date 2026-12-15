@@ -180,6 +180,7 @@ export async function testCodenames(host, guest, player) {
   await red.speaker.getByRole('button', { name: 'Confirmar palpites (3/3)' }).click()
   await card(blue.speaker, blue.targets[0]).click()
   await card(blue.speaker, decoys[1]).click()
+  await count(blue.speaker, '.cn-card.picked', 2)
   assert.ok(await card(blue.speaker, blue.targets[1]).isDisabled())
   await blue.speaker.getByRole('button', { name: 'Confirmar palpites (2/2)' }).click()
 
