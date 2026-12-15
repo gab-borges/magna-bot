@@ -1,0 +1,720 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import {
+  ArrowLeftRight, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, Flag, Gem,
+  Hourglass, Inbox, Lightbulb, Lock, Meh, MessageSquareQuote, Pencil, Plus, RotateCcw,
+  Search, Send, ShieldCheck, Sparkles, Trash2, Trophy, VenetianMask, X,
+} from 'lucide-react'
+import Avatar from './Avatar'
+import Stepper from './Stepper'
+import type {
+  AppProps, Player, Quem, QuemCard, QuemDraft, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
+  QuemScore, State,
+} from './types'
+
+export const TITLE = 'Quem disse isso?'
+const MIN_PLAYERS = 3
+const MAX_PLAYERS = 12
+const MAX_ROUNDS = 12
+const LIMITS = { quote: 280, line: 200, hint: 160, topic: 60, gap: 40, note: 240 }
+const FIRST_YEAR = 1990
+const THIS_YEAR = new Date().getFullYear()
+
+export const LEVELS: Record<QuemLevel, { name: string; about: string }> = {
+  warmup: { name: 'Aquecimento', about: 'Três nomes, com o ano e o assunto da conversa à vista.' },
+  normal: { name: 'Normal', about: 'Até quatro nomes. A pista aparece só pra quem pedir.' },
+  archive: { name: 'Arquivo morto', about: 'Frase antiga. A pista traz uma mensagem anterior que ajude a lembrar a cena.' },
+}
+const STEP_NAMES = { silent: 'Em silêncio', debate: 'Debate', reveal: 'Revelação' } as const
+const REACTIONS: Record<QuemReaction, { name: string; icon: ReactNode }> = {
+  pearl: { name: 'Pérola', icon: <Gem /> },
+  meh: { name: 'Sem graça', icon: <Meh /> },
+  context: { name: 'Faltou contexto', icon: <CircleHelp /> },
+}
+const REASONS: Record<QuemCard['reason'], string> = {
+  '': '',
+  refused: 'Recusada por quem aparece nela',
+  match: 'Retirada durante uma partida',
+  meh: 'A call achou sem graça. Vale mudar o recorte.',
+  context: 'A call sentiu falta de contexto. Vale mudar o recorte ou a pista.',
+}
+
+const isHost = (state: State) => state.me === state.host
+const hostName = (state: State) => state.players.find(p => p.id === state.host)?.name ?? 'o anfitrião'
+const percent = (s: QuemScore) => s.possible ? Math.round(100 * s.points / s.possible) : 0
+const points = (n: number) => n + (n === 1 ? ' pt' : ' pts')
+const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
+const list = (names: string[]) => names.length < 2 ? names.join('')
+  : names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1]
+
+// Players in the room and everyone else the snapshot names, for avatars and names.
+function directory(state: State) {
+  const map = new Map<string, Player>()
+  for (const [id, p] of Object.entries(state.quem?.people ?? {})) {
+    map.set(id, { id, name: p.name, avatar: p.avatar, online: false, score: 0, guessed: false, latency: null })
+  }
+  for (const p of state.players) map.set(p.id, p)
+  return map
+}
+type People = Map<string, Player>
+const nameOf = (people: People, uid: string | null | undefined) => people.get(uid ?? '')?.name ?? 'Alguém'
+
+function Face({ people, uid }: { people: People; uid: string }) {
+  const person = people.get(uid)
+  return person ? <Avatar player={person} /> : <span className="avatar qd-anon" aria-hidden>?</span>
+}
+
+export function quemLimit(players: Player[], quem: Quem) {
+  const online = players.filter(p => p.online).length
+  const missing = MIN_PLAYERS - online
+  if (missing > 0) return missing === 1 ? 'Falta 1 jogador para começar.' : `Faltam ${missing} jogadores para começar.`
+  if (online > MAX_PLAYERS) return `A sala comporta até ${MAX_PLAYERS} jogadores em ${TITLE}`
+  if (quem.deck && !quem.deck.playable) return 'Nenhuma carta pronta pra esta call. Indiquem pérolas no baralho.'
+  return ''
+}
+
+export function quemStepLabel(phase: State['phase'], quem: Quem) {
+  if (phase === 'reveal' && quem.round?.step === 'points') return 'Pontos'
+  return STEP_NAMES[phase as keyof typeof STEP_NAMES] ?? ''
+}
+
+export function QuemHero() {
+  return <section className="hero qd-hero">
+    <div className="hero-copy">
+      <div className="overline">Sala de espera</div>
+      <h1>Quem disse <span>isso?</span></h1>
+      <p>Uma pérola do chat sem o nome de quem mandou. Adivinhe o autor e veja o que veio depois.</p>
+      <div className="hero-eras">3 a 12 jogadores <i>·</i> baralho da WG</div>
+    </div>
+    <img className="qd-art" src="/quem-banner.webp" alt="" />
+  </section>
+}
+
+export function QuemInstructions() {
+  return <section className="instructions">
+    <div><Inbox /><p><b>Um baralho feito pela WG</b>
+      Cada pessoa indica conversas no baralho. Uma carta só entra em jogo depois que todo mundo que aparece nela aprova.</p></div>
+    <div><Lock /><p><b>Primeiro, em silêncio</b>
+      A frase aparece sem o nome do autor. Cada um marca um palpite sem ver o dos outros.</p></div>
+    <div><Search /><p><b>Depois, o debate</b>
+      Defenda sua teoria na call e confirme o palpite. Quem pedir a pista particular vale 1 ponto em vez de 2.</p></div>
+    <div><VenetianMask /><p><b>Cúmplices despistam</b>
+      Quem indicou, aprovou ou já viu a carta conhece a resposta. Pode marcar qualquer nome, mas não pontua nela.</p></div>
+    <div><MessageSquareQuote /><p><b>A revelação</b>
+      Primeiro os votos, depois o autor e, por fim, o resto da conversa. O placar usa a porcentagem dos pontos possíveis.</p></div>
+    <div><Flag /><p><b>Qualquer um pode retirar uma carta</b>
+      Sem precisar explicar. A rodada é anulada e trocada por outra, se houver.</p></div>
+  </section>
+}
+
+export function QuemSettings({ quem, send, disabled }: { quem: Quem; send: AppProps['send']; disabled: boolean }) {
+  const configure = (rounds: number, pace: Quem['pace']) => send({ type: 'quemSettings', rounds, pace })
+  const deck = quem.deck
+  return <fieldset disabled={disabled}>
+    <div>
+      <h3>Rodadas</h3>
+      <Stepper name="rodadas" value={quem.rounds} min={1} max={MAX_ROUNDS} onChange={n => configure(n, quem.pace)} />
+      {deck && deck.playable > 0 && deck.playable < quem.rounds && <p className="qd-hint" role="status">
+        Só {plural(deck.playable, 'carta funciona', 'cartas funcionam')} com esta call. A partida terá {plural(deck.playable, 'rodada', 'rodadas')}.
+      </p>}
+    </div>
+    <div>
+      <h3>Ritmo</h3>
+      <div className="toggle">
+        <button aria-pressed={quem.pace === 'normal'} onClick={() => configure(quem.rounds, 'normal')}>Padrão</button>
+        <button aria-pressed={quem.pace === 'relaxed'} onClick={() => configure(quem.rounds, 'relaxed')}>Com calma</button>
+      </div>
+      <p className="qd-hint">{quem.seconds.silent}s em silêncio · {quem.seconds.debate}s de debate</p>
+    </div>
+    {deck && deck.planned > 0 && !deck.fair && <p className="qd-warning" role="status">
+      Tem gente que já conhece cartas demais. Se continuar assim, a partida vai sem placar.
+    </p>}
+  </fieldset>
+}
+
+function Sheet({ title, children, onClose, wide }: {
+  title: string; children: ReactNode; onClose: () => void; wide?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => { dialog.current!.showModal() }, [])
+  return <dialog ref={dialog} aria-label={title} className={wide ? 'qd-dialog' : undefined} onCancel={onClose}
+    onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="dialog-inner">
+      <div className="row">
+        <h2>{title}</h2>
+        <button type="button" aria-label="Fechar" className="icon-btn" onClick={onClose}><X /></button>
+      </div>
+      {children}
+    </div>
+  </dialog>
+}
+
+// The quote as a chat message, with the author hidden until the reveal.
+function Message({ people, author, quote, year, label }: {
+  people: People; author?: string; quote: string; year?: number | null; label?: string
+}) {
+  return <article className={'qd-message' + (author ? ' revealed' : '')} aria-label={label ?? 'Mensagem'}>
+    {author ? <Face people={people} uid={author} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
+    <div className="qd-message-body">
+      <div className="qd-message-head">
+        <strong>{author ? nameOf(people, author) : 'Alguém da WG'}</strong>
+        {year ? <time>{year}</time> : null}
+      </div>
+      <p className="qd-quote">{quote}</p>
+    </div>
+  </article>
+}
+
+function Story({ people, lines, gap }: { people: People; lines: QuemLine[]; gap?: string }) {
+  return <section className="qd-story" aria-label="O que veio depois">
+    {gap && <span className="qd-gap"><Hourglass /> {gap}</span>}
+    {lines.map((line, i) => <div key={i} className="qd-line" style={{ '--i': i } as CSSProperties}>
+      <Face people={people} uid={line.who} />
+      <p><strong>{nameOf(people, line.who)}</strong>{line.text}</p>
+    </div>)}
+  </section>
+}
+
+// Both screens of a card, as the call will see them: before and after the reveal.
+function Preview({ people, draft }: { people: People; draft: Omit<QuemDraft, 'note'> }) {
+  const want = draft.level === 'warmup' ? 2 : 3
+  const decoys = draft.decoys.slice(0, want)
+  return <div className="qd-preview">
+    <section>
+      <h3><Lock /> Na rodada</h3>
+      {draft.level === 'warmup' && <p className="qd-meta"><span>{draft.year}</span><span>{draft.topic}</span></p>}
+      <Message people={people} quote={draft.quote} />
+      <p className="qd-preview-names">
+        {[draft.author, ...decoys].map(uid => <span key={uid}><Face people={people} uid={uid} />{nameOf(people, uid)}</span>)}
+        {decoys.length < want && <small>+ {plural(want - decoys.length, 'nome sorteado', 'nomes sorteados')} pela Magna</small>}
+      </p>
+      {draft.hint && <p className="qd-hint-box"><Lightbulb /><span><small>Pista, pra quem pedir</small>{draft.hint}</span></p>}
+    </section>
+    <section>
+      <h3><Eye /> Na revelação</h3>
+      <Message people={people} quote={draft.quote} author={draft.author} year={draft.year} />
+      {draft.story.length > 0 ? <Story people={people} lines={draft.story} gap={draft.gap} />
+        : <p className="qd-hint">Sem continuação. A graça fica toda na frase.</p>}
+    </section>
+  </div>
+}
+
+const blank = (me: string): QuemDraft => ({
+  quote: '', author: me, level: 'normal', year: null, topic: '', hint: '', story: [], gap: '',
+  decoys: [], twist: false, note: '',
+})
+
+function draftOf(card: QuemCard): QuemDraft {
+  const { quote, author, level, year, topic, hint, story, gap, decoys, twist } = card
+  return { quote, author, level, year, topic, hint, story: story.map(line => ({ ...line })), gap, decoys: [...decoys], twist, note: card.note ?? '' }
+}
+
+function problem(draft: QuemDraft) {
+  if (!draft.quote.trim()) return 'Escreva a frase.'
+  if (!draft.author) return 'Escolha quem disse.'
+  if (draft.year !== null && (draft.year < FIRST_YEAR || draft.year > THIS_YEAR)) return `Use um ano entre ${FIRST_YEAR} e ${THIS_YEAR}.`
+  if (draft.level === 'warmup' && (!draft.year || !draft.topic.trim())) return 'No aquecimento, informe o ano e o assunto.'
+  if (draft.story.some(line => !line.text.trim() || !line.who)) return 'Complete ou remova as falas vazias.'
+  return ''
+}
+
+function CardForm({ state, send, card, onClose }: Pick<AppProps, 'state' | 'send'> & {
+  card?: QuemCard; onClose: () => void
+}) {
+  const people = useMemo(() => directory(state), [state])
+  const known = Object.keys(state.quem!.people).sort((a, b) => nameOf(people, a).localeCompare(nameOf(people, b)))
+  const [draft, setDraft] = useState<QuemDraft>(() => card ? draftOf(card) : blank(state.me))
+  const [stage, setStage] = useState<'edit' | 'preview'>('edit')
+  const [yearText, setYearText] = useState(draft.year ? String(draft.year) : '')
+  const update = (patch: Partial<QuemDraft>) => setDraft(d => ({ ...d, ...patch }))
+  const line = (i: number, patch: Partial<QuemLine>) =>
+    update({ story: draft.story.map((l, j) => j === i ? { ...l, ...patch } : l) })
+  const issue = problem(draft)
+  const quoted = new Set([draft.author, ...draft.story.map(l => l.who)])
+  quoted.delete(state.me)
+  const asks = [...quoted].map(uid => nameOf(people, uid))
+  const option = (uid: string) => <option key={uid} value={uid}>{uid === state.me ? nameOf(people, uid) + ' (você)' : nameOf(people, uid)}</option>
+  if (stage === 'preview') {
+    return <Sheet title="Prévia da carta" onClose={onClose} wide>
+      <Preview people={people} draft={draft} />
+      <p className="qd-consent">{asks.length
+        ? <>Antes de entrar no baralho, {list(asks)} {asks.length === 1 ? 'precisa' : 'precisam'} aprovar esta carta.</>
+        : 'A carta só cita você, então entra direto no baralho.'}</p>
+      <div className="actions qd-form-actions">
+        <button type="button" className="secondary" onClick={() => setStage('edit')}><ChevronLeft /> Voltar</button>
+        <button type="button" className="primary" onClick={() => {
+          send({ type: 'quemCard', card: { ...draft, quote: draft.quote.trim() }, ...(card ? { id: card.id } : {}) })
+          onClose()
+        }}><Send /> {card ? 'Salvar carta' : 'Pôr no baralho'}</button>
+      </div>
+    </Sheet>
+  }
+  return <Sheet title={card ? 'Editar carta' : 'Indicar uma pérola'} onClose={onClose} wide>
+    <form className="qd-form" onSubmit={e => { e.preventDefault(); if (!issue) setStage('preview') }}>
+      <label className="qd-field">
+        <span>A frase</span>
+        <textarea rows={3} maxLength={LIMITS.quote} value={draft.quote} placeholder="Do jeito que foi escrita, com erro e tudo"
+          onChange={e => update({ quote: e.target.value })} />
+        <small>{draft.quote.length}/{LIMITS.quote}</small>
+      </label>
+      <label className="qd-field">
+        <span>Quem disse?</span>
+        <select value={draft.author} onChange={e => update({
+          author: e.target.value, decoys: draft.decoys.filter(uid => uid !== e.target.value),
+        })}>{known.map(option)}</select>
+      </label>
+      <div className="qd-field">
+        <span>Quem mais poderia ter dito? <small>Opcional, até 3</small></span>
+        <div className="qd-chips" role="group" aria-label="Outros nomes">
+          {known.filter(uid => uid !== draft.author).map(uid => {
+            const on = draft.decoys.includes(uid)
+            return <button type="button" key={uid} aria-pressed={on} disabled={!on && draft.decoys.length >= 3}
+              onClick={() => update({ decoys: on ? draft.decoys.filter(d => d !== uid) : [...draft.decoys, uid] })}>
+              <Face people={people} uid={uid} />{nameOf(people, uid)}
+            </button>
+          })}
+        </div>
+        <small>Nomes que a call levaria a sério. Se faltar, a Magna completa.</small>
+      </div>
+      <div className="qd-field">
+        <span>Dificuldade</span>
+        <div className="toggle qd-levels">
+          {(Object.keys(LEVELS) as QuemLevel[]).map(level => <button type="button" key={level}
+            aria-pressed={draft.level === level} onClick={() => update({ level })}>{LEVELS[level].name}</button>)}
+        </div>
+        <small>{LEVELS[draft.level].about}</small>
+      </div>
+      <div className="qd-pair">
+        <label className="qd-field">
+          <span>Ano {draft.level !== 'warmup' && <small>Opcional</small>}</span>
+          <input inputMode="numeric" maxLength={4} value={yearText} placeholder={String(THIS_YEAR)}
+            onChange={e => {
+              const text = e.target.value.replace(/\D/g, '')
+              setYearText(text)
+              update({ year: text ? +text : null })
+            }} />
+        </label>
+        <label className="qd-field">
+          <span>Assunto {draft.level !== 'warmup' && <small>Opcional</small>}</span>
+          <input maxLength={LIMITS.topic} value={draft.topic} placeholder="Revisão de currículo"
+            onChange={e => update({ topic: e.target.value })} />
+        </label>
+      </div>
+      <label className="qd-field">
+        <span>Pista <small>Opcional</small></span>
+        <input maxLength={LIMITS.hint} value={draft.hint} onChange={e => update({ hint: e.target.value })}
+          placeholder={draft.level === 'archive' ? 'Uma mensagem anterior que ajude a lembrar a cena'
+            : 'Lembra da ocasião sem entregar o autor'} />
+      </label>
+      <fieldset className="qd-field qd-lines">
+        <span>O que veio depois <small>A resposta que fez valer guardar</small></span>
+        {draft.story.map((l, i) => <div key={i} className="qd-line-edit">
+          <select aria-label={'Quem escreveu a fala ' + (i + 1)} value={l.who} onChange={e => line(i, { who: e.target.value })}>
+            {known.map(option)}
+          </select>
+          <input aria-label={'Fala ' + (i + 1)} maxLength={LIMITS.line} value={l.text} placeholder="A resposta"
+            onChange={e => line(i, { text: e.target.value })} />
+          <button type="button" className="icon-btn" aria-label={'Remover fala ' + (i + 1)}
+            onClick={() => update({ story: draft.story.filter((_, j) => j !== i) })}><X /></button>
+        </div>)}
+        {draft.story.length < 3 && <button type="button" className="quiet qd-add"
+          onClick={() => update({ story: [...draft.story, { who: draft.author, text: '' }] })}><Plus /> Adicionar fala</button>}
+        {draft.story.length > 0 && <label className="qd-field">
+          <span>Quanto tempo depois? <small>Opcional</small></span>
+          <input maxLength={LIMITS.gap} value={draft.gap} placeholder="8 segundos depois"
+            onChange={e => update({ gap: e.target.value })} />
+        </label>}
+      </fieldset>
+      <label className="qd-check">
+        <input type="checkbox" checked={draft.twist} onChange={e => update({ twist: e.target.checked })} />
+        <span>A revelação tem reviravolta. Guardar pro final da partida.</span>
+      </label>
+      <label className="qd-field">
+        <span>Por que vale guardar isso? <small>Só você vê</small></span>
+        <textarea rows={2} maxLength={LIMITS.note} value={draft.note} onChange={e => update({ note: e.target.value })}
+          placeholder="A resposta da Dani é a melhor parte" />
+      </label>
+      <p className="qd-consent"><ShieldCheck /> Só conversas de canais que toda a WG vê. Nada de DM, desabafo ou briga
+        de verdade. Quem aparece na carta precisa aprovar.</p>
+      {issue && <small className="qd-problem" role="status">{issue}</small>}
+      <div className="actions qd-form-actions">
+        <button type="button" className="secondary" onClick={onClose}>Cancelar</button>
+        <button className="primary" disabled={!!issue}><Eye /> Ver prévia</button>
+      </div>
+    </form>
+  </Sheet>
+}
+
+function Approval({ state, send, card, onClose }: Pick<AppProps, 'state' | 'send'> & { card: QuemCard; onClose: () => void }) {
+  const people = useMemo(() => directory(state), [state])
+  const approved = card.state !== 'waiting' || !card.missing.includes(state.me)
+  return <Sheet title={approved ? 'Carta aprovada' : 'Pedem sua aprovação'} onClose={onClose} wide>
+    <p className="qd-consent">{nameOf(people, card.by)} indicou esta carta e você aparece nela. {approved
+      ? 'Se retirar a autorização, ela sai do baralho de vez.'
+      : 'Ela só entra no jogo se você aprovar. Nessa rodada você vira cúmplice: seu palpite não conta.'}</p>
+    <Preview people={people} draft={card} />
+    <div className="actions qd-form-actions">
+      <button type="button" className="secondary" onClick={() => { send({ type: 'quemRefuse', id: card.id }); onClose() }}>
+        <X /> {approved ? 'Retirar autorização' : 'Recusar'}
+      </button>
+      {!approved && <button type="button" className="primary" onClick={() => { send({ type: 'quemApprove', id: card.id }); onClose() }}>
+        <Check /> Aprovar
+      </button>}
+    </div>
+  </Sheet>
+}
+
+function status(card: QuemCard, people: People) {
+  if (card.state === 'ready') return card.plays ? `No baralho · jogada ${card.plays}×` : 'No baralho'
+  if (card.state === 'waiting') return 'Aguardando ' + list(card.missing.map(uid => nameOf(people, uid)))
+  return REASONS[card.reason] || 'Fora do baralho'
+}
+
+export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 'send' | 'connected'>) {
+  const deck = state.quem!.deck!
+  const people = useMemo(() => directory(state), [state])
+  const [editing, setEditing] = useState<QuemCard | 'new' | null>(null)
+  const [asking, setAsking] = useState<QuemCard | null>(null)
+  const [removing, setRemoving] = useState<QuemCard | null>(null)
+  const row = (card: QuemCard, actions: ReactNode) => <li key={card.id} className={'qd-row qd-' + card.state}>
+    <p className="qd-row-quote">{card.quote}</p>
+    <small>{status(card, people)}</small>
+    <div className="qd-row-actions">{actions}</div>
+  </li>
+  return <section className="panel qd-deck" aria-label="Baralho">
+    <h2>Baralho da WG <span className="count">{deck.ready}</span></h2>
+    <p className="qd-deck-status">
+      <b>{plural(deck.playable, 'carta pronta', 'cartas prontas')}</b> pra esta call
+      {deck.waiting > 0 && <> · {plural(deck.waiting, 'aguardando aprovação', 'aguardando aprovação')}</>}
+    </p>
+    {deck.asks.length > 0 && <div className="qd-asks">
+      <h3><Inbox /> Pedem sua aprovação <span className="count">{deck.asks.length}</span></h3>
+      <ul>{deck.asks.map(card => row(card, <button className="secondary qd-small" disabled={!connected}
+        onClick={() => setAsking(card)}><Eye /> Ver e decidir</button>))}</ul>
+    </div>}
+    <button className="secondary qd-new" disabled={!connected} onClick={() => setEditing('new')}>
+      <Plus /> Indicar uma pérola
+    </button>
+    {deck.mine.length > 0 ? <div className="qd-list">
+      <h3>Suas indicações</h3>
+      <ul>{deck.mine.map(card => row(card, <>
+        {card.state !== 'withdrawn' && <button className="icon-btn" aria-label="Editar carta" title="Editar"
+          disabled={!connected} onClick={() => setEditing(card)}><Pencil /></button>}
+        <button className="icon-btn" aria-label="Apagar carta" title="Apagar" disabled={!connected}
+          onClick={() => setRemoving(card)}><Trash2 /></button>
+      </>))}</ul>
+    </div> : <p className="qd-hint">Lembrou de uma conversa que ainda rende risada? Indique até a call ter umas sete cartas boas.</p>}
+    {deck.approved.length > 0 && <details className="qd-list">
+      <summary>Cartas que você aprovou ({deck.approved.length})</summary>
+      <ul>{deck.approved.map(card => row(card, <button className="icon-btn" aria-label="Ver carta aprovada"
+        title="Ver" onClick={() => setAsking(card)}><Eye /></button>))}</ul>
+    </details>}
+    {editing && <CardForm state={state} send={send} card={editing === 'new' ? undefined : editing}
+      onClose={() => setEditing(null)} />}
+    {asking && <Approval state={state} send={send} card={asking} onClose={() => setAsking(null)} />}
+    {removing && <Sheet title="Apagar esta carta?" onClose={() => setRemoving(null)}>
+      <p className="qd-row-quote">{removing.quote}</p>
+      <div className="actions qd-form-actions">
+        <button className="secondary" onClick={() => setRemoving(null)}>Cancelar</button>
+        <button className="primary" onClick={() => { send({ type: 'quemDelete', id: removing.id }); setRemoving(null) }}>
+          <Trash2 /> Apagar
+        </button>
+      </div>
+    </Sheet>}
+  </section>
+}
+
+// Counts down locally from each server update, ending early by this player's round trip.
+function useRemaining(state: State, latency: number | null) {
+  const end = useMemo(() => performance.now() + state.remaining - Math.min(latency ?? 0, 3000), [state])
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    setNow(performance.now())
+    if (!state.remaining) return
+    const timer = window.setInterval(() => setNow(performance.now()), 200)
+    return () => window.clearInterval(timer)
+  }, [end])
+  return Math.max(0, end - now)
+}
+
+function Clock({ ms, seconds, label }: { ms: number; seconds: number; label: string }) {
+  const secs = Math.ceil(ms / 1000)
+  return <div className={'qd-clock' + (secs <= 5 ? ' urgent' : '')}
+    style={{ '--share': Math.min(1, ms / (seconds * 1000)) } as CSSProperties}>
+    <span className="qd-ring" role="timer" aria-label={secs + ' segundos'}><b>{secs}</b></span>
+    <small>{label}</small>
+  </div>
+}
+
+type View = AppProps & { quem: Quem; round: Round; people: People; step: string }
+
+function Options({ view }: { view: View }) {
+  const { round, people, state, send, connected } = view
+  const reveal = state.phase === 'reveal'
+  const shown = !!round.author
+  const open = connected && !reveal && round.role !== 'spectator' && !round.confirmed
+  const voters = (uid: string) => Object.entries(round.votes ?? {}).filter(([, mark]) => mark === uid).map(([voter]) => voter)
+  return <div className={'qd-options n' + round.options.length} role="group" aria-label="Quem disse?">
+    {round.options.map(uid => {
+      const votes = voters(uid)
+      const className = 'qd-option' + (shown ? uid === round.author ? ' author' : ' innocent' : '')
+      const content = <>
+        <Face people={people} uid={uid} />
+        <span className="qd-option-name">{nameOf(people, uid)}</span>
+        {shown && uid === round.author && <span className="qd-verdict" title="Autor"><Check /></span>}
+        {reveal && <span className="qd-votes" aria-label={plural(votes.length, 'voto', 'votos')}>
+          {votes.slice(0, 5).map(v => <Face key={v} people={people} uid={v} />)}
+          {votes.length > 5 && <b>+{votes.length - 5}</b>}
+          {!votes.length && <small>0</small>}
+        </span>}
+      </>
+      return reveal || !open
+        ? <div key={uid} className={className + (round.mark === uid ? ' mine' : '')}>{content}</div>
+        : <button key={uid} className={className} aria-pressed={round.mark === uid}
+          onClick={() => send({ type: 'quemMark', option: uid, roundId: state.roundId })}>{content}</button>
+    })}
+  </div>
+}
+
+function Reactions({ view }: { view: View }) {
+  const { round, send, state, connected } = view
+  return <div className="qd-reactions" role="group" aria-label="O que achou da carta?">
+    {(Object.keys(REACTIONS) as QuemReaction[]).map(kind => {
+      const on = round.reaction === kind
+      const count = round.reactions?.[kind]
+      return <button key={kind} aria-pressed={on} disabled={!connected}
+        onClick={() => send({ type: 'quemReact', kind: on ? null : kind, roundId: state.roundId })}>
+        {REACTIONS[kind].icon}<span>{REACTIONS[kind].name}</span>{count ? <b>{count}</b> : null}
+      </button>
+    })}
+  </div>
+}
+
+function Tally({ view }: { view: View }) {
+  const { round, people, state } = view
+  const result = round.result!
+  const rows = Object.entries(result).sort(([, a], [, b]) =>
+    (b.role === 'investigator' ? b.points : -1) - (a.role === 'investigator' ? a.points : -1))
+  const switched = rows.filter(([, r]) => r.role === 'investigator' && r.switched).map(([uid]) => nameOf(people, uid))
+  return <>
+    <ul className="qd-tally">
+      {rows.map(([uid, r]) => <li key={uid} className={r.role === 'investigator' && r.right ? 'right' : ''}>
+        <Face people={people} uid={uid} />
+        <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
+        {r.role === 'accomplice' ? <small><VenetianMask /> cúmplice</small>
+          : <b>{r.points ? '+' + r.points : '0'}{r.hinted && r.right ? <small> com pista</small> : null}</b>}
+      </li>)}
+    </ul>
+    {switched.length > 0 && <p className="qd-switched"><ArrowLeftRight />
+      {list(switched)} {switched.length === 1 ? 'tinha acertado em silêncio e mudou' : 'tinham acertado em silêncio e mudaram'} no debate.</p>}
+  </>
+}
+
+function Brief({ view }: { view: View }) {
+  const { round, quem, people, state, send, connected, latency } = view
+  const ms = useRemaining(state, latency)
+  const phase = state.phase
+  const host = isHost(state)
+  const roleLabel = round.role === 'investigator' ? <><Search /> Investigador</>
+    : round.role === 'accomplice' ? <><VenetianMask /> Cúmplice</> : <><Eye /> Assistindo</>
+  let title: string
+  let text: ReactNode = null
+  let action: ReactNode = null
+  if (phase === 'silent' || phase === 'debate') {
+    if (round.role === 'spectator') {
+      title = 'Você entra na próxima rodada'
+      text = 'Assista à rodada e prepare as acusações.'
+    } else if (phase === 'silent') {
+      title = round.role === 'accomplice' ? 'Você conhece essa' : 'Quem mandou essa?'
+      text = round.role === 'accomplice'
+        ? 'Você indicou, aprovou ou já viu esta carta. Marque qualquer nome: seu palpite não conta. Despiste à vontade.'
+        : 'Em silêncio, marque um palpite antes de ouvir a call. Ninguém vê o seu.'
+    } else if (round.confirmed) {
+      title = 'Palpite confirmado'
+      text = 'Agora é esperar o resto da call.'
+    } else {
+      title = round.role === 'accomplice' ? 'Despiste a call' : 'Hora de discutir'
+      text = round.role === 'accomplice' ? 'Defenda uma teoria errada com convicção. Confirme quando quiser.'
+        : 'Defenda sua teoria na call. Vale mudar de ideia até confirmar.'
+      action = <>
+        {round.role === 'investigator' && round.hasHint && !round.hinted && <button className="secondary"
+          disabled={!connected} onClick={() => send({ type: 'quemHint', roundId: state.roundId })}>
+          <Lightbulb /> Pedir pista (vale 1 ponto)
+        </button>}
+        <button className="primary" disabled={!connected || !round.mark}
+          onClick={() => send({ type: 'quemConfirm', roundId: state.roundId })}>
+          {round.mark ? <>Confirmar {nameOf(people, round.mark)} <Check /></> : 'Marque um nome'}
+        </button>
+      </>
+    }
+    const waiting = phase === 'silent' ? round.marked : round.done
+    text = <>{text}<small className="qd-progress-note">{waiting.length} de {round.participants.length} {phase === 'silent' ? 'já marcaram' : 'confirmaram'}</small></>
+  } else {
+    const step = round.step!
+    const author = nameOf(people, round.author)
+    const last = state.round >= quem.total
+    if (step === 'votes') {
+      title = 'A aposta da call'
+      text = 'Os palpites de todo mundo, cúmplices incluídos.'
+    } else if (step === 'author') {
+      title = 'Foi ' + author + '!'
+      text = accompliceText(round, people, state.me)
+    } else if (step === 'story') {
+      title = 'O resto da história'
+      text = accompliceText(round, people, state.me)
+    } else {
+      title = 'Pontos da rodada'
+      text = <Tally view={view} />
+    }
+    action = <>
+      {(step === 'story' || step === 'points') && <Reactions view={view} />}
+      {host ? <button className="primary" disabled={!connected}
+        onClick={() => send({ type: 'next', roundId: state.roundId })}>
+        {step === 'points' ? (last ? 'Ver resultado' : 'Próxima rodada') : step === 'story' ? 'Ver pontos' : 'Pular'} <ChevronRight />
+      </button> : step === 'story' || step === 'points'
+        ? <p className="wait">Aguardando {hostName(state)} continuar</p> : null}
+    </>
+  }
+  return <section className="qd-brief">
+    <div className="qd-brief-head">
+      {phase === 'silent' || phase === 'debate'
+        ? <Clock ms={ms} seconds={quem.seconds[phase]} label={STEP_NAMES[phase]} />
+        : <div className="qd-clock done"><span className="qd-ring"><MessageSquareQuote /></span><small>Revelação</small></div>}
+      <div className="qd-role">{roleLabel}</div>
+    </div>
+    <h2>{title}</h2>
+    {text && <div className="qd-text">{text}</div>}
+    {round.hint && (phase !== 'reveal' || round.step !== 'votes') && <p className="qd-hint-box"><Lightbulb />
+      <span><small>Pista</small>{round.hint}</span></p>}
+    {action}
+  </section>
+}
+
+function accompliceText(round: Round, people: People, me: string) {
+  const names = (round.accomplices ?? []).map(uid => uid === me ? 'você' : nameOf(people, uid))
+  return names.length ? <>Sabiam a resposta: {list(names)}.</> : 'Ninguém na call sabia a resposta.'
+}
+
+function Table({ view }: { view: View }) {
+  const { quem, state, round, people } = view
+  const scores = quem.scores ?? {}
+  const phase = state.phase
+  const known = new Set(round.accomplices ?? [])
+  const order = [...round.participants].sort((a, b) =>
+    quem.scored ? percent(scores[b] ?? { points: 0, possible: 0, right: 0 }) - percent(scores[a] ?? { points: 0, possible: 0, right: 0 }) : 0)
+  return <section className="qd-table" aria-label="Jogadores">
+    <h3>Na call {quem.scored ? <small>Aproveitamento</small> : <small>Sem placar</small>}</h3>
+    <ul>
+      {order.map(uid => {
+        const p = people.get(uid)
+        const score = scores[uid]
+        const ready = phase === 'silent' ? round.marked.includes(uid) : phase === 'debate' ? round.done.includes(uid) : false
+        return <li key={uid} className={p && !p.online ? 'offline' : ''}>
+          <Face people={people} uid={uid} />
+          <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
+          {known.has(uid) && <small className="qd-tag"><VenetianMask /> cúmplice</small>}
+          {ready && <Check className="qd-ready" aria-label="Pronto" />}
+          {quem.scored && <b>{score?.possible ? percent(score) + '%' : '-'}</b>}
+        </li>
+      })}
+    </ul>
+  </section>
+}
+
+export function QuemRound(props: AppProps) {
+  const { state, send, connected } = props
+  const quem = state.quem!
+  const round = quem.round!
+  const people = useMemo(() => directory(state), [state])
+  const [veto, setVeto] = useState(false)
+  const step = state.phase === 'reveal' ? round.step! : state.phase
+  const view: View = { ...props, quem, round, people, step }
+  const revealed = !!round.author
+  return <main className={'qd-round qd-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
+    <section className="qd-stage" aria-label="Carta da rodada">
+      {quem.notice && <p className="qd-notice" role="status"><Flag />
+        {quem.notice === 'replaced' ? 'Alguém retirou a carta anterior. A Magna trocou por outra.'
+          : 'Alguém retirou uma carta e não havia outra pra trocar.'}</p>}
+      <div className="qd-meta">
+        <span className={'qd-level qd-' + round.level}>{LEVELS[round.level].name}</span>
+        {round.year && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
+        {round.topic && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
+      </div>
+      <Message people={people} quote={round.quote} author={round.author} year={revealed ? round.year : null}
+        label="Mensagem da rodada" />
+      <Options view={view} />
+      {round.story && round.story.length > 0 && <Story people={people} lines={round.story} gap={round.gap} />}
+    </section>
+    <aside className="qd-side">
+      <Brief view={view} />
+      <Table view={view} />
+      <button className="quiet qd-veto" disabled={!connected} onClick={() => setVeto(true)}>
+        <Flag /> Retirar esta carta
+      </button>
+    </aside>
+    {veto && <Sheet title="Retirar esta carta?" onClose={() => setVeto(false)}>
+      <p>A rodada é anulada e trocada por outra, se houver. A carta sai do baralho e ninguém fica sabendo quem retirou.</p>
+      <div className="actions qd-form-actions">
+        <button className="secondary" onClick={() => setVeto(false)}>Cancelar</button>
+        <button className="primary" onClick={() => {
+          setVeto(false)
+          send({ type: 'quemVeto', roundId: state.roundId })
+        }}><Flag /> Retirar carta</button>
+      </div>
+    </Sheet>}
+  </main>
+}
+
+export function QuemFinal({ state, send, connected }: AppProps) {
+  const quem = state.quem!
+  const people = useMemo(() => directory(state), [state])
+  const scores = Object.entries(quem.scores ?? {}).filter(([, s]) => s.possible > 0)
+    .sort(([, a], [, b]) => percent(b) - percent(a) || b.points - a.points)
+  const place = (s: QuemScore) => scores.findIndex(([, t]) => percent(t) === percent(s)) + 1
+  const { pearl, accused, switched } = quem.awards!
+  const history = quem.history ?? []
+  return <main className="shell final qd-final">
+    <img className="final-crest" src="/quem-logo.webp" alt="" />
+    <div className="overline">Fim de jogo</div>
+    <h1>{quem.scored && scores.length ? 'Placar final' : 'Fim da sessão'}</h1>
+    {!quem.scored && <p className="qd-note">Partida sem placar: tinha gente que já conhecia cartas demais.</p>}
+    {quem.scored && scores.length > 0 && <ol className="qd-ranking">
+      {scores.map(([uid, s]) => <li key={uid} className={place(s) === 1 ? 'first' : ''}>
+        <span className="qd-place">{place(s) === 1 ? <Trophy /> : place(s) + 'º'}</span>
+        <Face people={people} uid={uid} />
+        <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
+        <small>{points(s.points)} de {s.possible}</small>
+        <b>{percent(s)}%</b>
+      </li>)}
+    </ol>}
+    <section className="qd-awards" aria-label="Destaques da partida">
+      {pearl && <div className="qd-award pearl">
+        <h2><Gem /> Pérola da partida</h2>
+        <p className="qd-award-quote">{pearl.quote}</p>
+        <small>{nameOf(people, pearl.author)} · {plural(pearl.pearls, 'voto de pérola', 'votos de pérola')}</small>
+      </div>}
+      {accused && <div className="qd-award">
+        <h2><Sparkles /> Inocente mais acusado</h2>
+        <p className="qd-award-who"><Face people={people} uid={accused.id} />
+          <strong>{accused.id === state.me ? 'Você' : nameOf(people, accused.id)}</strong></p>
+        <small>{plural(accused.votes, 'acusação', 'acusações')} sem culpa</small>
+      </div>}
+      <div className="qd-award">
+        <h2><ArrowLeftRight /> Trocaram a certa pela errada</h2>
+        <p className="qd-award-number">{switched}</p>
+        <small>{switched === 1 ? 'vez em que o debate atrapalhou' : 'vezes em que o debate atrapalhou'}</small>
+      </div>
+    </section>
+    {history.length > 0 && <details className="qd-history">
+      <summary><BookOpen /> Rodadas da partida ({history.length})</summary>
+      <ol>{history.map(h => <li key={h.round}>
+        <p>{h.quote}</p>
+        <small>{nameOf(people, h.author)} · {h.right} de {h.investigators} acertaram{h.pearls ? ' · ' + plural(h.pearls, 'pérola', 'pérolas') : ''}</small>
+      </li>)}</ol>
+    </details>}
+    {isHost(state) ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
+      <RotateCcw /> Jogar de novo
+    </button> : <p className="wait">Aguardando {hostName(state)} pedir revanche</p>}
+  </main>
+}
+

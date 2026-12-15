@@ -22,6 +22,9 @@ import {
   CodenamesInstructions, CodenamesRound, CodenamesSettings, CodenamesTeams,
   STEPS, codenamesLimit,
 } from './Codenames'
+import {
+  QuemDeck, QuemFinal, QuemHero, QuemInstructions, QuemRound, QuemSettings, quemLimit, quemStepLabel,
+} from './QuemDisse'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
@@ -29,6 +32,7 @@ import './style.css'
 import './infiltrado.css'
 import './tribunal.css'
 import './codenames.css'
+import './quemdisse.css'
 import './menu.css'
 
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
@@ -117,9 +121,9 @@ function TribunalTimer({ state }: { state: State }) {
 
 function Header({ state, send, connected }: AppProps) {
   const [modal, setModal] = useState<'rules' | 'stop' | null>(null)
-  const { spy, tribunal, codenames } = state
+  const { spy, tribunal, codenames, quem } = state
   const inGame = !['lobby', 'loading', 'final'].includes(state.phase)
-  const rounds = spy?.rounds ?? tribunal?.rounds ?? codenames?.rounds ?? state.settings.rounds
+  const rounds = spy?.rounds ?? tribunal?.rounds ?? codenames?.rounds ?? quem?.total ?? state.settings.rounds
   const close = () => setModal(null)
   const map = state.settings.location === 'map'
   return <header>
@@ -129,10 +133,11 @@ function Header({ state, send, connected }: AppProps) {
           ? <span className="brand-mark spy-mark"><img src="/infiltrado-logo.webp" alt="" /></span>
           : tribunal
             ? <span className="brand-mark tribunal-mark"><img src="/tribunal-logo.webp" alt="" /></span>
-            : <img className="brand-mark" src={codenames ? '/conexoes-mark.webp' : '/logo-mark.webp'} alt="" />}
+            : <img className="brand-mark" src={codenames ? '/conexoes-mark.webp' : quem ? '/quem-mark.webp' : '/logo-mark.webp'} alt="" />}
         <span className="brand-lockup">
           <strong>{spy ? 'Infiltrado' : tribunal ? <>Tribunal <span>da WG</span></>
-            : codenames ? <>Code<span>names</span></> : <>Time<span>Guessr</span></>}</strong>
+            : codenames ? <>Code<span>names</span></> : quem ? <>Quem disse <span>isso?</span></>
+            : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
       {inGame && <div className="round">
@@ -150,6 +155,7 @@ function Header({ state, send, connected }: AppProps) {
               : <b>{tribunalStageLabel(state.phase, tribunal.stage)}</b>)
             : codenames
               ? <b>{STEPS[state.phase as keyof typeof STEPS]}</b>
+              : quem ? <b>{quemStepLabel(state.phase, quem)}</b>
               : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
@@ -169,7 +175,7 @@ function Header({ state, send, connected }: AppProps) {
     </div>
     {modal === 'rules' && <Modal title="Como jogar" onClose={close}>
       {spy ? <SpyInstructions mode={spy.mode} /> : tribunal ? <TribunalInstructions />
-        : codenames ? <CodenamesInstructions /> : <section className="instructions">
+        : codenames ? <CodenamesInstructions /> : quem ? <QuemInstructions /> : <section className="instructions">
         <div><ImageIcon /><p><b>Procure pistas na foto</b>
           Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
         <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
@@ -195,9 +201,9 @@ function Header({ state, send, connected }: AppProps) {
 }
 
 function Lobby({ state, send, connected, error, invite }: AppProps) {
-  const { players, spy, tribunal, codenames } = state
+  const { players, spy, tribunal, codenames, quem } = state
   const limit = spy ? playerLimit(players) : tribunal ? tribunalPlayerLimit(players)
-    : codenames ? codenamesLimit(players, codenames) : ''
+    : codenames ? codenamesLimit(players, codenames) : quem ? quemLimit(players, quem) : ''
   function spySettings(mode: 'similar' | 'blank', rounds: number) {
     send({ type: 'spySettings', mode, rounds })
   }
@@ -227,8 +233,9 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     send({ type: 'configure', settings: next })
   }
   return <main className={spy ? 'shell lobby spy-lobby' : tribunal ? 'shell lobby tribunal-lobby'
-    : codenames ? 'shell lobby cn-lobby' : 'shell lobby'}>
-    {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : codenames ? <CodenamesHero /> : <section className="hero">
+    : codenames ? 'shell lobby cn-lobby' : quem ? 'shell lobby qd-lobby' : 'shell lobby'}>
+    {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : codenames ? <CodenamesHero /> : quem ? <QuemHero />
+      : <section className="hero">
       <div className="hero-art" aria-hidden="true">
         <img src="/banner.webp" alt="" />
       </div>
@@ -291,6 +298,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
               : 'Sem relógio, no ritmo da call.'}</p>
           </div>
         </fieldset> : codenames ? <CodenamesSettings cn={codenames} send={send} disabled={!host || !connected} />
+        : quem ? <QuemSettings quem={quem} send={send} disabled={!host || !connected} />
         : <fieldset disabled={!host || !connected}>
           <div>
             <h3>Localização</h3>
@@ -320,6 +328,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
           </div>
         </fieldset>}
       </section>
+      {quem?.deck && <QuemDeck state={state} send={send} connected={connected} />}
       <section className="panel roster">
         <h2>Jogadores <span className="count">{players.filter(p => p.online).length}</span></h2>
         {codenames ? <CodenamesTeams state={state} send={send} connected={connected} /> : <div className="players">
@@ -559,8 +568,11 @@ export default function App(props: AppProps) {
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
   const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
   const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)
-  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames' : 'timeguessr'
-  return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames' : state.phase)
+  const quemRound = state.quem?.round && ['silent', 'debate', 'reveal'].includes(state.phase)
+  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames'
+    : state.quem ? 'quemdisse' : 'timeguessr'
+  return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
+    : quemRound ? 'quem' : state.phase)
     + (state.tribunal ? ' game-tribunal' : '')
     + (state.codenames ? ' game-codenames' : '')}>
     <Deadline value={deadline}>
@@ -580,9 +592,10 @@ export default function App(props: AppProps) {
       {spyRound && <SpyRound key={state.roundId} {...props} />}
       {tribunalRound && <TribunalRound key={state.roundId} {...props} />}
       {codenamesRound && <CodenamesRound key={state.roundId} {...props} />}
-      {!state.spy && !state.tribunal && !state.codenames && state.phase === 'reveal' && <Reveal {...props} />}
+      {quemRound && <QuemRound key={state.roundId} {...props} />}
+      {!state.spy && !state.tribunal && !state.codenames && !state.quem && state.phase === 'reveal' && <Reveal {...props} />}
       {state.phase === 'final' && (state.tribunal ? <TribunalFinal {...props} />
-        : state.codenames ? <CodenamesFinal {...props} /> : <Final {...props} />)}
+        : state.codenames ? <CodenamesFinal {...props} /> : state.quem ? <QuemFinal {...props} /> : <Final {...props} />)}
     </Deadline>
   </div>
 }
