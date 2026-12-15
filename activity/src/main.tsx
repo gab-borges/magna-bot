@@ -109,7 +109,7 @@ function play(config: Config, credentials: Credentials) {
           return
         case 'state':
           // Warm up the map during the lobby. The map itself offers a retry on failure.
-          if (message.phase !== 'menu' && !message.spy && !message.tribunal && (!state || state.phase === 'menu')) {
+          if (message.phase !== 'menu' && !message.spy && !message.tribunal && !message.codenames && (!state || state.phase === 'menu')) {
             void loadAtlas().catch(() => {})
           }
           if (!connected) window.setTimeout(ping)

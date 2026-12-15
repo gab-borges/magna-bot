@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, UserPlus, Users } from 'lucide-react'
 import type { AppProps } from './types'
 import Avatar from './Avatar'
+import { TITLE } from './Codenames'
 
 export function Invite({ invite, connected }: Pick<AppProps, 'invite' | 'connected'>) {
   const [error, setError] = useState(false)
@@ -22,6 +23,8 @@ const games = [
     description: 'Dê pistas na call e descubra quem está blefando.' },
   { id: 'tribunal', title: 'Tribunal da WG', cover: '/tribunal-banner.webp', players: '4 a 12 jogadores',
     description: 'Defenda o indefensável no banco dos réus e convença o júri.' },
+  { id: 'codenames', title: TITLE, cover: '/conexoes-banner.webp', players: '4 a 16 jogadores',
+    description: 'Uma palavra de pista, três alvos e o outro time ouvindo tudo.' },
 ] as const
 
 export default function GameMenu({ state, send, connected, invite }: AppProps) {
