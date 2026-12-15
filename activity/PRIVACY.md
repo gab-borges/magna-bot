@@ -1,6 +1,6 @@
 # Magna Games - Privacy Policy
 
-Effective: December 14, 2026
+Effective: December 15, 2026
 
 Magna Games is a free, non-commercial Discord Activity made by a hobbyist
 for a small group of friends. It is maintained in the public repository
@@ -26,9 +26,14 @@ receives secret jury votes. Players see who voted and the final totals.
 Individual choices stay private. In Codenames it assigns teams and roles,
 shows each captain only their own team's targets and receives clues, clicks and
 team choices. Your clicks are visible to your own team. Clues, team choices and
-targets are shown to everyone at the end of each round. Audio settings for
-Tribunal da WG and Codenames stay in your browser's local storage. The Activity
-does not record or process voice chat.
+targets are shown to everyone at the end of each round. In Quem disse isso?
+it receives the cards players suggest: the text of a chat message, who wrote it
+and what came next, as typed by the player who suggests the card. It also
+receives approvals and refusals, guesses, hint requests and reactions. Until a
+card is played, only its sender and the people quoted in it can see it.
+Guesses stay private until the reveal. Audio settings for Tribunal da WG
+and Codenames stay in your browser's local storage. The Activity does not
+record or process voice chat.
 
 ## How we use it
 
@@ -41,6 +46,14 @@ data, show ads, use analytics or tracking, or set cookies.
 - **Rooms, players, words, votes, guesses and scores** are kept only in the server's memory.
   They are discarded about two minutes after everyone leaves a room, or when the
   server restarts. A session lasts at most two hours.
+- **Quem disse isso? deck:** for each Discord server, the server stores the
+  cards players suggest, who suggested each one, who is quoted and who
+  approved it, how often it was answered right or wrong and its reactions, and
+  which players have already seen its answer. So that cards can name people, it
+  also stores the user ID, display name and avatar of everyone who opens the
+  game in that server. This data stays until the card is deleted. A quoted
+  person can refuse a card or withdraw their approval at any time, which takes
+  it out of play, and its sender can delete it.
 - **Access tokens** are used to verify your identity and are not stored.
 - **Photo history:** to avoid repeating photos, the server keeps a list of the
   photos already shown in each Discord server, identified by the Discord server
@@ -67,9 +80,10 @@ data, show ads, use analytics or tracking, or set cookies.
 ## Your choices
 
 You can stop using the Activity at any time and revoke its access in Discord
-under **User Settings > Authorized Apps**. Since we keep no personal data after
-a session ends, there is nothing to delete afterwards. For questions or
-requests, open an issue at
+under **User Settings > Authorized Apps**. Apart from the Quem disse isso?
+deck described above, we keep no personal data after a session ends. To remove
+your name and every card that quotes you from a deck, or for any other
+question or request, open an issue at
 [github.com/gab-borges/magna-bot/issues](https://github.com/gab-borges/magna-bot/issues).
 
 ## Changes

@@ -1,6 +1,6 @@
 # Magna Games
 
-Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**, **Infiltrado**, **Tribunal da WG** ou **Codenames** no menu inicial. Todos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do fim da partida, use **Jogar de novo** para voltar à sala do mesmo jogo.
+Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**, **Infiltrado**, **Tribunal da WG**, **Codenames** ou **Quem disse isso?** no menu inicial. Todos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do fim da partida, use **Jogar de novo** para voltar à sala do mesmo jogo.
 
 ## Infiltrado
 
@@ -27,6 +27,16 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 - Cada alvo do próprio time vale 1 ponto e a interceptação certa vale mais 1, sem pontos negativos. Empate no fim leva a uma rodada extra com outro tabuleiro. Se continuar empatado, os dois times dividem a vitória. O placar final separa pontos de palpites e de interceptações. O botão **Som** no topo controla trilha e efeitos locais.
 - Quem entra no meio assiste sem ver alvos e escolhe o time para a próxima rodada. A reconexão preserva papel, pista e marcas. Se o porta-voz sair, outro investigador assume. Um time com menos de 2 pessoas conectadas pausa a partida até alguém voltar ou entrar.
 
+## Quem disse isso?
+
+- Reúna de 3 a 12 jogadores. O baralho é feito pela WG: em **Indicar uma pérola**, cada pessoa escreve a frase do jeito que foi mandada, quem disse, até 3 nomes que a call levaria a sério, a dificuldade, uma pista opcional e o que veio depois. Antes de enviar, a prévia mostra a carta como a call vai ver na rodada e na revelação.
+- Uma carta só entra em jogo depois que todo mundo que aparece nela aprova. Quem aprova vê a carta inteira. Recusar ou retirar a autorização tira a carta de vez. Quem indicou pode editar, o que pede as aprovações de novo, ou apagar. Ninguém mais vê o conteúdo antes da rodada. Valem só conversas de canais que toda a WG vê, sem DM, desabafo ou briga de verdade.
+- O baralho fica salvo por servidor do Discord e é o mesmo em todas as calls dele. A Magna escolhe até 12 rodadas, 7 por padrão, entre as cartas que têm pelo menos 2 pessoas na call sem saber a resposta. A partida abre com uma carta fácil, deixa uma difícil no meio, guarda uma reviravolta pro final e evita o mesmo autor duas vezes seguidas. Se não houver cartas boas suficientes, a partida fica menor.
+- Cada rodada começa com 15 segundos em silêncio, em que cada um marca um palpite sem ver o dos outros, e segue com 20 segundos de debate na call. O ritmo **Com calma** dá 25 e 45 segundos. Quem não conhece a resposta pode pedir uma pista particular. Quem indicou, aprovou ou já viu a carta joga como cúmplice: pode marcar qualquer nome pra despistar, mas não pontua nela. Os cúmplices só aparecem na revelação.
+- A revelação mostra uma coisa de cada vez: os votos, depois o autor e por fim o resto da conversa. O anfitrião avança para os pontos e para a próxima rodada. Acertar vale 2 pontos, ou 1 com pista. O placar usa a porcentagem dos pontos possíveis de cada um. Se alguém conhecer cartas demais para pontuar em pelo menos metade das rodadas, a partida vai sem placar.
+- Depois da revelação, cada um pode marcar **Pérola**, **Sem graça** ou **Faltou contexto**. Cartas que a call achou sem graça ou confusas voltam para quem indicou. Quem viu uma resposta passa a ser cúmplice dela, então a carta sai das próximas partidas com as mesmas pessoas. No fim, a Magna mostra a pérola da partida, o inocente mais acusado e quantas vezes o debate fez alguém trocar a resposta certa pela errada.
+- Qualquer pessoa pode retirar a carta da rodada sem explicar. A rodada é anulada e trocada por outra, se houver, e a carta sai do baralho. Quem entra no meio assiste e joga a partir da próxima rodada. A reconexão preserva o palpite e a pista.
+
 ## TimeGuessr
 
 1. **Jogo local implementado.** Sala, regras, fotos aleatórias ou diárias, zoom e movimento da imagem, pino no mapa ou país, ano, placar, revelação, pódio e revanche. O primeiro jogador é o anfitrião. O próximo assume se ele sair. Uma sala vazia aguarda cerca de dois minutos por reconexões. O cronômetro da rodada só começa quando todos carregam a foto, ou após 30 segundos. O servidor mantém a foto atual e as duas seguintes em memória, e cada jogador baixa a próxima foto durante a rodada. As fotos são recomprimidas em WebP de até 2560 px, com cerca de metade do tamanho. O placar mostra a latência de cada jogador, o cronômetro de cada um desconta a própria latência, e um palpite feito sem conexão é enviado quando ela volta.
@@ -48,7 +58,7 @@ Para atualizar o cartão, abra a **aplicação existente** no [Developer Portal]
 
 - **Name**: Magna Games
 - **App Icon**: [magna-games.png](public/magna-games.png) (512 × 512). A abertura e o menu usam a [versão WebP](public/magna-games.webp) da mesma arte.
-- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando. No Tribunal da WG, defenda o indefensável no banco dos réus e convença o júri. No Codenames, ligue três palavras com uma pista só e intercepte o outro time.
+- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando. No Tribunal da WG, defenda o indefensável no banco dos réus e convença o júri. No Codenames, ligue três palavras com uma pista só e intercepte o outro time. No Quem disse isso?, adivinhe quem da galera mandou cada pérola do chat.
 
 ## Teste dentro do Discord
 
@@ -100,7 +110,7 @@ Activities não verificadas só abrem em servidores com menos de 25 membros. Par
 ## Desenvolvimento e alternativa opcional
 
 - Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
-- O teste da demo verifica os controles do Infiltrado, do Tribunal da WG e do Codenames em cinco tamanhos de tela, da sala ao encerramento. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
+- O teste da demo verifica os controles do Infiltrado, do Tribunal da WG, do Codenames e do Quem disse isso? em cinco tamanhos de tela, da sala ao encerramento. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
 - A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes de fotos do bot. Para testar manualmente as ruas, use `--streets`. A demo padrão e os testes usam apenas recursos locais. Não publique a demonstração.
 - O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
 
