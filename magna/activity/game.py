@@ -121,6 +121,10 @@ class Room:
     def photo_url(self):
         return self.rounds[self.round - 1]["URL"] if self.photo_token else None
 
+    def media_for(self, token):
+        """The Discord URL behind a picture in a Quem disse isso? conversation, else None."""
+        return self.quem.media_for(token) if self.quem and token else None
+
     def photo_for(self, token):
         """The upstream URL behind the current or the next round's token, else None."""
         if token and token == self.photo_token:

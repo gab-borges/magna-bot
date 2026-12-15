@@ -51,6 +51,18 @@ REPLY_AUTHORS = 10
 AROUND = 15
 BEFORE, AFTER = 7, 5
 CONTEXT_TEXT = 280
+# Pictures, GIFs and link previews shown with a context line, all served by Discord.
+MEDIA_PER_LINE = 3
+MEDIA_WIDTH = 640
+MAX_VIDEO = 12 * 1024 * 1024
+SPOILER = 1 << 3
+IMAGES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
+VIDEOS = ("video/mp4", "video/webm")
+STICKERS = {1: "png", 2: "png", 4: "gif"}  # 3 is Lottie, which a browser can't show as an image
+# A custom emoji becomes a marker in the text: \ue000 index \ue001, an image in "emoji".
+MAX_EMOJI = 20
+MARK = re.compile("[\ue000\ue001]")
+LINK = re.compile(r"(?i)\bhttps?://[^\s<>]+|\bwww\.[^\s<>]+|\bdiscord\.gg/[^\s<>]+")
 
 
 class QuoteError(ValueError):
@@ -68,6 +80,7 @@ class DiscordCard(Card):
     # Filled when the round is dealt: [{who, text, offset}], offset < 0 before the quote.
     context: list = field(default_factory=list)
     context_loaded: bool = False
+    media: dict = field(default_factory=dict)  # token -> Discord URL of a picture in the context
 
 
 def _profile(author):
@@ -111,25 +124,109 @@ def _line(message, channel):
     return text
 
 
+def _short(text, limit):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _link_label(url):
+    """A link as words: its site and the start of its path, never a working address."""
+    bare = re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", url).rstrip("/.,;:!?)")
+    return _short(bare, 40)
+
+
+def _sized(url, width, height):
+    """Ask Discord's media proxy for a smaller copy of a large picture."""
+    if not width or not height or width <= MEDIA_WIDTH or "media.discordapp.net" not in url:
+        return url
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}width={MEDIA_WIDTH}&height={round(height * MEDIA_WIDTH / width)}"
+
+
+def _picture(part, **extra):
+    url = part.get("proxy_url") if isinstance(part, dict) else None
+    if not isinstance(url, str):
+        return None
+    width, height = part.get("width"), part.get("height")
+    return dict(kind="image", url=_sized(url, width, height), width=width, height=height, **extra)
+
+
+def _media(message):
+    """What Discord would show under a message, as items the game can proxy. Text stays out."""
+    items = []
+    for item in message.get("attachments", []):
+        kind, spoiler = item.get("content_type") or "", bool(
+            str(item.get("filename", "")).startswith("SPOILER_") or (item.get("flags") or 0) & SPOILER)
+        if kind in IMAGES:
+            items.append(_picture(item, spoiler=spoiler))
+        elif kind in VIDEOS and (item.get("size") or 0) <= MAX_VIDEO and isinstance(item.get("proxy_url"), str):
+            items.append(dict(kind="video", url=item["proxy_url"], width=item.get("width"),
+                              height=item.get("height"), spoiler=spoiler))
+        else:
+            items.append(dict(kind="file", name=_short(item.get("filename"), 60), spoiler=spoiler))
+    for embed in message.get("embeds", []):
+        kind = embed.get("type")
+        video = embed.get("video") or {}
+        if kind == "gifv" and isinstance(video.get("proxy_url"), str):
+            items.append(dict(kind="gifv", url=video["proxy_url"], width=video.get("width"),
+                              height=video.get("height")))
+        elif kind == "image":
+            items.append(_picture(embed.get("thumbnail") or embed.get("image")))
+        else:
+            description = _short(embed.get("description"), 160)
+            title = _short(embed.get("title") or (embed.get("author") or {}).get("name"), 100)
+            if PRIVATE.search(description):
+                description = ""
+            if PRIVATE.search(title):
+                title = ""
+            site = (embed.get("provider") or {}).get("name") or (_link_label(embed.get("url") or "").split("/")[0])
+            picture = _picture(embed.get("image") or embed.get("thumbnail"))
+            if title or description or picture:
+                items.append(dict(kind="link", site=_short(site, 40), title=title, description=description,
+                                  thumb=picture["url"] if picture else None))
+    for sticker in message.get("sticker_items", []):
+        extension = STICKERS.get(sticker.get("format_type"))
+        if extension and re.fullmatch(r"[0-9]{1,20}", str(sticker.get("id", ""))):
+            items.append(dict(kind="sticker", url=f"https://media.discordapp.net/stickers/{sticker['id']}.{extension}?size=160",
+                              width=160, height=160, name=_short(sticker.get("name"), 40)))
+    return [item for item in items if item][:MEDIA_PER_LINE]
+
+
 def _context_text(message):
-    """A conversation line as people saw it, with mentions as names and without links."""
+    """A conversation line as people saw it, with mentions as names and links as their site."""
     mentions = {m["id"]: _profile(m)["name"] for m in message.get("mentions", []) if isinstance(m.get("id"), str)}
     text = message.get("content") or ""
     text = re.sub(r"<@!?(\d+)>", lambda m: "@" + mentions.get(m.group(1), "alguém"), text)
-    text = re.sub(r"<a?:(\w+):\d+>", r":\1:", text)
-    text = re.sub(r"<[#@&][!&]?\d+>", "#canal", text)
-    text = re.sub(r"(?i)https?://\S+|www\.\S+|discord\.gg/\S+", "[link]", text)
+    text = re.sub(r"<[#@&][!&]?\d+>", "#canal", MARK.sub("", text))
+    emoji = []
+
+    def custom(match):
+        animated, name, key = match.groups()
+        if len(emoji) >= MAX_EMOJI:
+            return f":{name}:"
+        emoji.append(dict(name=name[:32], url=f"https://cdn.discordapp.com/emojis/{key}.{'gif' if animated else 'webp'}?size=96"))
+        return f"\ue000{len(emoji) - 1}\ue001"
+    text = re.sub(r"<(a?):(\w{1,32}):([0-9]{1,20})>", custom, text)
+    media = _media(message)
+    if media and not LINK.sub("", text).strip() and any(m["kind"] != "link" for m in media):
+        text = ""  # a bare GIF or picture link: Discord shows only the picture
+    text = LINK.sub(lambda m: "🔗 " + _link_label(m.group(0)), text)
     if PRIVATE.search(text):
-        return "(mensagem oculta)"
-    if message.get("attachments") or message.get("sticker_items"):
-        text = (text + " [anexo]").strip()
+        return "(mensagem oculta)", [], []
     try:
         text = _clean(text, 10_000, "fala", lines=6)
     except ValueError:
         text = " ".join(text.split())
-    if len(text) > CONTEXT_TEXT:
-        text = text[:CONTEXT_TEXT - 1].rstrip() + "…"
-    return text or "[anexo]"
+    text = _short_lines(text)
+    used = {int(i) for i in re.findall("\ue000([0-9]+)\ue001", text)}
+    return text, media, [item if i in used else None for i, item in enumerate(emoji)]
+
+
+def _short_lines(text):
+    if len(text) <= CONTEXT_TEXT:
+        return text
+    # Never leave half of an emoji marker at the cut.
+    return re.sub("\ue000[0-9]*$", "", text[:CONTEXT_TEXT - 1]).rstrip() + "…"
 
 
 def _words(text):
@@ -408,7 +505,9 @@ class DiscordQuotes:
             who = message["author"]["id"]
             if card.names is not None and who not in card.names:
                 card.names[who] = _profile(message["author"])
-            (before if key < mid else after).append(dict(who=who, text=_context_text(message)))
+            text, media, emoji = _context_text(message)
+            if text or media:
+                (before if key < mid else after).append(dict(who=who, text=text, media=media, emoji=emoji))
         before, after = before[-BEFORE:], after[:AFTER]
         return ([dict(line, offset=i - len(before)) for i, line in enumerate(before)]
                 + [dict(line, offset=i + 1) for i, line in enumerate(after)])

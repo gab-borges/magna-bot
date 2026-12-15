@@ -3,6 +3,7 @@ import asyncio
 import io
 import logging
 import math
+import re
 import secrets
 import time
 from functools import partial
@@ -57,6 +58,30 @@ async def download_photo(session, url):
         return bytes(data), response.content_type
 
 
+MEDIA_HOSTS = re.compile(r"cdn\.discordapp\.com|media\.discordapp\.net|images-ext-[0-9]+\.discordapp\.net")
+MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "video/mp4", "video/webm"}
+MAX_MEDIA = 12 * 1024 * 1024
+# Pictures of the current Quem disse isso? conversations kept in memory per room.
+MEDIA_CACHE = 24
+
+
+async def download_media(session, url):
+    """Only pictures and videos Discord itself serves, for a token of the current round."""
+    target = URL(url)
+    if (target.scheme != "https" or not MEDIA_HOSTS.fullmatch(target.host or "")
+            or target.port != 443 or target.user is not None):
+        raise web.HTTPBadGateway()
+    async with session.get(target, allow_redirects=False, timeout=PHOTO_TIMEOUT) as response:
+        if response.status != 200 or response.content_type not in MEDIA_TYPES:
+            raise web.HTTPBadGateway()
+        data = bytearray()
+        async for chunk in response.content.iter_chunked(65536):
+            data.extend(chunk)
+            if len(data) > MAX_MEDIA:
+                raise web.HTTPBadGateway()
+        return bytes(data), response.content_type
+
+
 def shrink(data, kind):
     """WebP at most PHOTO_SIDE wide, or the original if that is not smaller or not a photo."""
     try:
@@ -91,6 +116,7 @@ class Table:
         self.empty_since = None
         self.session = session
         self.images = {}  # upstream URL -> download task
+        self.media = {}  # Discord URL -> download task, oldest first
         self.downloads = asyncio.Semaphore(1)
         self.writer = asyncio.create_task(self.broadcast())
 
@@ -185,10 +211,29 @@ class Table:
             if not self.clients:
                 self.empty_since = time.monotonic()
 
+    async def media_file(self, url):
+        task = self.media.pop(url, None)
+        if task is None or task.done() and not task.cancelled() and task.exception():
+            task = asyncio.create_task(download_media(self.session, url))
+            task.add_done_callback(_settle)
+        self.media[url] = task  # most recently used last
+        while len(self.media) > MEDIA_CACHE:
+            self.media.pop(next(iter(self.media))).cancel()
+        try:
+            data, kind = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise web.HTTPNotFound() from None
+            raise
+        except (aiohttp.ClientError, TimeoutError, ValueError, web.HTTPBadGateway):
+            raise web.HTTPBadGateway() from None
+        return web.Response(body=data, content_type=kind,
+                            headers={"Cache-Control": "private, max-age=3600, immutable"})
+
     async def close(self):
         self.writer.cancel()
         await asyncio.gather(self.writer, return_exceptions=True)
-        for task in self.images.values():
+        for task in (*self.images.values(), *self.media.values()):
             task.cancel()
         await self.game.close()
 
@@ -271,6 +316,14 @@ class Service:
                 if self.access.mode == "demo" and url in ("/postcard.jpg", "/postcard2.jpg"):
                     raise web.HTTPFound(url)
                 return await table.photo(url)
+        raise web.HTTPNotFound()
+
+    async def media(self, request):
+        token = request.match_info["token"]
+        for table in self.tables.values():
+            url = table.game.media_for(token)
+            if url:
+                return await table.media_file(url)
         raise web.HTTPNotFound()
 
     async def tile(self, request):
@@ -375,6 +428,7 @@ def create_app(cog, access, origin="", dist=DIST, *, streets=True, quotes=None):
     app.router.add_get("/api/config", service.config)
     app.router.add_post("/api/token", service.exchange)
     app.router.add_get("/api/photo/{token}", service.photo)
+    app.router.add_get("/api/media/{token}", service.media)
     app.router.add_get(r"/api/map/{key}/{z:[0-9]{1,2}}/{x:[0-9]{1,6}}/{y:[0-9]{1,6}}.png", service.tile)
     app.router.add_get("/api/ws", service.socket)
     if dist:

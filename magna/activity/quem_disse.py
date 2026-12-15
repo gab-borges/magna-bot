@@ -315,6 +315,15 @@ def _balance(online, chosen, pool, count):
             count.subtract(lost)
 
 
+def _public_media(item):
+    view = {k: v for k, v in item.items() if k not in ("url", "thumb", "urlToken", "thumbToken")}
+    if item.get("urlToken"):
+        view["src"] = "/api/media/" + item["urlToken"]
+    if item.get("thumbToken"):
+        view["thumb"] = "/api/media/" + item["thumbToken"]
+    return view
+
+
 def _ease(card):
     plays = card.stats.get("right", 0) + card.stats.get("wrong", 0)
     rate = card.stats.get("right", 0) / plays if plays else 0.5
@@ -629,6 +638,7 @@ class QuemDisse:
         async def load():
             try:
                 card.context = await room.context(card)
+                self._tokenize(card)
             except Exception:
                 logger.exception("Could not load the context of a card")
                 card.context = []
@@ -644,6 +654,26 @@ class QuemDisse:
                 room.changed()
 
         self._context[card.id] = asyncio.create_task(load())
+
+    @staticmethod
+    def _tokenize(card):
+        """Name each picture by a random token. Players never see where it comes from."""
+        for line in card.context:
+            for item in [*line.get("media", []), *filter(None, line.get("emoji", []))]:
+                for key in ("url", "thumb"):
+                    if item.get(key):
+                        token = secrets.token_urlsafe(18)
+                        card.media[token] = item[key]
+                        item[key + "Token"] = token
+
+    def media_for(self, token):
+        """The Discord URL behind a picture of this round or the next one, else None."""
+        cards = [self.card] + [self.automatic.get(key) for key in self.queue[:1]]
+        for card in cards:
+            media = getattr(card, "media", None)
+            if media and token in media:
+                return media[token]
+        return None
 
     def _before(self):
         """Lines before the current quote, oldest first."""
@@ -956,7 +986,9 @@ class QuemDisse:
             level=self.level, worth=POINTS[self.level],
             levels=sum(len(before) > CONTEXT[level - 1] for level in range(1, len(CONTEXT))),
             stage=PACES[self.pace]["stage"], more=self._more_left(),
-            lines=[dict(line, who=None if hidden and line["who"] == card.author else line["who"])
+            lines=[dict(line, who=None if hidden and line["who"] == card.author else line["who"],
+                        media=[_public_media(item) for item in line.get("media", [])],
+                        emoji=[item and _public_media(item) for item in line.get("emoji", [])])
                    for line in visible],
         )
 

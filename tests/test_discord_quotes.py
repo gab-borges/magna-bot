@@ -225,8 +225,10 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
         client = router(None, {"/channels/45/messages": around})
         lines = await DiscordQuotes("12", ["45"], "dummy").context(client, card)
         self.assertEqual([(line["offset"], line["who"]) for line in lines], [(-3, "b"), (-2, "c"), (-1, "e"), (1, "b")])
-        self.assertEqual(lines[0]["text"], "alguém viu o @caio? manda [link]")
-        self.assertEqual(lines[1]["text"], "eu de novo :pepe: [anexo]")
+        self.assertEqual(lines[0]["text"], "alguém viu o @caio? manda 🔗 example.org")
+        self.assertEqual(lines[1]["text"], "eu de novo \ue0000\ue001")
+        self.assertEqual(lines[1]["emoji"], [dict(name="pepe", url="https://cdn.discordapp.com/emojis/123.webp?size=96")])
+        self.assertEqual(lines[1]["media"], [dict(kind="file", name="", spoiler=False)])
         self.assertEqual(lines[2]["text"], "(mensagem oculta)")
         self.assertEqual(len(lines[3]["text"]), 280)
         self.assertEqual(client.get.call_args.kwargs["params"], dict(around="100", limit=15))
@@ -234,6 +236,74 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
         failing = Mock()
         failing.get.side_effect = [reply_to({}, status=500)]
         self.assertEqual(await DiscordQuotes("12", ["45"], "dummy").context(failing, card), [])
+
+
+class DiscordMediaTests(IsolatedAsyncioTestCase):
+    def test_pictures_gifs_stickers_and_previews_as_discord_shows_them(self):
+        from magna.activity.discord_quotes import _context_text
+        big = dict(content_type="image/png", proxy_url="https://media.discordapp.net/attachments/1/2/a.png?ex=1",
+                   url="https://cdn.discordapp.com/attachments/1/2/a.png", width=1280, height=640, size=9)
+        text, media, _ = _context_text(msg(text="olha isso", attachments=[big, dict(big, filename="SPOILER_b.png")]))
+        self.assertEqual(text, "olha isso")
+        self.assertEqual(media[0], dict(kind="image", url=big["proxy_url"] + "&width=640&height=320",
+                                        width=1280, height=640, spoiler=False))
+        self.assertTrue(media[1]["spoiler"])
+        gif = dict(type="gifv", url="https://tenor.com/view/x", video=dict(
+            proxy_url="https://images-ext-1.discordapp.net/external/v.mp4", width=200, height=100))
+        self.assertEqual(_context_text(msg(text="https://tenor.com/view/x", embeds=[gif]))[:2],
+                         ("", [dict(kind="gifv", url=gif["video"]["proxy_url"], width=200, height=100)]))
+        article = dict(type="article", url="https://news.example/a", title="Título", description="meu cpf é 123.456.789-00",
+                       provider=dict(name="Notícias"), thumbnail=dict(proxy_url="https://images-ext-1.discordapp.net/t.png"))
+        text, media, _ = _context_text(msg(text="leiam https://news.example/a", embeds=[article]))
+        self.assertEqual(text, "leiam 🔗 news.example/a")
+        self.assertEqual(media, [dict(kind="link", site="Notícias", title="Título", description="",
+                                      thumb="https://images-ext-1.discordapp.net/t.png")])
+        stickers = [dict(id="55", name="Gato", format_type=1), dict(id="56", name="Lottie", format_type=3)]
+        self.assertEqual(_context_text(msg(text="", sticker_items=stickers))[1],
+                         [dict(kind="sticker", url="https://media.discordapp.net/stickers/55.png?size=160",
+                               width=160, height=160, name="Gato")])
+        video = dict(content_type="video/mp4", proxy_url="https://media.discordapp.net/v.mp4", size=99 * 2 ** 20)
+        self.assertEqual(_context_text(msg(text="", attachments=[video]))[1][0]["kind"], "file")
+
+    def test_custom_emoji_become_images(self):
+        from magna.activity.discord_quotes import _context_text
+        text, _, emoji = _context_text(msg(text="olha <a:festa:9> isso \ue000 <:chad:12>"))
+        self.assertEqual(text, "olha \ue0000\ue001 isso  \ue0001\ue001")  # a stray marker is dropped
+        self.assertEqual([e["url"] for e in emoji], ["https://cdn.discordapp.com/emojis/9.gif?size=96",
+                                                     "https://cdn.discordapp.com/emojis/12.webp?size=96"])
+        text, _, emoji = _context_text(msg(text="a" * 277 + " <:chad:12>"))
+        self.assertTrue(text.endswith("a…"))
+        self.assertEqual(emoji, [None])
+        many = " ".join(f"<:e{i}:{i}>" for i in range(25))
+        text, _, emoji = _context_text(msg(text=many))
+        self.assertEqual(len(emoji), 20)
+        self.assertIn(":e24:", text)
+
+    async def test_proxy_serves_only_discord_media(self):
+        from aiohttp import web
+        from magna.activity.server import download_media
+        for url in ("http://media.discordapp.net/a.png", "https://example.org/a.png",
+                    "https://media.discordapp.net.evil.org/a.png", "https://user@cdn.discordapp.com/a.png",
+                    "https://images-ext-x.discordapp.net/a.png"):
+            with self.assertRaises(web.HTTPBadGateway):
+                await download_media(Mock(), url)
+        for kind, ok in (("image/gif", True), ("video/mp4", True), ("text/html", False)):
+            response = MagicMock()
+            response.status, response.content_type = 200, kind
+
+            async def chunks(size):
+                yield b"data"
+            response.content.iter_chunked = chunks
+            ctx = MagicMock()
+            ctx.__aenter__.return_value = response
+            client = Mock()
+            client.get.return_value = ctx
+            if ok:
+                self.assertEqual(await download_media(client, "https://images-ext-1.discordapp.net/x"), (b"data", kind))
+                self.assertFalse(client.get.call_args.kwargs["allow_redirects"])
+            else:
+                with self.assertRaises(web.HTTPBadGateway):
+                    await download_media(client, "https://cdn.discordapp.com/x")
 
 
 def quem_words():
@@ -316,6 +386,28 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.game._next(self.room)
         result = self.view()["round"]["result"]
         self.assertEqual((result["c"]["points"], result["d"]["points"]), (4, 2))
+
+    async def test_context_media_is_served_by_round_tokens_only(self):
+        secret = "https://media.discordapp.net/attachments/1/2/a.png?ex=1&hm=assinatura"
+        self.room.context = AsyncMock(return_value=[dict(who="b", text="\ue0000\ue001", offset=-1, media=[
+            dict(kind="image", url=secret, width=10, height=10, spoiler=False)],
+            emoji=[dict(name="chad", url="https://cdn.discordapp.com/emojis/12.webp?size=96"), None])])
+        await self.search()
+        self.send("a", "start")
+        await asyncio.gather(*self.game._context.values())
+        self.game._advance(self.room)
+        item = self.view()["round"]["context"]["lines"][0]["media"][0]
+        self.assertNotIn("assinatura", json.dumps(self.view()))
+        self.assertTrue(item["src"].startswith("/api/media/"))
+        token = item["src"].removeprefix("/api/media/")
+        self.assertEqual(self.room.media_for(token), secret)
+        emoji = self.view()["round"]["context"]["lines"][0]["emoji"]
+        self.assertEqual((emoji[0]["name"], emoji[1]), ("chad", None))
+        self.assertEqual(self.room.media_for(emoji[0]["src"].removeprefix("/api/media/")),
+                         "https://cdn.discordapp.com/emojis/12.webp?size=96")
+        self.assertIsNone(self.room.media_for("outro"))
+        self.send("a", "stop")
+        self.assertIsNone(self.room.media_for(token))
 
     async def test_free_pace_host_shows_more_context(self):
         self.room.context = AsyncMock(return_value=[dict(who="b", text=f"fala {i}", offset=i - 3) for i in range(3)])

@@ -230,8 +230,29 @@ dialog:has(.qd-form-actions) { scroll-padding-bottom: 140px }
   opacity: .82; animation: enter .4s ease-out both;
 }
 .qd-context-line .avatar { width: 28px; height: 28px; font-size: 13px }
+.qd-context-body { display: grid; gap: 6px; justify-items: start; min-width: 0 }
 .qd-context-line p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(13.5px, 1.2vw, 16px) }
-.qd-context-line strong { display: block; color: var(--ink-soft); font: 700 13px var(--display) }
+.qd-context-line strong { display: block; color: var(--ink-soft); font: 700 13px var(--display); margin-bottom: -4px }
+.qd-emoji { display: inline-block; width: 1.375em; height: 1.375em; object-fit: contain; vertical-align: -.3em; margin: 0 .05em }
+.qd-jumbo .qd-emoji { width: 48px; height: 48px; vertical-align: bottom }
+.qd-media { position: relative; max-width: min(100%, 360px); border-radius: 8px; overflow: hidden; background: var(--bg-void) }
+.qd-media img, .qd-media video { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; object-fit: contain }
+.qd-media-sticker img { max-height: 120px }
+.qd-media.spoiler img, .qd-media.spoiler video { filter: blur(28px) brightness(.7) }
+.qd-media.spoiler button {
+  position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); padding: 4px 12px;
+  border-radius: 999px; background: #000c; color: var(--ink); font: 800 12px var(--display); letter-spacing: .06em;
+}
+.qd-embed {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; max-width: min(100%, 420px);
+  padding: 8px 10px; border-radius: 6px; border-left: 3px solid var(--line-brass-strong); background: var(--bg-void);
+}
+.qd-embed small { display: block; color: var(--muted); font-size: 11.5px }
+.qd-embed b { display: block; color: var(--sky, #7FB2FF); font-size: 13.5px; overflow-wrap: anywhere }
+.qd-embed p { font-size: 13px; color: var(--ink-soft) }
+.qd-embed img { width: 64px; height: 64px; object-fit: cover; border-radius: 4px }
+.qd-file { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted) }
+.qd-file svg { width: 14px; height: 14px }
 .qd-context-line.masked { opacity: 1; border-color: var(--line-brass) }
 .qd-context-line.masked strong { color: var(--gold-bright) }
 .qd-meta .qd-context-meter { color: var(--gold-bright) }

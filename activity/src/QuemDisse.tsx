@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowLeftRight, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Eye, FastForward, Flag, Gem,
-  Hourglass, Inbox, Infinity as InfinityIcon, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic, MicOff,
-  Music, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, SkipForward, Sparkles, Trash2, Trophy,
+  Hourglass, ImageOff, Inbox, Infinity as InfinityIcon, LayoutGrid, Lightbulb, Lock, Meh, MessageSquareQuote, Mic, MicOff,
+  Music, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, SkipForward, Sparkles, Trash2, Trophy,
   VenetianMask, Volume2, VolumeX, X,
 } from 'lucide-react'
 import Avatar from './Avatar'
 import Stepper from './Stepper'
 import type {
-  Action, AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
+  Action, AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemEmoji, QuemMedia, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
   QuemScore, QuemStep, State,
 } from './types'
 import {
@@ -420,11 +420,65 @@ function Story({ people, lines, gap }: { people: People; lines: QuemLine[]; gap?
   </section>
 }
 
+// Keeps a picture's shape before it loads, so lines below don't jump.
+function ratio(item: QuemMedia): CSSProperties | undefined {
+  return item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined
+}
+
+function MediaItem({ item }: { item: QuemMedia }) {
+  const [shown, setShown] = useState(!item.spoiler)
+  const [failed, setFailed] = useState(false)
+  if (item.kind === 'file') return <span className="qd-file"><Paperclip /> {item.name || 'Arquivo'}</span>
+  if (item.kind === 'link') {
+    return <div className="qd-embed">
+      <div>
+        {item.site && <small>{item.site}</small>}
+        {item.title && <b>{item.title}</b>}
+        {item.description && <p>{item.description}</p>}
+      </div>
+      {item.thumb && <img src={item.thumb} alt="" loading="lazy" />}
+    </div>
+  }
+  if (!item.src || failed) return <span className="qd-file"><ImageOff /> Mídia indisponível</span>
+  const media = item.kind === 'gifv'
+    ? <video src={item.src} autoPlay loop muted playsInline onError={() => setFailed(true)} style={ratio(item)} />
+    : item.kind === 'video'
+      ? <video src={item.src} controls muted playsInline preload="metadata" onError={() => setFailed(true)} style={ratio(item)} />
+      : <img src={item.src} alt={item.name ?? ''} loading="lazy" onError={() => setFailed(true)} style={ratio(item)} />
+  return <div className={'qd-media qd-media-' + item.kind + (shown ? '' : ' spoiler')}>
+    {media}
+    {!shown && <button type="button" onClick={() => setShown(true)}>Spoiler</button>}
+  </div>
+}
+
+const EMOJI = /\uE000(\d+)\uE001/g
+
+// Text with the server's custom emoji as pictures. Only emoji: shown large, as Discord does.
+function RichText({ text, emoji }: { text: string; emoji?: (QuemEmoji | null)[] }) {
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const match of text.matchAll(EMOJI)) {
+    parts.push(text.slice(last, match.index))
+    const item = emoji?.[Number(match[1])]
+    parts.push(item?.src
+      ? <img key={match.index} className="qd-emoji" src={item.src} alt={`:${item.name}:`} title={`:${item.name}:`} />
+      : item ? `:${item.name}:` : '')
+    last = match.index + match[0].length
+  }
+  parts.push(text.slice(last))
+  const jumbo = last > 0 && !text.replace(EMOJI, '').trim()
+  return <p className={jumbo ? 'qd-jumbo' : undefined}>{parts}</p>
+}
+
 function Conversation({ people, lines, label }: { people: People; lines: QuemContextLine[]; label: string }) {
   return <ol className="qd-context" aria-label={label}>
     {lines.map(line => <li key={line.offset} className={'qd-context-line' + (line.who ? '' : ' masked')}>
       {line.who ? <Face people={people} uid={line.who} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
-      <p><strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}</strong>{line.text}</p>
+      <div className="qd-context-body">
+        <strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}</strong>
+        {line.text && <RichText text={line.text} emoji={line.emoji} />}
+        {line.media?.map((item, i) => <MediaItem key={i} item={item} />)}
+      </div>
     </li>)}
   </ol>
 }
