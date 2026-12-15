@@ -109,6 +109,7 @@ class Room:
         self.phase = "menu"
         self.round = 0
         self.rounds = []
+        self._tokens = []
         self.photo_token = ""
         self.next_token = ""
         self.error = None
@@ -116,6 +117,7 @@ class Room:
         self._timer = None
         self._deadline = None
         self._ready = set()
+        self._next_ready = set()
 
     @property
     def photo_url(self):
@@ -126,11 +128,12 @@ class Room:
         return self.quem.media_for(token) if self.quem and token else None
 
     def photo_for(self, token):
-        """The upstream URL behind the current or the next round's token, else None."""
-        if token and token == self.photo_token:
-            return self.photo_url
-        if token and token == self.next_token:
-            return self.rounds[self.round]["URL"]
+        """The upstream URL behind the current or any upcoming round's token, else None."""
+        if not token or not self.photo_token or self.round < 1:
+            return None
+        for idx in range(self.round - 1, min(len(self._tokens), len(self.rounds))):
+            if self._tokens[idx] == token:
+                return self.rounds[idx]["URL"]
         return None
 
     def join(self, uid, name, avatar):
@@ -169,6 +172,7 @@ class Room:
         else:
             self._check_ready()
             self._check_complete()
+            self._check_next()
         self.changed()
 
     def set_latency(self, uid, value):
@@ -245,6 +249,15 @@ class Room:
                 self._check_ready()
                 self.changed()
             return  # Late or repeated notices change nothing.
+        if action == "next" and self.phase == "reveal":
+            round_id = command.get("roundId")
+            if round_id is not None and round_id != self.photo_token:
+                return  # Late or repeated click from a previous round.
+            if uid not in self._next_ready:
+                self._next_ready.add(uid)
+                self._check_next()
+                self.changed()
+            return
         if action == "guess":
             if self.phase != "playing" or command.get("roundId") != self.photo_token:
                 raise ValueError("Essa rodada já terminou.")
@@ -264,12 +277,6 @@ class Room:
             self.phase = "loading"
             self.error = None
             self._loading = asyncio.create_task(self._load())
-        elif action == "next" and self.phase == "reveal":
-            if self.round == len(self.rounds):
-                self.phase = "final"
-                self.photo_token = ""
-            else:
-                self._begin_round()
         elif (action == "stop" and self.phase in ("loading", "playing", "reveal")
               or action == "rematch" and self.phase == "final"):
             self._lobby()
@@ -300,6 +307,8 @@ class Room:
         self.phase = "lobby"
         self.photo_token = ""
         self.next_token = ""
+        self._tokens = []
+        self._next_ready = set()
         self.rounds = []
         self.round = 0
         self.players = {p.id: Player(p.id, p.name, p.avatar, latency=p.latency)
@@ -329,6 +338,7 @@ class Room:
         self._loading = None
         if rounds:
             self.rounds = rounds[:self.settings["rounds"]]
+            self._tokens = [secrets.token_urlsafe(24) for _ in self.rounds]
             self._begin_round()
         else:
             self._lobby()
@@ -338,15 +348,29 @@ class Room:
     def _begin_round(self):
         self.round += 1
         self.phase = "playing"
-        # Clients learn the next token a round early, to download that photo in advance.
-        self.photo_token = self.next_token or secrets.token_urlsafe(24)
-        self.next_token = secrets.token_urlsafe(24) if self.round < len(self.rounds) else ""
+        # All match tokens are minted at start so clients can cache every upcoming photo during round 1.
+        self.photo_token = self._tokens[self.round - 1]
+        self.next_token = self._tokens[self.round] if self.round < len(self._tokens) else ""
         self.cog.mark_seen(self.scope, self.rounds[self.round - 1])
         for player in self.players.values():
             player.guess = player.result = None
         self._ready = set()
+        self._next_ready = set()
         self._deadline = None
         self._timer = asyncio.get_running_loop().call_later(READY_SECONDS, self._start_clock)
+
+    def _check_next(self):
+        if self.phase == "reveal" and self.host and all(
+            p.id in self._next_ready for p in self.players.values() if p.online
+        ):
+            if self.round == len(self.rounds):
+                self.phase = "final"
+                self.photo_token = ""
+                self.next_token = ""
+                self._tokens = []
+                self._next_ready = set()
+            else:
+                self._begin_round()
 
     def _check_ready(self):
         if self.phase == "playing" and self._deadline is None and all(
@@ -405,6 +429,7 @@ class Room:
             player = self.players[uid]
             player.score += points
             player.result = dict(guess=guess, points=points, km=km, correctCountry=correct)
+        self._next_ready = set()
         self.phase = "reveal"
 
     def snapshot(self, uid):
@@ -433,6 +458,10 @@ class Room:
             state["roundId"] = self.quem.token
             state["remaining"] = self.quem.remaining()
             return state
+        if self.phase in ("playing", "reveal") and self._tokens:
+            upcoming = [f"/api/photo/{t}" for t in self._tokens[self.round:]]
+            if upcoming:
+                state["upcoming"] = upcoming
         if self.phase == "playing" and self._deadline is None:
             online = [p.id for p in self.players.values() if p.online]
             state["waiting"] = dict(ready=sum(uid in self._ready for uid in online), total=len(online))
@@ -444,6 +473,7 @@ class Room:
             photo = self.rounds[self.round - 1]
             country = photo.get("Country", "")
             names = countries.find_all(country)
+            state["nextReady"] = [p.id for p in self.players.values() if p.online and p.id in self._next_ready]
             state["answer"] = dict(
                 year=int(photo["Year"]), point=_point(photo["Location"]),
                 country=" ou ".join(c.name for c in names) or country,

@@ -470,14 +470,46 @@ function Round({ state, send, connected, countries, error }: AppProps) {
   </Board>
 }
 
-// Keep the next photos referenced until they finish downloading into the browser cache.
+// Keep all upcoming match photos downloaded & decoded in memory so round switches are instant.
 const early = new Map<string, HTMLImageElement>()
-function prefetch(src: string) {
-  if (early.has(src)) return
-  const image = new Image()
-  image.src = src
-  early.set(src, image)
-  for (const old of early.keys()) if (early.size > 2) early.delete(old)
+let prefetchGen = 0
+function prefetchAll(urls: string[]) {
+  const gen = ++prefetchGen
+  const pending = urls.filter(src => src && !early.has(src))
+  if (!pending.length) return
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < pending.length && gen === prefetchGen) {
+      const src = pending[cursor++]
+      if (early.has(src)) continue
+      const image = new Image()
+      image.decoding = 'async'
+      image.src = src
+      early.set(src, image)
+      for (const old of early.keys()) {
+        if (early.size > 16) early.delete(old)
+      }
+      await new Promise<void>(resolve => {
+        if (image.complete) {
+          if (typeof image.decode === 'function') image.decode().catch(() => {}).finally(resolve)
+          else resolve()
+          return
+        }
+        const done = () => {
+          if (typeof image.decode === 'function') image.decode().catch(() => {}).finally(resolve)
+          else resolve()
+        }
+        image.addEventListener('load', done, { once: true })
+        image.addEventListener('error', () => { early.delete(src); resolve() }, { once: true })
+      })
+    }
+  }
+  const workers = Math.min(2, pending.length)
+  for (let i = 0; i < workers; i++) void worker()
+}
+function clearPrefetch() {
+  prefetchGen += 1
+  early.clear()
 }
 
 function Scores({ state }: { state: State }) {
@@ -497,9 +529,15 @@ function Scores({ state }: { state: State }) {
 
 function Reveal({ state, send, connected, error }: AppProps) {
   const [advancing, setAdvancing] = useState(false)
+  const nextReady = state.nextReady ?? []
+  const votedNext = nextReady.includes(state.me)
+  const onlineCount = Math.max(1, state.players.filter(p => p.online).length)
   useEffect(() => {
-    if (!connected || error) setAdvancing(false)
-  }, [connected, error])
+    if (!connected || error || votedNext) setAdvancing(false)
+  }, [connected, error, votedNext])
+  useEffect(() => {
+    setAdvancing(false)
+  }, [state.roundId])
   const answer = state.answer!
   const last = state.round === state.settings.rounds
   const myPts = state.players.find(p => p.id === state.me)?.result?.points ?? 0
@@ -532,12 +570,16 @@ function Reveal({ state, send, connected, error }: AppProps) {
         {players.map((p, i) => {
           const result = p.result
           const years = result ? Math.abs(result.guess.year - answer.year) : 0
+          const isNextReady = nextReady.includes(p.id)
           return <div className="player" key={p.id}>
             <span className="pin-avatar" style={{ borderColor: result?.guess.point ? colors[i % colors.length] : 'transparent' }}>
               <Avatar player={p} />
             </span>
             <div>
-              <strong>{p.id === state.me ? 'Você' : p.name}</strong>
+              <strong className="results-name">
+                <span>{p.id === state.me ? 'Você' : p.name}</span>
+                {isNextReady && <Check className="tg-next-ok" aria-label="Pronto para avançar" />}
+              </strong>
               {result ? <>
                 <small>
                   {result.guess.country && result.guess.country + ' · '}
@@ -553,14 +595,20 @@ function Reveal({ state, send, connected, error }: AppProps) {
           </div>
         })}
       </div>
-      {isHost(state) ? <button className="primary" disabled={!connected || advancing}
-        aria-busy={advancing} onClick={() => {
+      <button
+        className={'primary' + (votedNext ? ' saved' : '')}
+        disabled={!connected || advancing || votedNext}
+        aria-busy={advancing}
+        onClick={e => {
           setAdvancing(true)
-          send({ type: 'next' })
-        }}>
-        {advancing ? <><LoaderCircle /> {last ? 'Abrindo pódio…' : 'Carregando rodada…'}</>
-          : <>{last ? 'Ver pódio' : 'Próxima rodada'} <ChevronRight /></>}
-      </button> : <p className="wait">Aguardando {hostName(state)} continuar</p>}
+          burstFromElement(e.currentTarget, { count: 16, colors: ['#FDEAA0', '#6EE7A8', '#FFFFFF'] })
+          send({ type: 'next', roundId: state.roundId })
+        }}
+      >
+        {votedNext ? <><Check /> Pronto ({nextReady.length}/{onlineCount}) - aguardando</> :
+          advancing ? <><LoaderCircle className="spin" /> {last ? 'Abrindo pódio…' : 'Carregando rodada…'}</> :
+          <>{last ? 'Ver pódio' : 'Próxima rodada'}{nextReady.length > 0 && ` (${nextReady.length}/${onlineCount})`} <ChevronRight /></>}
+      </button>
     </section>
   </Board>
 }
@@ -607,9 +655,17 @@ export default function App(props: AppProps) {
   const deadline = useMemo(() => ({
     end: performance.now() + state.remaining - Math.min(latency ?? 0, 5000), paused: !!state.waiting,
   }), [state])
-  // Wait until everyone has this round's photo: the server's upload is shared.
-  const ahead = state.phase === 'reveal' || state.phase === 'playing' && !state.waiting ? state.next : null
-  useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])
+  // Once round 1's photo finishes loading (or during reveal), preload and cache all remaining match photos.
+  const upcomingKey = (state.phase === 'reveal' || (state.phase === 'playing' && !state.waiting))
+    ? (state.upcoming?.length ? state.upcoming : state.next ? [state.next] : []).join('|')
+    : ''
+  useEffect(() => {
+    if (upcomingKey) {
+      prefetchAll(upcomingKey.split('|'))
+    } else if (state.phase === 'menu' || state.phase === 'lobby' || state.phase === 'final') {
+      clearPrefetch()
+    }
+  }, [upcomingKey, state.phase])
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
   const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
   const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)

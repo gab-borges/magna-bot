@@ -24,8 +24,8 @@ DIST = Path(__file__).resolve().parents[2] / "activity" / "dist"
 MAX_PHOTO = 12 * 1024 * 1024
 # The CDN can take 15 s for a large photo here, longer than the session's default.
 PHOTO_TIMEOUT = aiohttp.ClientTimeout(total=60, sock_read=20)
-# The current photo and the next ones stay in memory, downloaded in round order.
-PRELOAD = 3
+# All remaining photos in the match stay warm in memory, downloaded in round order.
+PRELOAD = 15
 # Photos are re-encoded no larger than this: about half the bytes, still sharp when zoomed.
 PHOTO_SIDE = 2560
 PHOTO_QUALITY = 82

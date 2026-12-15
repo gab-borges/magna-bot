@@ -201,8 +201,10 @@ export type State = {
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
   next: string | null // the next round's photo, to download in advance
+  upcoming?: string[] // all remaining rounds' photos, to preload and cache during round 1
   remaining: number // milliseconds at receipt
   waiting?: { ready: number; total: number } // the clock starts once every photo loads
+  nextReady?: string[] // online player IDs who clicked "Próxima rodada" / "Ver pódio"
   mine?: Guess
   answer?: { year: number; country: string; point: Point; description: string }
   error?: string

@@ -24,6 +24,19 @@ export default function Photo({ src, onSettle, cover }: {
   const [view, setView] = useState(initial)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const settledRef = useRef(false)
+  const settle = () => {
+    if (settledRef.current) return
+    settledRef.current = true
+    onSettle?.()
+  }
+  useEffect(() => {
+    settledRef.current = false
+    const img = image.current
+    if (img && img.complete && img.naturalWidth > 0) {
+      settle()
+    }
+  }, [src, attempt])
 
   // Keep the image under the cursor or the midpoint of the two touches.
   function move(by: number, dx = 0, dy = 0, anchor?: Contact) {
@@ -96,7 +109,7 @@ export default function Photo({ src, onSettle, cover }: {
       onPointerMove={drag}
       onLostPointerCapture={e => contacts.current.delete(e.pointerId)}>
       <img key={attempt} ref={image} src={src} alt="Foto da rodada" draggable={false}
-        hidden={failed} onLoad={onSettle} onError={() => { setFailed(true); onSettle?.() }}
+        hidden={failed} onLoad={settle} onError={() => { setFailed(true); settle() }}
         style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})` }} />
     </div>
     {cover ? null : failed ? <div className="photo-error">

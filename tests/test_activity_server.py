@@ -108,6 +108,7 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["host"], "34")
         self.assertEqual(result["players"][0]["score"], 5000)
         await tab.send_json({"type": "next"})
+        await guest.send_json({"type": "next"})
         await self.state(tab, "final")
         self.assertEqual((await self.client.get(game["photo"])).status, 404)
 
@@ -266,8 +267,11 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("immutable", response.headers["Cache-Control"])
             response = await self.client.get(game["photo"])
             self.assertEqual(await response.read(), photo(1)["URL"].encode())
+            self.assertEqual(len(game["upcoming"]), 3)
+            response = await self.client.get(game["upcoming"][2])
+            self.assertEqual(await response.read(), photo(4)["URL"].encode())
             self.assertEqual(requested[:2], [photo(1)["URL"], photo(2)["URL"]])
-            self.assertNotIn(photo(4)["URL"], requested)  # only the next two are kept ahead
+            self.assertEqual(requested, [photo(n)["URL"] for n in range(1, 5)])
             self.assertEqual((await self.client.get("/api/photo/" + "x" * 32)).status, 404)
             await host.close()
 

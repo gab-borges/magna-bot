@@ -111,8 +111,10 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second["score"], 2200 + location_score(haversine(-23.55, -46.63, 0, 0)))
         with self.assertRaises(ValueError):
             self.guess("b")
-        with self.assertRaises(ValueError):
-            room.handle("b", {"type": "next"})
+        # Both online players must confirm "next" before the round advances.
+        room.handle("b", {"type": "next"})
+        self.assertEqual(room.phase, "reveal")
+        self.assertEqual(room.snapshot("a")["nextReady"], ["b"])
         room.handle("a", {"type": "next"})
         self.ready("a", "b")
         self.assertEqual(self.cog.mark_seen.call_args_list, [call("wg", photo(1)), call("wg", photo(2))])
@@ -127,6 +129,8 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.guess("a")
         self.guess("b")
         room.handle("a", {"type": "next"})
+        self.assertEqual(room.phase, "reveal")
+        room.handle("b", {"type": "next"})
         self.assertEqual(room.phase, "final")
         self.assertEqual(room.snapshot("a")["players"][0]["score"], 10000)
         self.assertIsNone(room.photo_url)
@@ -196,6 +200,24 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("waiting", room.snapshot("a"))
         self.guess("a")
         self.assertEqual(room.phase, "reveal")
+
+    async def test_next_waits_for_all_online_and_unblocks_on_leave(self):
+        self.cog.fetch_rounds.return_value = [photo(1), photo(2), photo(3)]
+        await self.start(rounds=3)
+        room = self.room
+        snap = room.snapshot("a")
+        # All upcoming rounds are exposed for round-1 caching.
+        self.assertEqual(len(snap["upcoming"]), 2)
+        self.assertEqual(room.photo_for(snap["upcoming"][0].rsplit("/", 1)[-1]), photo(2)["URL"])
+        self.assertEqual(room.photo_for(snap["upcoming"][1].rsplit("/", 1)[-1]), photo(3)["URL"])
+        self.guess("a")
+        self.guess("b")
+        room.handle("a", {"type": "next", "roundId": room.photo_token})
+        self.assertEqual(room.phase, "reveal")
+        self.assertEqual(room.snapshot("b")["nextReady"], ["a"])
+        room.leave("b")  # remaining online players all clicked next
+        self.assertEqual(room.phase, "playing")
+        self.assertEqual(room.round, 2)
 
     def test_latency_is_shared_only_when_it_clearly_changes(self):
         room = self.room

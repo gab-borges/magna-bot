@@ -616,6 +616,9 @@ header .actions { justify-self: end }
 .results h2 { justify-content: space-between }
 .results h2 small { font: 500 12px "Plus Jakarta Sans Variable", sans-serif; letter-spacing: 0 }
 .results .player { font-size: 15px; gap: 12px; padding-block: 11px }
+.results .results-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100% }
+.results .results-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.results .tg-next-ok { width: 15px; height: 15px; flex: none; color: var(--mint); stroke-width: 3 }
 .results .player small { display: block; margin-top: 2px; white-space: normal; font-weight: 500 }
 .pin-avatar { display: flex; border: 2px solid transparent; border-radius: 50%; padding: 2px }
 .points { text-align: right; white-space: nowrap }
