@@ -11,6 +11,7 @@ from cogs.timeguessr import (
     playable, year_score,
 )
 from magna import countries
+from magna.activity.infiltrado import Infiltrado
 
 logger = logging.getLogger(__name__)
 # The clock starts once every player has the photo, or after this many seconds.
@@ -94,6 +95,7 @@ class Room:
         self.scope = scope
         self.changed = changed
         self.players = {}
+        self.spy = None
         self.host = ""
         self.settings = dict(mode="aleatorio", location="map", seconds=30, rounds=ROUNDS_PER_GAME)
         self.phase = "lobby"
@@ -133,8 +135,11 @@ class Room:
             self.players[uid].online = False
         if self.host == uid:
             self.host = next((p.id for p in self.players.values() if p.online), "")
-        self._check_ready()
-        self._check_complete()
+        if self.spy:
+            self.spy.check_votes(self)
+        else:
+            self._check_ready()
+            self._check_complete()
         self.changed()
 
     def set_latency(self, uid, value):
@@ -151,6 +156,20 @@ class Room:
         if uid not in self.players or not self.players[uid].online:
             raise ValueError("Entre na sala para jogar.")
         action = command.get("type") if isinstance(command, dict) else None
+        if action == "selectGame":
+            game = command.get("game")
+            if uid != self.host or self.phase != "lobby" or game not in ("timeguessr", "infiltrado"):
+                raise ValueError("Só o anfitrião pode trocar o jogo na sala de espera.")
+            self.spy = Infiltrado() if game == "infiltrado" else None
+            self.error = None
+            self.changed()
+            return
+        if self.spy:
+            if not action:
+                raise ValueError("Ação inválida.")
+            self.spy.handle(self, uid, command)
+            self.changed()
+            return
         if action == "ready":
             if (self.phase == "playing" and self._deadline is None and uid not in self._ready
                     and command.get("roundId") == self.photo_token):
@@ -191,6 +210,8 @@ class Room:
         self.changed()
 
     def _lobby(self):
+        if self.spy:
+            self.spy.reset()
         if self._loading:
             self._loading.cancel()
             self._loading = None
@@ -314,6 +335,10 @@ class Room:
                      round=self.round, roundId=self.photo_token, remaining=self._remaining(),
                      photo=f"/api/photo/{self.photo_token}" if self.photo_token else None,
                      next=f"/api/photo/{self.next_token}" if self.next_token else None)
+        if self.spy:
+            state["spy"] = self.spy.snapshot(uid, self.phase)
+            state["roundId"] = self.spy.token
+            return state
         if self.phase == "playing" and self._deadline is None:
             online = [p.id for p in self.players.values() if p.online]
             state["waiting"] = dict(ready=sum(uid in self._ready for uid in online), total=len(online))

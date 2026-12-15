@@ -108,6 +108,50 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         await self.state(tab, "final")
         self.assertEqual((await self.client.get(game["photo"])).status, 404)
 
+    async def test_infiltrado_three_separate_views_and_return_to_timeguessr(self):
+        clients = {}
+        for uid in (34, 35, 36):
+            ws = await self.connect(ticket=await self.invite(uid))
+            self.assertEqual((await ws.receive_json(timeout=2))["type"], "session")
+            await self.state(ws, "lobby")
+            clients[str(uid)] = ws
+        host = clients["34"]
+        await host.send_json(dict(type="selectGame", game="infiltrado"))
+        await host.send_json(dict(type="spySettings", rounds=1, mode="similar"))
+        await host.send_json(dict(type="start"))
+        states = {uid: await self.state(ws, "clues") for uid, ws in clients.items()}
+        token = states["34"]["roundId"]
+        words = [state["spy"]["word"] for state in states.values()]
+        self.assertEqual(len(set(words)), 2)
+        for state in states.values():
+            self.assertNotIn("result", state["spy"])
+            self.assertIsNone(state["photo"])
+            self.assertIsNone(state["next"])
+            self.assertEqual(state["roundId"], token)
+        for uid in states["34"]["spy"]["order"]:
+            await clients[uid].send_json(dict(type="clue", speaker=uid, roundId=token))
+            # Different sockets can arrive in any order. Await each turn before sending the next.
+            if uid != states["34"]["spy"]["order"][-1]:
+                await self.state(host, "clues")
+        for ws in clients.values():
+            await self.state(ws, "vote")
+        for uid, target in zip(clients, ("35", "36", "34")):
+            await clients[uid].send_json(dict(type="vote", target=target, roundId=token))
+        for ws in clients.values():
+            spy = (await self.state(ws, "reveal"))["spy"]
+            self.assertTrue(spy["result"]["tie"])
+            self.assertNotIn("myVote", spy)
+            self.assertNotIn("ballots", spy["result"])
+        await host.send_json(dict(type="next", roundId=token))
+        await self.state(host, "final")
+        await host.send_json(dict(type="rematch"))
+        await self.state(host, "lobby")
+        await host.send_json(dict(type="selectGame", game="timeguessr"))
+        lobby = await self.state(host, "lobby")
+        self.assertNotIn("spy", lobby)
+        self.assertEqual(len(lobby["players"]), 3)
+        self.source.fetch_rounds.assert_not_called()
+
     async def test_photos_download_ahead_in_round_order(self):
         self.source.fetch_rounds.return_value = [photo(n) for n in range(1, 5)]
         requested = []
