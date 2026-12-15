@@ -28,8 +28,9 @@ async function checkLayout(page, scene) {
         for (const el of controls) {
           el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
           const rect = el.getBoundingClientRect()
-          if (!rect.width || !rect.height || rect.left < 0 || rect.right > innerWidth ||
-              rect.top < 0 || rect.bottom > innerHeight) return 'unreachable control ' + label(el)
+          // Scrolling snaps to whole pixels, so a control lined up with an edge can overhang it by a fraction.
+          if (!rect.width || !rect.height || rect.left < -1 || rect.right > innerWidth + 1 ||
+              rect.top < -1 || rect.bottom > innerHeight + 1) return 'unreachable control ' + label(el)
           const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
           if (!hit || !el.contains(hit)) return 'covered control ' + label(el)
         }
@@ -42,7 +43,7 @@ async function checkLayout(page, scene) {
         const dialog = document.querySelector('dialog[open]')
         if (dialog) {
           const box = dialog.getBoundingClientRect()
-          if (box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) return 'dialog outside the window'
+          if (box.top < -1 || box.bottom > innerHeight + 1 || box.left < -1 || box.right > innerWidth + 1) return 'dialog outside the window'
         }
         window.scrollTo(0, 0)
         return null
