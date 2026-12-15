@@ -157,6 +157,93 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(lobby["players"]), 3)
         self.source.fetch_rounds.assert_not_called()
 
+    async def test_tribunal_four_players_full_round_and_return_to_menu(self):
+        async def wait_stage(ws, expected):
+            async with asyncio.timeout(2):
+                while True:
+                    msg = await ws.receive_json()
+                    self.assertEqual(msg["type"], "state")
+                    if msg["phase"] == "trial" and msg["tribunal"]["stage"] == expected:
+                        return msg
+
+        clients = {}
+        for uid in (34, 35, 36, 37):
+            ws = await self.connect(ticket=await self.invite(uid))
+            self.assertEqual((await ws.receive_json(timeout=2))["type"], "session")
+            await self.state(ws, "menu")
+            clients[str(uid)] = ws
+        host = clients["34"]
+        await host.send_json(dict(type="selectGame", game="tribunal"))
+        await self.state(host, "lobby")
+        await host.send_json(dict(type="tribunalSettings", rounds=1, twists=True, timed=True))
+        await host.send_json(dict(type="start"))
+
+        states = {uid: await wait_stage(ws, "prep") for uid, ws in clients.items()}
+        token = states["34"]["roundId"]
+        roles = states["34"]["tribunal"]["roles"]
+        self.assertEqual(len(roles["jury"]), 1)
+        seen_roles = {state["tribunal"]["secret"]["role"] for state in states.values()}
+        self.assertEqual(seen_roles, {"prosecutor", "defendant", "defense", "jury"})
+        for state in states.values():
+            self.assertIsNone(state["photo"])
+            self.assertIsNone(state["next"])
+            self.assertEqual(state["remaining"], 0)
+            self.assertEqual(state["tribunal"]["stageSeconds"], 0)
+            self.assertTrue(state["tribunal"]["case"]["defendantRole"])
+            self.assertTrue(state["tribunal"]["case"]["charge"])
+            self.assertNotIn("twist", state["tribunal"])
+            self.assertNotIn("revealedCards", state["tribunal"])
+
+        await clients[roles["prosecutor"]].send_json(dict(type="tribunalReady", roundId=token))
+        ready_state = await wait_stage(host, "prep")
+        self.assertEqual(ready_state["tribunal"]["ready"], [roles["prosecutor"]])
+
+        # Walk through all stages using host/speaker permissions
+        await host.send_json(dict(type="tribunalAdvance", roundId=token, stage="prep"))
+        pros_state = await wait_stage(host, "prosecution")
+        self.assertGreater(pros_state["remaining"], 0)
+        self.assertEqual(pros_state["tribunal"]["stageSeconds"], 90)
+        await clients[roles["prosecutor"]].send_json(dict(type="tribunalAdvance", roundId=token, stage="prosecution"))
+        await wait_stage(host, "defendant")
+        await clients[roles["defendant"]].send_json(dict(type="tribunalAdvance", roundId=token, stage="defendant"))
+        await wait_stage(host, "defense")
+        await clients[roles["defense"]].send_json(dict(type="tribunalAdvance", roundId=token, stage="defense"))
+        await wait_stage(host, "interrogation")
+        await host.send_json(dict(type="tribunalAdvance", roundId=token, stage="interrogation"))
+        twist_state = await wait_stage(host, "twist_prosecution")
+        self.assertTrue(twist_state["tribunal"]["twist"])
+        await clients[roles["prosecutor"]].send_json(
+            dict(type="tribunalAdvance", roundId=token, stage="twist_prosecution")
+        )
+        await wait_stage(host, "twist_defense")
+        await clients[roles["defense"]].send_json(dict(type="tribunalAdvance", roundId=token, stage="twist_defense"))
+
+        vote_states = {uid: await self.state(ws, "verdict_vote") for uid, ws in clients.items()}
+        juror = roles["jury"][0]
+        self.assertIsNone(vote_states[juror]["tribunal"]["myVote"])
+        self.assertNotIn("myVote", vote_states[roles["prosecutor"]]["tribunal"])
+        self.assertIn("revealedCards", vote_states[juror]["tribunal"])
+
+        await clients[juror].send_json(dict(type="tribunalVote", roundId=token, verdict="guilty"))
+        for ws in clients.values():
+            reveal = (await self.state(ws, "reveal"))["tribunal"]
+            self.assertTrue(reveal["verdict"]["convicted"])
+            self.assertEqual(reveal["verdict"]["winners"], [roles["prosecutor"]])
+            self.assertTrue(reveal["verdict"]["sentence"])
+            self.assertNotIn("myVote", reveal)
+
+        await host.send_json(dict(type="next", roundId=token))
+        final = await self.state(host, "final")
+        self.assertEqual(len(final["tribunal"]["history"]), 1)
+
+        # Host returns directly to menu from final
+        await host.send_json(dict(type="openMenu"))
+        for ws in clients.values():
+            menu = await self.state(ws, "menu")
+            self.assertNotIn("tribunal", menu)
+            self.assertTrue(all(p["score"] == 0 for p in menu["players"]))
+        self.source.fetch_rounds.assert_not_called()
+
     async def test_photos_download_ahead_in_round_order(self):
         self.source.fetch_rounds.return_value = [photo(n) for n in range(1, 5)]
         requested = []
