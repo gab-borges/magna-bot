@@ -18,7 +18,7 @@ export function Invite({ invite, connected }: Pick<AppProps, 'invite' | 'connect
 }
 
 const games = [
-  { id: 'timeguessr', title: 'TimeGuessr', cover: '/logo.webp', players: 'Solo ou em grupo',
+  { id: 'timeguessr', title: 'TimeGuessr', cover: '/timeguessr-banner.webp', players: 'Solo ou em grupo',
     description: 'Descubra onde e em que ano a foto foi tirada.' },
   { id: 'infiltrado', title: 'Infiltrado', cover: '/infiltrado-banner.webp', players: '3 a 12 jogadores',
     description: 'Dê pistas na call e descubra quem está blefando.' },

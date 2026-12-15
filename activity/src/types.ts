@@ -152,7 +152,7 @@ export type QuemHistory = {
   round: number; quote: string; author: string; right: number; investigators: number; pearls: number
 }
 export type Quem = {
-  rounds: number; pace: 'normal' | 'relaxed'; seconds: { silent: number; debate: number }
+  rounds: number; pace: 'normal' | 'relaxed' | 'free'; seconds: { silent: number; debate: number }
   total: number; scored: boolean; notice: 'replaced' | 'dropped' | null
   people: Record<string, QuemPerson> // everyone named in what this player sees
   deck?: {
@@ -205,7 +205,7 @@ export type Action =
   | { type: 'quemCard'; card: QuemDraft; id?: string }
   | { type: 'quemDelete' | 'quemApprove' | 'quemRefuse'; id: string }
   | { type: 'quemMark'; option: string; roundId: string }
-  | { type: 'quemConfirm' | 'quemHint' | 'quemVeto'; roundId: string }
+  | { type: 'quemConfirm' | 'quemHint' | 'quemVeto' | 'quemAdvance'; roundId: string }
   | { type: 'quemReact'; kind: QuemReaction | null; roundId: string }
   | { type: 'start' | 'stop' | 'next' | 'rematch'; roundId?: string }
   | { type: 'guess'; guess: Guess; roundId: string }

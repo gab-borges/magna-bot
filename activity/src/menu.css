@@ -10,7 +10,7 @@
   border: 2px solid var(--gold-mid); border-radius: 50%;
   box-shadow: 0 4px 16px #050e22aa, 0 0 20px #a365e33d;
 }
-.games-mark img { display: block; width: 250%; transform: translate(-30%, -18%) }
+.games-mark img { display: block; width: 100%; height: 100%; object-fit: cover }
 .splash { min-height: 100dvh }
 .games-cover {
   display: block; width: min(68vw, 46dvh, 340px); aspect-ratio: 1;
@@ -61,7 +61,10 @@
   overflow: hidden; background: var(--tone);
 }
 .tile-art img { position: absolute; display: block; width: 100% }
-.timeguessr .tile-art img { width: 108%; left: -4%; top: 50%; transform: translateY(-28%) }
+.timeguessr .tile-art img {
+  inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 72% 36%;
+}
 .infiltrado .tile-art img { right: 0; width: 165%; top: 50%; transform: translateY(-42%) }
 .tribunal .tile-art img {
   inset: 0; width: 100%; height: 100%;
@@ -116,7 +119,6 @@
   .menu-prompt { margin-top: 4px; font-size: 13px }
   .game-grid { gap: 10px }
   .tile-art { height: min(17vw, 27dvh) }
-  .timeguessr .tile-art img { transform: translateY(-34%) }
   .tile-info { padding: 8px 12px 11px; gap: 3px }
   .tile-info strong { font-size: clamp(14px, 2vw, 20px) }
   .tile-arrow { bottom: 9px; right: 9px; width: 24px }
@@ -149,7 +151,7 @@
   .menu-prompt { margin-top: 4px; font-size: 13px }
   .game-tile { flex-direction: row; min-height: clamp(92px, 15.8dvh, 146px) }
   .tile-art { position: absolute; inset: 0 0 0 auto; width: 44%; height: 100%; mask-image: linear-gradient(90deg, transparent, #000 30%) }
-  .timeguessr .tile-art img { width: auto; height: 190%; top: 0; left: 54%; transform: translateX(-50%) }
+  .timeguessr .tile-art img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 74% 36% }
   .infiltrado .tile-art img { top: 50%; right: 46%; width: auto; height: 148%; transform: translate(25%, -43%) }
   .tribunal .tile-art img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 32% }
   .codenames .tile-art img { top: 50%; right: 0; width: auto; height: 150%; transform: translate(12%, -42%) }

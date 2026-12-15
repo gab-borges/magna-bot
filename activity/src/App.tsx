@@ -11,7 +11,7 @@ import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
 import Stepper from './Stepper'
-import { SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
+import { SpyAudioControl, SpyAudioSync, SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
 import {
   TribunalAudioControl, TribunalAudioSync, TribunalFinal, TribunalHero,
   TribunalInstructions, TribunalRound, tribunalPlayerLimit, tribunalStageLabel,
@@ -23,12 +23,18 @@ import {
   STEPS, codenamesLimit,
 } from './Codenames'
 import {
-  QuemDeck, QuemFinal, QuemHero, QuemInstructions, QuemRound, QuemSettings, quemLimit, quemStepLabel,
+  QuemAudioControl, QuemAudioSync, QuemDeck, QuemFinal, QuemHero, QuemInstructions,
+  QuemRound, QuemSettings, quemLimit, quemStepLabel,
 } from './QuemDisse'
+import {
+  TimeGuessrAudioControl, TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
+  TimeGuessrRevealScore, eraLabel, playTimeGuessrConfirm, playTimeGuessrPin, playTimeGuessrTick,
+} from './TimeGuessr'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
+import './timeguessr.css'
 import './infiltrado.css'
 import './tribunal.css'
 import './codenames.css'
@@ -148,7 +154,7 @@ function Header({ state, send, connected }: AppProps) {
             <i key={i} className={i < state.round ? 'lit' : ''} />)}
         </div>
         {state.phase === 'playing'
-          ? <Timer state={state} />
+          ? <Timer state={state} onUrgentTick={playTimeGuessrTick} />
           : tribunal
             ? (state.phase === 'trial' && tribunal.stage !== 'prep' && tribunal.timed && tribunal.stageSeconds > 0
               ? <TribunalTimer state={state} />
@@ -163,8 +169,11 @@ function Header({ state, send, connected }: AppProps) {
           <button className="quiet change-game" aria-label="Trocar jogo" title="Trocar jogo" disabled={!connected} onClick={() => send({type: 'openMenu'})}>
             <LayoutGrid /><span>Trocar jogo</span>
           </button>}
+        {!spy && !tribunal && !codenames && !quem && <TimeGuessrAudioControl />}
+        {spy && <SpyAudioControl />}
         {tribunal && <TribunalAudioControl />}
         {codenames && <CodenamesAudioControl />}
+        {quem && <QuemAudioControl />}
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
           <CircleHelp /><span>Como jogar</span>
         </button>
@@ -235,19 +244,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
   return <main className={spy ? 'shell lobby spy-lobby' : tribunal ? 'shell lobby tribunal-lobby'
     : codenames ? 'shell lobby cn-lobby' : quem ? 'shell lobby qd-lobby' : 'shell lobby'}>
     {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : codenames ? <CodenamesHero /> : quem ? <QuemHero />
-      : <section className="hero">
-      <div className="hero-art" aria-hidden="true">
-        <img src="/banner.webp" alt="" />
-      </div>
-      <div className="hero-copy">
-        <div className="overline">Sala de espera</div>
-        <h1>Time<span>Guessr</span></h1>
-        <p>Descubra onde e em que ano cada foto foi tirada.</p>
-        <div className="hero-eras" aria-hidden="true">
-          <span>1880</span><i>·</i><span>1930</span><i>·</i><span>1970</span><i>·</i><span>2000</span><i>·</i><span>2026</span>
-        </div>
-      </div>
-    </section>}
+      : <TimeGuessrHero />}
     <div className="lobby-grid">
       <section className="panel rules">
         <h2>Regras da partida</h2>
@@ -402,7 +399,7 @@ function Round({ state, send, connected, countries, error }: AppProps) {
   useEffect(() => { if (connected && pending) send({ type: 'guess', roundId, guess: sent! }) }, [connected])
   useEffect(() => { if (error) setSent(undefined) }, [error])
   const valid = map ? !!point : !!country.trim()
-  return <Board map={map ? { point, onSelect: setPoint, mapKey: state.mapKey } : undefined} photo={
+  return <Board map={map ? { point, onSelect: p => { playTimeGuessrPin(); setPoint(p) }, mapKey: state.mapKey } : undefined} photo={
     <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
       <LoaderCircle />
       <strong>Carregando a foto para todos</strong>
@@ -412,6 +409,7 @@ function Round({ state, send, connected, countries, error }: AppProps) {
     <form className="guesses" onSubmit={e => {
       e.preventDefault()
       if (valid && !saved && !pending) {
+        playTimeGuessrConfirm()
         setSent(current)
         send({ type: 'guess', roundId, guess: current })
       }
@@ -429,7 +427,10 @@ function Round({ state, send, connected, countries, error }: AppProps) {
       </div>
       <div className="year">
         <div className="row">
-          <h2>Ano da foto</h2>
+          <div className="tg-year-head">
+            <h2>Ano da foto</h2>
+            <span className="tg-era-pill">{eraLabel(year)}</span>
+          </div>
           <Stepper name="ano" value={year} min={1800} max={lastYear} onChange={setYear} />
         </div>
         <input type="range" min="1800" max={lastYear} value={year} aria-label="Linha do tempo"
@@ -440,6 +441,7 @@ function Round({ state, send, connected, countries, error }: AppProps) {
             <small key={n} style={{ left: (n - 1800) / (lastYear - 1800) * 100 + '%' }}>{n}</small>)}
         </div>
       </div>
+      <TimeGuessrReadiness valid={valid} saved={saved} map={map} waiting={!!state.waiting} />
       <button className={'primary' + (saved ? ' saved' : '')} disabled={!valid || saved || pending || !!state.waiting}>
         {saved ? <> <Check /> Palpite confirmado </> :
           pending ? <> <LoaderCircle className="spin" /> {connected ? 'Enviando palpite…' : 'Enviando ao reconectar…'} </> :
@@ -504,11 +506,14 @@ function Reveal({ state, send, connected, error }: AppProps) {
             </span>
             <div>
               <strong>{p.id === state.me ? 'Você' : p.name}</strong>
-              {result ? <small>
-                {result.guess.country && result.guess.country + ' · '}
-                {result.guess.year} ({years ? (result.guess.year > answer.year ? '+' : '-') + years : 'exato'})
-                {result.correctCountry ? ' · País certo' : result.km !== null && ' · ' + distance(result.km)}
-              </small> : <small>Sem palpite</small>}
+              {result ? <>
+                <small>
+                  {result.guess.country && result.guess.country + ' · '}
+                  {result.guess.year} ({years ? (result.guess.year > answer.year ? '+' : '-') + years : 'exato'})
+                  {result.correctCountry ? ' · País certo' : result.km !== null && ' · ' + distance(result.km)}
+                </small>
+                <TimeGuessrRevealScore result={result} answerYear={answer.year} />
+              </> : <small>Sem palpite</small>}
             </div>
             <div className="points">
               <b>+{format(result?.points ?? 0)}</b><small>{scoreLabel(p.score)}</small>
@@ -549,9 +554,14 @@ function Final({ state, send, connected }: AppProps) {
         {place(p)}º <Avatar player={p} /><strong>{p.name}</strong><b>{scoreLabel(p.score)}</b>
       </div>)}
     </div>}
-    {isHost(state) ? <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
-      <RotateCcw /> Jogar de novo
-    </button> : <p className="wait">Aguardando {hostName(state)} pedir revanche</p>}
+    {isHost(state) ? <div className="final-actions">
+      <button className="primary" disabled={!connected} onClick={() => send({ type: 'rematch' })}>
+        <RotateCcw /> Jogar de novo
+      </button>
+      <button className="secondary" disabled={!connected} onClick={() => send({ type: 'openMenu' })}>
+        <LayoutGrid /> Trocar jogo
+      </button>
+    </div> : <p className="wait">Aguardando {hostName(state)} pedir revanche</p>}
   </main>
 }
 
@@ -571,13 +581,20 @@ export default function App(props: AppProps) {
   const quemRound = state.quem?.round && ['silent', 'debate', 'reveal'].includes(state.phase)
   const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames'
     : state.quem ? 'quemdisse' : 'timeguessr'
+  const isTimeGuessr = gameKey === 'timeguessr' && state.phase !== 'menu'
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
     : quemRound ? 'quem' : state.phase)
+    + (isTimeGuessr ? ' game-timeguessr' : '')
+    + (state.spy ? ' game-infiltrado' : '')
     + (state.tribunal ? ' game-tribunal' : '')
-    + (state.codenames ? ' game-codenames' : '')}>
+    + (state.codenames ? ' game-codenames' : '')
+    + (state.quem ? ' game-quem' : '')}>
     <Deadline value={deadline}>
+      {isTimeGuessr && <TimeGuessrAudioSync state={state} />}
+      {state.spy && <SpyAudioSync state={state} />}
       {state.tribunal && <TribunalAudioSync state={state} />}
       {state.codenames && <CodenamesAudioSync state={state} />}
+      {state.quem && <QuemAudioSync state={state} />}
       {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + gameKey} {...props} />}
       {message && <div role="alert">{message}</div>}
       {state.phase === 'lobby' && <Lobby key={gameKey} {...props} />}
