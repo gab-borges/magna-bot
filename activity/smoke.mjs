@@ -34,6 +34,29 @@ async function pin(page) {
   await page.locator('.leaflet-container').click()
   await page.getByText('Confirmar palpite').click()
 }
+// The host's "Encerrar a partida?" dialog keeps both buttons inside it, with no horizontal scrolling.
+async function checkStopDialog(page) {
+  const original = page.viewportSize()
+  await page.getByRole('button', {name: 'Encerrar partida', exact: true}).click()
+  const dialog = page.locator('dialog[open]')
+  await dialog.getByRole('button', {name: 'Encerrar', exact: true}).waitFor()
+  for (const [width, height] of [[1280, 800], [840, 480], [640, 360], [390, 844], [320, 568]]) {
+    await page.setViewportSize({width, height})
+    const problem = await dialog.evaluate(el => {
+      if (el.scrollWidth > el.clientWidth) return 'horizontal overflow (' + el.scrollWidth + ' > ' + el.clientWidth + ')'
+      const box = el.getBoundingClientRect()
+      for (const button of el.querySelectorAll('.actions button')) {
+        const rect = button.getBoundingClientRect()
+        if (rect.left < box.left - 1 || rect.right > box.right + 1) return 'button outside the dialog: ' + button.textContent
+      }
+      return null
+    })
+    assert.equal(problem, null, 'Stop dialog at ' + width + 'x' + height + ': ' + problem)
+  }
+  await page.setViewportSize(original)
+  await dialog.getByRole('button', {name: 'Cancelar'}).click()
+  await dialog.waitFor({state: 'detached'})
+}
 try {
   await testEmbedded(browser)
   const host = await player('Bia', 1280, 800)
@@ -65,6 +88,7 @@ try {
   await host.getByText('Ver pódio').waitFor()
   await checkBoard(host)
   await snapshot(host, 'resposta')
+  await checkStopDialog(host)
   await host.getByText('Ver pódio').click()
   await guest.getByText('Placar final').waitFor()
   await snapshot(host, 'podio')

@@ -710,6 +710,9 @@ dialog {
 }
 dialog::backdrop { background: rgba(5, 12, 22, 0.78); backdrop-filter: blur(4px) }
 .dialog-inner { padding: var(--pad); display: flex; flex-direction: column; gap: 20px }
+/* The CTAs are full width and never shrink. In a dialog button row they share the line and stack when it is too narrow. */
+dialog .actions { flex-wrap: wrap; gap: 10px }
+dialog .actions > :is(.primary, .secondary) { flex: 1 1 120px }
 .instructions { display: grid; gap: 16px }
 .instructions div { display: flex; align-items: baseline; gap: 12px }
 .instructions svg { color: var(--gold-bright); transform: translateY(3px) }
