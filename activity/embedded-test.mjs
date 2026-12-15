@@ -63,7 +63,7 @@ export async function testEmbedded(browser, base = 'http://127.0.0.1:8787') {
       await document.fonts.ready
       await Promise.all([...root.querySelectorAll('img')].map(img => img.decode()))
       const games = [...root.querySelectorAll('.game-tile')]
-      return document.documentElement.scrollWidth <= innerWidth && games.length === 2 &&
+      return document.documentElement.scrollWidth <= innerWidth && games.length === 3 &&
         games.every(game => {
           const box = game.getBoundingClientRect()
           return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight &&
