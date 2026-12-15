@@ -11,6 +11,7 @@ from cogs.timeguessr import (
     playable, year_score,
 )
 from magna import countries
+from magna.activity.codenames import Codenames
 from magna.activity.infiltrado import Infiltrado
 from magna.activity.tribunal import Tribunal
 
@@ -98,6 +99,7 @@ class Room:
         self.players = {}
         self.spy = None
         self.tribunal = None
+        self.codenames = None
         self.host = ""
         self.settings = dict(mode="aleatorio", location="map", seconds=30, rounds=ROUNDS_PER_GAME)
         self.phase = "menu"
@@ -128,6 +130,8 @@ class Room:
         player.name, player.avatar, player.online = name, avatar, True
         if not self.host:
             self.host = uid
+        if self.codenames:
+            self.codenames.update(self)
         self.changed()
 
     def leave(self, uid):
@@ -137,6 +141,7 @@ class Room:
                 self.phase = "menu"
                 self.spy = None
                 self.tribunal = None
+                self.codenames = None
                 self.error = None
         else:
             self.players[uid].online = False
@@ -146,6 +151,8 @@ class Room:
             self.spy.check_votes(self)
         elif self.tribunal:
             self.tribunal.check_votes(self)
+        elif self.codenames:
+            self.codenames.update(self)
         else:
             self._check_ready()
             self._check_complete()
@@ -173,16 +180,18 @@ class Room:
             self.phase = "menu"
             self.spy = None
             self.tribunal = None
+            self.codenames = None
             self.error = None
             self.changed()
             return
         if action == "selectGame":
             game = command.get("game")
-            if uid != self.host or self.phase != "menu" or game not in ("timeguessr", "infiltrado", "tribunal"):
+            if uid != self.host or self.phase != "menu" or game not in ("timeguessr", "infiltrado", "tribunal", "codenames"):
                 raise ValueError("Só o anfitrião pode escolher o jogo no menu.")
             self.phase = "lobby"
             self.spy = Infiltrado() if game == "infiltrado" else None
             self.tribunal = Tribunal() if game == "tribunal" else None
+            self.codenames = Codenames() if game == "codenames" else None
             self.error = None
             self.changed()
             return
@@ -196,6 +205,12 @@ class Room:
             if not action:
                 raise ValueError("Ação inválida.")
             self.tribunal.handle(self, uid, command)
+            self.changed()
+            return
+        if self.codenames:
+            if not action:
+                raise ValueError("Ação inválida.")
+            self.codenames.handle(self, uid, command)
             self.changed()
             return
         if action == "ready":
@@ -242,6 +257,8 @@ class Room:
             self.spy.reset()
         if self.tribunal:
             self.tribunal.reset()
+        if self.codenames:
+            self.codenames.reset()
         if self._loading:
             self._loading.cancel()
             self._loading = None
@@ -373,6 +390,11 @@ class Room:
             state["tribunal"] = self.tribunal.snapshot(uid, self.phase)
             state["roundId"] = self.tribunal.token
             state["remaining"] = self.tribunal.remaining_ms(self.phase)
+            return state
+        if self.codenames:
+            state["codenames"] = self.codenames.snapshot(self, uid)
+            state["roundId"] = self.codenames.token
+            state["remaining"] = self.codenames.remaining()
             return state
         if self.phase == "playing" and self._deadline is None:
             online = [p.id for p in self.players.values() if p.online]
