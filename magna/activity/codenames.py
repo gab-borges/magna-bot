@@ -1,4 +1,4 @@
-"""Conexões: two teams, one board, simultaneous clues and silent interceptions.
+"""Codenames: two teams, one board, simultaneous clues and silent interceptions.
 
 Only each round's captains learn their team's targets. Clues stay sealed until
 both captains confirm, and team marks never reach the other team or spectators.
@@ -13,13 +13,16 @@ from dataclasses import dataclass, field
 TEAMS = ("red", "blue")
 BOARD_SIZE = 16
 TARGETS = 3
+CLUSTER_DECOYS = 2
 MIN_PLAYERS, MAX_PLAYERS = 4, 16
 MAX_ROUNDS = 10
 MAX_CLUE = 24
 # Seconds for the captains' clues, the silent interception and the team discussion.
+# Zero means untimed: each step advances when both teams finish (or host advances).
 PACES = {
     "normal": dict(hint=45, intercept=15, guess=60),
     "relaxed": dict(hint=90, intercept=30, guess=120),
+    "free": dict(hint=0, intercept=0, guess=0),
 }
 # After a pause, everyone gets at least this long to find their place again.
 RESUME_SECONDS = 10
@@ -124,14 +127,237 @@ WORDS = (
     "Tranca", "Farda", "Fase", "Mesada", "Cela", "Caixão",
 )
 
+# Thematic clusters built strictly from WORDS. Each round draws 3 targets plus
+# 2 tempting decoys per team from two distinct low-overlap clusters, then fills
+# the remaining 6 board cards from the full deck. This keeps every 3-target trio
+# genuinely linkable with one creative clue while giving both debate and
+# interception rich red herrings.
+CLUSTERS = (
+    # Casamento e cerimonia
+    ("Aliança", "Bolo", "Cartório", "Noiva", "Véu", "Anel", "Festa", "Igreja",
+     "Padre", "Divórcio", "Rosa", "Vela", "Vinho", "Promessa", "Sino", "Laço"),
+    # Terror, vampiro e sobrenatural
+    ("Alho", "Espelho", "Caixão", "Morcego", "Capa", "Sangue", "Vampiro",
+     "Cemitério", "Lua", "Sombra", "Pesadelo", "Fantasma", "Zumbi", "Caveira",
+     "Velório", "Maldição", "Esqueleto", "Monstro"),
+    # Praia e verao
+    ("Praia", "Sol", "Mar", "Onda", "Areia", "Coco", "Coqueiro", "Surfe",
+     "Caranguejo", "Barco", "Férias", "Sorvete", "Piscina", "Toalha", "Óculos",
+     "Ilha", "Jangada", "Flamingo"),
+    # Pirata e alto-mar
+    ("Pirata", "Navio", "Âncora", "Tesouro", "Mapa", "Ilha", "Bússola",
+     "Papagaio", "Espada", "Gancho", "Tubarão", "Ouro", "Moeda", "Farol",
+     "Porto", "Submarino", "Baleia", "Polvo"),
+    # Cozinha e cafe da manha
+    ("Garfo", "Faca", "Colher", "Panela", "Prato", "Copo", "Xícara", "Fogão",
+     "Geladeira", "Cozinha", "Forno", "Café", "Chá", "Pão", "Queijo", "Ovo",
+     "Leite", "Padaria", "Tampa"),
+    # Churrasco e boteco
+    ("Churrasco", "Cerveja", "Linguiça", "Farofa", "Carvão", "Fogo", "Sal",
+     "Cachaça", "Caipirinha", "Pastel", "Coxinha", "Bar", "Garçom", "Ressaca",
+     "Truco", "Samba", "Pagode", "Sinuca", "Gelo", "Limão"),
+    # Festa junina
+    ("Milho", "Pamonha", "Paçoca", "Quentão", "Pipoca", "Forró", "Balão",
+     "Festa", "Chapéu", "Rapadura", "Pinhão", "Fogo", "Fazenda", "Cachaça",
+     "Viola", "Bolo"),
+    # Folclore e brasilidade
+    ("Saci", "Curupira", "Iara", "Cuca", "Boto", "Capivara", "Tucano",
+     "Piranha", "Carnaval", "Samba", "Frevo", "Capoeira", "Feijoada",
+     "Caipirinha", "Açaí", "Farofa", "Futebol", "Praia"),
+    # Crime, misterio e espionagem
+    ("Detetive", "Lupa", "Policial", "Delegacia", "Prisão", "Cela", "Ladrão",
+     "Assalto", "Fuga", "Cofre", "Segredo", "Mentira", "Sequestro", "Golpe",
+     "Espião", "Pista", "Código", "Senha", "Cadeado", "Grade", "Juiz"),
+    # Realeza e fantasia medieval
+    ("Rei", "Rainha", "Príncipe", "Coroa", "Trono", "Castelo", "Palácio",
+     "Cavaleiro", "Espada", "Escudo", "Dragão", "Torre", "Feitiço", "Bruxa",
+     "Fada", "Gladiador", "Viking", "Lança", "Arco", "Unicórnio"),
+    # Espaco e ficcao cientifica
+    ("Lua", "Sol", "Estrela", "Cometa", "Planeta", "Foguete", "Satélite",
+     "Astronauta", "Eclipse", "Robô", "Drone", "Antena", "Sinal", "Raio",
+     "Globo", "Tela"),
+    # Escritorio, boletos e trabalho
+    ("Boleto", "Pix", "Planilha", "Reunião", "Prazo", "Chefe", "Estagiário",
+     "Café", "Caneta", "Agenda", "Pasta", "Impressora", "Crise", "Dívida",
+     "Conta", "Crédito", "Banco", "Multa", "Cartão", "Greve", "Plantão"),
+    # Internet e tecnologia
+    ("Celular", "Senha", "Vírus", "Bug", "Meme", "Emoji", "Print",
+     "Algoritmo", "Servidor", "Mouse", "Teclado", "Tela", "Fone", "Cabo",
+     "Pilha", "Bateria", "Influencer", "Spoiler", "Câmera", "Videogame",
+     "Controle", "Tomada"),
+    # Escola e estudos
+    ("Escola", "Professor", "Prova", "Livro", "Caderno", "Lápis", "Caneta",
+     "Borracha", "Régua", "Cola", "Biblioteca", "Formatura", "Quadro", "Nota",
+     "Mochila", "Diário", "Mapa", "Globo", "Papel", "Mesa"),
+    # Futebol e esportes
+    ("Bola", "Gol", "Rede", "Goleiro", "Árbitro", "Estádio", "Futebol",
+     "Apito", "Cartão", "Troféu", "Medalha", "Corrida", "Maratona", "Quadra",
+     "Vôlei", "Tênis", "Raquete", "Ringue", "Karatê", "Capoeira", "Academia",
+     "Clube"),
+    # Jogos, cartas e cassino
+    ("Dado", "Xadrez", "Dama", "Peão", "Bispo", "Baralho", "Coringa", "Truco",
+     "Bingo", "Cassino", "Sorte", "Azar", "Moeda", "Jogo", "Peça", "Fliperama",
+     "Videogame", "Dardo", "Boliche", "Sinuca"),
+    # Circo, parque e infancia
+    ("Circo", "Palhaço", "Mágico", "Balão", "Pipoca", "Pirulito", "Bala",
+     "Chiclete", "Pipa", "Pião", "Boneca", "Ioiô", "Gangorra", "Tobogã",
+     "Patins", "Skate", "Bicicleta", "Bebê", "Sorvete", "Mímica"),
+    # Familia, vizinhanca e fofoca
+    ("Sogra", "Cunhado", "Avó", "Vizinho", "Síndico", "Fofoca", "Ciúme",
+     "Vexame", "Crush", "Recalque", "Herança", "Divórcio", "Saudade",
+     "Mentira", "Segredo", "Promessa", "Novela", "Mesada", "Batizado",
+     "Mudança"),
+    # Hospital, saude e corpo humano
+    ("Hospital", "Médico", "Dentista", "Farmácia", "Ambulância", "Plantão",
+     "Sangue", "Coração", "Cérebro", "Osso", "Dente", "Olho", "Boca", "Língua",
+     "Mão", "Joelho", "Pulso", "Esqueleto", "Vírus", "Agulha", "Pastilha",
+     "Costela"),
+    # Viagem, ferias e turismo
+    ("Avião", "Aeroporto", "Passaporte", "Mala", "Bagagem", "Hotel", "Férias",
+     "Viagem", "Mapa", "Bússola", "Ônibus", "Rodoviária", "Trem", "Metrô",
+     "Estação", "Táxi", "Pedágio", "Balsa", "Porto", "Feriado", "Guia",
+     "Câmera"),
+    # Transito, carros e mecanica
+    ("Carro", "Moto", "Caminhão", "Ônibus", "Pneu", "Volante", "Freio",
+     "Motor", "Gasolina", "Buzina", "Retrovisor", "Semáforo", "Radar", "Multa",
+     "Pedágio", "Oficina", "Garagem", "Óleo", "Placa", "Pista", "Túnel",
+     "Ponte", "Garupa"),
+    # Selva, floresta e safari
+    ("Selva", "Floresta", "Leão", "Tigre", "Elefante", "Girafa", "Zebra",
+     "Macaco", "Gorila", "Cobra", "Jacaré", "Aranha", "Árvore", "Folha",
+     "Raiz", "Cachoeira", "Rio", "Tucano", "Papagaio", "Piranha", "Preguiça",
+     "Canguru", "Urso", "Lobo", "Raposa", "Panda"),
+    # Fazenda e animais domesticos
+    ("Fazenda", "Cavalo", "Vaca", "Porco", "Galo", "Galinha", "Pato", "Ovelha",
+     "Bode", "Burro", "Cachorro", "Gato", "Ovo", "Leite", "Queijo", "Milho",
+     "Trator", "Carroça", "Abelha", "Mel", "Formiga", "Minhoca", "Ninho",
+     "Lhama"),
+    # Fundo do mar e navegacao
+    ("Mar", "Peixe", "Tubarão", "Baleia", "Polvo", "Golfinho", "Caranguejo",
+     "Tartaruga", "Lagosta", "Camarão", "Sereia", "Aquário", "Submarino",
+     "Navio", "Barco", "Canoa", "Jangada", "Remo", "Âncora", "Farol", "Onda",
+     "Boto", "Rede"),
+    # Doces e sobremesas
+    ("Bolo", "Chocolate", "Brigadeiro", "Sorvete", "Pudim", "Torta",
+     "Biscoito", "Doce", "Açúcar", "Mel", "Bala", "Pirulito", "Chiclete",
+     "Paçoca", "Rapadura", "Morango", "Cereja", "Açaí", "Leite"),
+    # Frutas, feira e horta
+    ("Limão", "Laranja", "Maçã", "Banana", "Uva", "Manga", "Coco", "Abacaxi",
+     "Morango", "Cereja", "Melancia", "Pera", "Suco", "Tomate", "Cenoura",
+     "Batata", "Cebola", "Alho", "Abóbora", "Pimenta", "Semente", "Feira",
+     "Mercado", "Casca"),
+    # Almoco, lanche e restaurante
+    ("Arroz", "Feijão", "Feijoada", "Batata", "Macarrão", "Lasanha", "Pizza",
+     "Hambúrguer", "Ketchup", "Molho", "Massa", "Sopa", "Sal", "Pimenta",
+     "Pastel", "Coxinha", "Tapioca", "Pão", "Queijo", "Rodízio", "Prato",
+     "Garçom", "Cozinha"),
+    # Tempestade e forcas da natureza
+    ("Chuva", "Nuvem", "Raio", "Trovão", "Vento", "Furacão", "Neblina",
+     "Orvalho", "Terremoto", "Vulcão", "Fumaça", "Lama", "Fogo", "Arco",
+     "Deserto", "Montanha", "Caverna"),
+    # Frio e inverno
+    ("Neve", "Gelo", "Iglu", "Pinguim", "Urso", "Montanha", "Luva", "Bota",
+     "Meia", "Sopa", "Chá", "Café", "Natal", "Vento", "Neblina", "Quentão"),
+    # Joias, luxo e riqueza
+    ("Ouro", "Prata", "Diamante", "Cristal", "Anel", "Colar", "Coroa",
+     "Aliança", "Tesouro", "Cofre", "Banco", "Moeda", "Herança", "Palácio",
+     "Cartão", "Crédito", "Seda", "Perfume", "Moldura", "Gema"),
+    # Moda, roupas e beleza
+    ("Chapéu", "Luva", "Bota", "Meia", "Gravata", "Cinto", "Bolsa", "Sapato",
+     "Óculos", "Máscara", "Capa", "Véu", "Pente", "Escova", "Perfume",
+     "Espelho", "Cabelo", "Barba", "Bigode", "Unha", "Tatuagem", "Ruga",
+     "Seda", "Botão", "Agulha", "Linha", "Tesoura"),
+    # Casa, moveis e limpeza
+    ("Vassoura", "Balde", "Esponja", "Sabão", "Toalha", "Varal", "Lixo",
+     "Banheiro", "Tapete", "Cortina", "Lençol", "Cama", "Sofá", "Almofada",
+     "Mesa", "Cadeira", "Armário", "Gaveta", "Porta", "Janela", "Escada",
+     "Quintal", "Varanda", "Sótão", "Porão", "Chave"),
+    # Cinema, teatro e artes visuais
+    ("Teatro", "Cinema", "Museu", "Palco", "Quadro", "Estátua", "Tinta",
+     "Pincel", "Moldura", "Filme", "Novela", "Cartaz", "Máscara", "Narrador",
+     "Câmera", "Lente", "Spoiler", "Cortina"),
+    # Musica, baile e som
+    ("Samba", "Pagode", "Forró", "Frevo", "Funk", "Karaokê", "Viola",
+     "Tambor", "Vitrola", "Disco", "Fita", "Palco", "Boate", "Carnaval",
+     "Fone", "Rádio", "Nota", "Bloco"),
+    # Magia, mitologia e misticismo
+    ("Bruxa", "Fada", "Feitiço", "Maldição", "Profecia", "Ritual", "Milagre",
+     "Destino", "Gênio", "Dragão", "Unicórnio", "Fênix", "Sereia", "Monstro",
+     "Gigante", "Anão", "Múmia", "Faraó", "Pirâmide", "Labirinto", "Vassoura",
+     "Cristal", "Vela", "Enigma", "Mágico"),
+    # Guerra, aventura e acao
+    ("Guerra", "Soldado", "Farda", "Bomba", "Bala", "Mira", "Escudo", "Espada",
+     "Lança", "Arco", "Cavaleiro", "Ninja", "Samurai", "Viking", "Gladiador",
+     "Caubói", "Xerife", "Herói", "Resgate", "Vingança", "Fuga", "Paraquedas",
+     "Paz", "Apocalipse"),
+    # Datas comemorativas e feriados
+    ("Natal", "Carnaval", "Páscoa", "Réveillon", "Feriado", "Festa", "Férias",
+     "Formatura", "Batizado", "Bolo", "Vinho", "Balão", "Chocolate",
+     "Sino", "Vela", "Samba", "Bloco", "Máscara"),
+    # Correio, jornal e comunicacao
+    ("Carta", "Envelope", "Selo", "Carteiro", "Bilhete", "Jornal", "Diário",
+     "Rádio", "Orelhão", "Antena", "Sinal", "Fofoca", "Spoiler", "Cartaz",
+     "Print", "Código", "Livro", "Papel", "Caneta", "Tinta", "Cola"),
+    # Cidade, rua e comercio
+    ("Calçada", "Esquina", "Semáforo", "Ônibus", "Metrô", "Táxi", "Orelhão",
+     "Padaria", "Farmácia", "Mercado", "Feira", "Shopping", "Bar", "Boate",
+     "Banco", "Igreja", "Escola", "Hospital", "Delegacia", "Elevador",
+     "Garagem", "Ponte", "Túnel", "Torre", "Bonde", "Patinete"),
+    # Obra, ferramentas e industria
+    ("Martelo", "Prego", "Serra", "Corda", "Corrente", "Cadeado", "Chave",
+     "Ferro", "Pedra", "Lixa", "Tinta", "Pincel", "Escada", "Fio", "Cabo",
+     "Tomada", "Lâmpada", "Tubo", "Mola", "Roda", "Pedal", "Tranca", "Grade",
+     "Fábrica", "Oficina", "Ímã"),
+    # Noite, sono e misterio
+    ("Lua", "Estrela", "Eclipse", "Sombra", "Sonho", "Pesadelo", "Coruja",
+     "Morcego", "Lobo", "Gato", "Fantasma", "Vampiro", "Cemitério", "Vela",
+     "Neblina", "Caverna", "Sótão", "Porão", "Relógio", "Segredo", "Enigma",
+     "Cama", "Lençol", "Almofada"),
+    # Jardim, flores e botanica
+    ("Jardim", "Quintal", "Flor", "Rosa", "Girassol", "Cravo", "Cacto",
+     "Árvore", "Folha", "Raiz", "Semente", "Grama", "Bambu", "Coqueiro",
+     "Planta", "Vaso", "Abelha", "Borboleta", "Formiga", "Minhoca", "Ninho",
+     "Orvalho", "Terra"),
+    # Aves e passaros
+    ("Pombo", "Papagaio", "Tucano", "Coruja", "Águia", "Flamingo", "Pavão",
+     "Cisne", "Pinguim", "Pato", "Galo", "Galinha", "Ninho", "Bico", "Pena",
+     "Ovo"),
+    # Insetos e bichos de jardim
+    ("Abelha", "Formiga", "Aranha", "Mosquito", "Borboleta", "Barata", "Pulga",
+     "Minhoca", "Teia", "Mel", "Sapo", "Lagartixa", "Jardim", "Flor", "Folha",
+     "Planta"),
+    # Politica, justica e sociedade
+    ("Eleição", "Urna", "Juiz", "Policial", "Delegacia", "Prisão", "Cadeia",
+     "Greve", "Crise", "Golpe", "Capital", "Banco", "Multa",
+     "Dívida", "Cartório", "Jornal", "Fila", "Farda", "Ladrão", "Mentira",
+     "Promessa"),
+    # Acampamento, trilha e aventura ao ar livre
+    ("Mochila", "Bússola", "Mapa", "Corda", "Fogo", "Carvão", "Fumaça",
+     "Floresta", "Montanha", "Caverna", "Rio", "Lago", "Cachoeira", "Canoa",
+     "Remo", "Estrela", "Lua", "Sapo", "Cobra", "Mosquito", "Esquilo", "Urso",
+     "Bota", "Vela"),
+)
+
 
 def _fold(text):
     """Compare words regardless of case, accents, hyphens and apostrophes."""
     return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if c.isalnum())
 
 
+def _forms(key):
+    """Basic Portuguese singular/plural surface forms for clue validation."""
+    forms = {key, key + "s", key + "es"}
+    if len(key) > 3 and key.endswith("ao"):
+        forms.update((key[:-2] + "oes", key[:-2] + "aes", key[:-2] + "aos"))
+    if len(key) > 2 and key.endswith("m"):
+        forms.add(key[:-1] + "ns")
+    if len(key) > 3 and key.endswith(("al", "el", "ol", "ul")):
+        forms.add(key[:-1] + "is")
+    return forms
+
+
 def _same(a, b):
-    return a == b or a in (b + "s", b + "es") or b in (a + "s", a + "es")
+    return bool(_forms(a) & _forms(b))
 
 
 def _clue(raw, board):
@@ -184,6 +410,8 @@ class Codenames:
         self.teams = {}  # uid -> team, kept across rounds and rematches
         self.pending = {}  # team changes that take effect in the next round
         self.deck = []
+        self._cluster_bag = []
+        self._seen_words = set()
         self._timer = None
         self.reset()
 
@@ -255,6 +483,10 @@ class Codenames:
             raise ValueError("Essa ação não vale para a rodada atual.")
         elif action == "next" and host and phase == "reveal":
             self._next(room)
+        elif action == "advance" and host and phase in ACTIVE and self.pace == "free":
+            if self.paused:
+                raise ValueError("Partida pausada até os dois times terem 2 pessoas conectadas.")
+            self._advance(room)
         elif self.paused:
             raise ValueError("Partida pausada até os dois times terem 2 pessoas conectadas.")
         else:
@@ -289,10 +521,82 @@ class Codenames:
     def _start(self, room):
         online = sum(p.online for p in room.players.values())
         if not MIN_PLAYERS <= online <= MAX_PLAYERS:
-            raise ValueError(f"Conexões precisa de {MIN_PLAYERS} a {MAX_PLAYERS} jogadores conectados.")
+            raise ValueError(f"Codenames precisa de {MIN_PLAYERS} a {MAX_PLAYERS} jogadores conectados.")
         self.reset()
         room.round = 0
         self._deal(room)
+
+    def _draw_cluster_pair(self, rng):
+        if len(self._cluster_bag) < 2:
+            self._cluster_bag = list(range(len(CLUSTERS)))
+            rng.shuffle(self._cluster_bag)
+        first_idx = self._cluster_bag.pop()
+        first = CLUSTERS[first_idx]
+        first_set = set(first)
+        # Prefer a second cluster with low overlap so both teams' themes stay distinct.
+        best_pos = None
+        best_overlap = 999
+        for pos in range(len(self._cluster_bag) - 1, -1, -1):
+            candidate = CLUSTERS[self._cluster_bag[pos]]
+            overlap = len(first_set.intersection(candidate))
+            if overlap <= 2:
+                best_pos = pos
+                break
+            if overlap < best_overlap:
+                best_overlap = overlap
+                best_pos = pos
+        second_idx = self._cluster_bag.pop(best_pos)
+        return first, CLUSTERS[second_idx]
+
+    def _sample_cluster_words(self, rng, cluster, count, exclude):
+        fresh = [w for w in cluster if w not in exclude and w not in self._seen_words]
+        if len(fresh) >= count:
+            return rng.sample(fresh, count)
+        chosen = list(fresh)
+        fallback = [w for w in cluster if w not in exclude and w not in chosen]
+        rng.shuffle(fallback)
+        chosen.extend(fallback[:count - len(chosen)])
+        return chosen
+
+    def _draw_neutral_words(self, rng, count, exclude, avoid):
+        picked = []
+        for skip_avoid in (True, False):
+            attempts = 0
+            while len(picked) < count and attempts < len(WORDS) * 2:
+                if not self.deck:
+                    self.deck = list(WORDS)
+                    rng.shuffle(self.deck)
+                word = self.deck.pop()
+                attempts += 1
+                if word in exclude or word in picked:
+                    continue
+                if skip_avoid and (word in avoid or word in self._seen_words):
+                    continue
+                picked.append(word)
+        return picked
+
+    def _build_board(self, rng):
+        """Build a 16-word board seeded from two distinct themes plus neutral cards."""
+        if len(WORDS) - len(self._seen_words) < 64:
+            self._seen_words.clear()
+        per_team = TARGETS + CLUSTER_DECOYS
+        red_cluster, blue_cluster = self._draw_cluster_pair(rng)
+        red_pool = self._sample_cluster_words(rng, red_cluster, per_team, set())
+        red_targets_words = red_pool[:TARGETS]
+        taken = set(red_pool)
+        blue_pool = self._sample_cluster_words(rng, blue_cluster, per_team, taken)
+        blue_targets_words = blue_pool[:TARGETS]
+        taken.update(blue_pool)
+        avoid = set(red_cluster) | set(blue_cluster)
+        neutrals = self._draw_neutral_words(rng, BOARD_SIZE - len(taken), taken, avoid)
+        board = list(red_pool) + list(blue_pool) + neutrals
+        rng.shuffle(board)
+        self._seen_words.update(board)
+        targets = {
+            "red": sorted(board.index(w) for w in red_targets_words),
+            "blue": sorted(board.index(w) for w in blue_targets_words),
+        }
+        return board, targets
 
     def _deal(self, room):
         rng = secrets.SystemRandom()
@@ -307,13 +611,9 @@ class Codenames:
                 members[team].append(uid)
         if any(len(people) < 2 for people in members.values()):
             raise ValueError("Cada time precisa de pelo menos 2 pessoas conectadas.")
-        if len(self.deck) < BOARD_SIZE:
-            self.deck = list(WORDS)
-            rng.shuffle(self.deck)
-        self.board = [self.deck.pop() for _ in range(BOARD_SIZE)]
-        spots = rng.sample(range(BOARD_SIZE), 2 * TARGETS)
+        self.board, team_targets = self._build_board(rng)
         previous, self.sides = self.sides, {}
-        for i, team in enumerate(TEAMS):
+        for team in TEAMS:
             people = members[team]
             last = previous.get(team)
             # Fewest turns first, then anyone but last round's holder, then chance.
@@ -323,8 +623,7 @@ class Codenames:
                 self.spoke[uid], bool(last and uid == last.speaker), rng.random()))
             self.captained[captain] += 1
             self.spoke[speaker] += 1
-            self.sides[team] = Side(captain, speaker, people,
-                                    sorted(spots[i * TARGETS:(i + 1) * TARGETS]))
+            self.sides[team] = Side(captain, speaker, people, team_targets[team])
         self.result = None
         self.token = secrets.token_urlsafe(16)
         room.round += 1
@@ -345,7 +644,7 @@ class Codenames:
             side.sent = True
             if all(s.sent for s in self.sides.values()):
                 self._advance(room)
-        elif action in ("intercept", "lock") and phase == "intercept":
+        elif action in ("intercept", "lock", "skipIntercept") and phase == "intercept":
             if uid != side.speaker:
                 raise ValueError("Só o porta-voz marca a interceptação.")
             if side.locked:
@@ -354,6 +653,11 @@ class Codenames:
                 if index is not None and not _index(index):
                     raise ValueError("Escolha uma palavra do tabuleiro.")
                 side.intercept = index
+            elif action == "skipIntercept":
+                side.intercept = None
+                side.locked = True
+                if all(s.locked for s in self.sides.values()):
+                    self._advance(room)
             elif side.intercept is None:
                 raise ValueError("Marque uma palavra antes de travar.")
             else:
@@ -452,7 +756,8 @@ class Codenames:
         elif not short and self.paused:
             self.paused = False
             limit = PACES[self.pace][room.phase]
-            self._schedule(room, min(limit, max(self.left, RESUME_SECONDS)))
+            if limit > 0:
+                self._schedule(room, min(limit, max(self.left, RESUME_SECONDS)))
 
     def _seat_speaker(self, room, side, force=False):
         if not force and self._online(room, side.speaker):
@@ -468,7 +773,9 @@ class Codenames:
         room.phase = phase
         self._cancel()
         self.paused = False
-        self._schedule(room, PACES[self.pace][phase])
+        limit = PACES[self.pace][phase]
+        if limit > 0:
+            self._schedule(room, limit)
         self.update(room)
 
     def _schedule(self, room, seconds):

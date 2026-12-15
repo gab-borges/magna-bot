@@ -4,7 +4,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock
 
 from magna.activity import codenames
-from magna.activity.codenames import BOARD_SIZE, PACES, RESUME_SECONDS, TARGETS, WORDS
+from magna.activity.codenames import BOARD_SIZE, CLUSTERS, PACES, RESUME_SECONDS, TARGETS, WORDS
 from magna.activity.game import Room
 
 
@@ -81,10 +81,88 @@ class CodenamesTests(IsolatedAsyncioTestCase):
         board = ['Espelho', 'Caixão', 'Lua', 'Alho']
         for raw in ('Drácula', 'Homem-Aranha', '007', "D'Artagnan"):
             self.assertEqual(codenames._clue(' ' + raw + ' ', board), raw)
-        for raw in ('', '   ', None, 3, 'dois termos', 'caixao', 'ESPELHOS', 'luas', 'Alhos',
+        for raw in ('', '   ', None, 3, 'dois termos', 'caixao', 'caixoes', 'ESPELHOS', 'luas', 'Alhos',
                     'x' * 25, '!!!', 'olá?'):
             with self.assertRaises(ValueError, msg=raw):
                 codenames._clue(raw, board)
+
+    async def test_clusters_are_clean_and_build_balanced_boards(self):
+        word_set = set(WORDS)
+        self.assertGreaterEqual(len(CLUSTERS), 40)
+        for cluster in CLUSTERS:
+            self.assertGreaterEqual(len(cluster), 12)
+            self.assertEqual(len(set(cluster)), len(cluster))
+            for word in cluster:
+                self.assertIn(word, word_set)
+        self.start(rounds=6)
+        seen_boards = []
+        for _ in range(6):
+            self.assertEqual(len(self.cn.board), BOARD_SIZE)
+            self.assertEqual(len(set(self.cn.board)), BOARD_SIZE)
+            red, blue = self.side('red'), self.side('blue')
+            self.assertEqual(len(set(red.targets + blue.targets)), 2 * TARGETS)
+            red_words = {self.cn.board[i] for i in red.targets}
+            blue_words = {self.cn.board[i] for i in blue.targets}
+            # Each team's 3 targets come from a single semantic cluster for solvable clues.
+            self.assertTrue(any(red_words.issubset(cl) for cl in CLUSTERS))
+            self.assertTrue(any(blue_words.issubset(cl) for cl in CLUSTERS))
+            seen_boards.append(tuple(self.cn.board))
+            self.play_round(red_hits=2, blue_hits=1)
+            if self.room.round < 6:
+                self.send('a', 'next')
+        self.assertEqual(len(set(seen_boards)), 6)
+
+    async def test_free_untimed_mode_and_escape_actions(self):
+        self.teams()
+        self.room.handle('a', dict(type='codenamesSettings', rounds=1, pace='free'))
+        self.assertEqual(self.state('a')['pace'], 'free')
+        self.assertEqual(self.state('a')['seconds'], dict(hint=0, intercept=0, guess=0))
+        self.room.handle('a', dict(type='start'))
+        self.fix_roles()
+        self.assertEqual(self.room.phase, 'hint')
+        self.assertIsNone(self.cn._timer)
+        self.assertEqual(self.room.snapshot('a')['remaining'], 0)
+
+        # Pause and resume in free mode never schedules a countdown timer.
+        self.room.leave('b')
+        self.assertTrue(self.cn.paused)
+        self.room.join('b', 'B', None)
+        self.assertFalse(self.cn.paused)
+        self.assertIsNone(self.cn._timer)
+        self.assertEqual(self.room.snapshot('a')['remaining'], 0)
+
+        # Non-host cannot force-advance; host can advance if a captain is stuck.
+        self.send('a', 'clue', clue='Estrela')
+        with self.assertRaises(ValueError):
+            self.send('b', 'advance')
+        self.send('a', 'advance')
+        self.assertEqual(self.room.phase, 'intercept')
+        self.assertIsNone(self.side('blue').clue)
+        self.assertIsNone(self.cn._timer)
+
+        # Spokespeople can skip interception cleanly without soft-locking.
+        with self.assertRaises(ValueError):
+            self.send('a', 'skipIntercept')
+        self.send('b', 'skipIntercept')
+        self.send('d', 'intercept', index=self.side('red').targets[0])
+        self.send('d', 'lock')
+        self.assertEqual(self.room.phase, 'guess')
+        self.assertIsNone(self.side('red').intercept)
+        self.assertIsNone(self.cn._timer)
+
+        # Confirming both teams finishes the round into reveal.
+        self.send('b', 'pick', index=self.side('red').targets[0])
+        self.send('b', 'confirm')
+        self.send('d', 'pick', index=self.side('blue').targets[0])
+        self.send('d', 'confirm')
+        self.assertEqual(self.room.phase, 'reveal')
+        self.assertEqual(self.cn.result['red']['points'], 1)
+        self.assertEqual(self.cn.result['blue']['points'], 2)
+
+    async def test_advance_rejected_in_timed_pace(self):
+        self.start(rounds=1)
+        with self.assertRaises(ValueError):
+            self.send('a', 'advance')
 
     async def test_lobby_settings_teams_and_start_rules(self):
         for uid, command in [('a', dict(type='codenamesSettings', rounds=11, pace='normal')),
