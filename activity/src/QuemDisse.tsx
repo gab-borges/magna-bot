@@ -9,7 +9,7 @@ import {
 import Avatar from './Avatar'
 import Stepper from './Stepper'
 import type {
-  Action, AppProps, Player, Quem, QuemCard, QuemDraft, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
+  Action, AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
   QuemScore, QuemStep, State,
 } from './types'
 import {
@@ -333,11 +333,11 @@ export function QuemHero() {
 export function QuemInstructions() {
   return <section className="instructions">
     <div><Inbox /><p><b>Um baralho feito pela WG</b>
-      Onde a busca está ativa, o anfitrião pode trazer pérolas de quem autorizou nesta sala. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
+      Onde a busca está ativa, o anfitrião traz pérolas de qualquer pessoa nos canais abertos da WG. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
     <div><Lock /><p><b>Primeiro, em silêncio</b>
       A frase aparece sem o nome do autor. Cada um marca um palpite sem ver o dos outros.</p></div>
     <div><Search /><p><b>Depois, o debate</b>
-      Defenda sua teoria na call e confirme o palpite. Quem pedir a pista particular vale 1 ponto em vez de 2.</p></div>
+      A conversa de antes aparece aos poucos. Acertar vale 4 pontos em silêncio e 1 a menos a cada trecho revelado até o seu palpite. A pista particular custa 1 ponto.</p></div>
     <div><VenetianMask /><p><b>Cúmplices despistam</b>
       Quem escreveu, indicou, aprovou ou já viu a carta conhece a resposta. Pode marcar qualquer nome, mas não pontua nela.</p></div>
     <div><MessageSquareQuote /><p><b>A revelação</b>
@@ -418,6 +418,15 @@ function Story({ people, lines, gap }: { people: People; lines: QuemLine[]; gap?
       <p><strong>{nameOf(people, line.who)}</strong>{line.text}</p>
     </div>)}
   </section>
+}
+
+function Conversation({ people, lines, label }: { people: People; lines: QuemContextLine[]; label: string }) {
+  return <ol className="qd-context" aria-label={label}>
+    {lines.map(line => <li key={line.offset} className={'qd-context-line' + (line.who ? '' : ' masked')}>
+      {line.who ? <Face people={people} uid={line.who} /> : <span className="avatar qd-anon" aria-hidden>?</span>}
+      <p><strong>{line.who ? nameOf(people, line.who) : 'Alguém da WG'}</strong>{line.text}</p>
+    </li>)}
+  </ol>
 }
 
 // Both screens of a card, as the call will see them: before and after the reveal.
@@ -618,17 +627,9 @@ function status(card: QuemCard, people: People) {
 export function QuemDiscord({ state, send, connected }: Pick<AppProps, 'state' | 'send' | 'connected'>) {
   const discord = state.quem!.deck!.discord!
   const [until, setUntil] = useState('')
-  const missing = MIN_PLAYERS - discord.count
   return <section className="panel qd-source" aria-label="Pérolas do Discord">
     <h2><MessageSquareQuote /> Pérolas do Discord</h2>
-    <p>A Magna busca conversas nos canais abertos à WG. Só entram falas de quem autorizar nesta sala.</p>
-    <label className="qd-opt">
-      <input type="checkbox" checked={discord.allowed} disabled={!connected}
-        onChange={e => send({ type: 'quemConsent', enabled: e.target.checked })} />
-      Usar minhas mensagens nesta sala
-    </label>
-    <p className="qd-permission">{plural(discord.count, 'pessoa autorizou', 'pessoas autorizaram')}
-      {missing > 0 && (missing === 1 ? ' · falta 1' : ' · faltam ' + missing)}</p>
+    <p>A Magna busca conversas nos canais abertos à WG, de qualquer pessoa, esteja ela na call ou não.</p>
     {isHost(state) ? <>
       <details>
         <summary>Voltar no tempo{until && ' · até ' + until.split('-').reverse().join('/')}</summary>
@@ -637,7 +638,7 @@ export function QuemDiscord({ state, send, connected }: Pick<AppProps, 'state' |
             value={until} disabled={discord.busy} onChange={e => setUntil(e.target.value)} />
         </label>
       </details>
-      <button className="secondary" disabled={!connected || discord.busy || missing > 0}
+      <button className="secondary" disabled={!connected || discord.busy}
         onClick={() => send({ type: 'quemSearch', until })}>
         <Search /> {discord.busy ? 'Buscando…' : discord.found ? 'Buscar outras pérolas' : 'Buscar no Discord'}
       </button>
@@ -814,7 +815,9 @@ function Tally({ view }: { view: View }) {
         <Face people={people} uid={uid} />
         <strong>{uid === state.me ? 'Você' : nameOf(people, uid)}</strong>
         {r.role === 'accomplice' ? <small><VenetianMask /> cúmplice</small>
-          : <b>{r.points ? '+' + r.points : '0'}{r.hinted && r.right ? <small> com pista</small> : null}</b>}
+          : <b>{r.points ? '+' + r.points : '0'}{r.right && (r.level || r.hinted)
+            ? <small> {[r.level ? (r.level === 1 ? '1 trecho' : r.level + ' trechos') : '', r.hinted ? 'pista' : ''].filter(Boolean).join(' + ')}</small>
+            : null}</b>}
       </li>)}
     </ul>
     {switched.length > 0 && <p className="qd-switched"><ArrowLeftRight />
@@ -851,21 +854,26 @@ function Brief({ view }: { view: View }) {
       title = round.role === 'accomplice' ? 'Você conhece essa' : 'Quem mandou essa?'
       text = round.role === 'accomplice'
         ? 'Você participou da conversa, indicou ou já viu esta carta. Marque qualquer nome: seu palpite não conta. Despiste à vontade.'
-        : 'Em silêncio, marque um palpite antes de ouvir a call. Ninguém vê o seu.'
+        : round.context
+          ? 'Em silêncio, só com a frase: acertar agora vale 4 pontos. No debate, a conversa de antes aparece aos poucos e vale menos.'
+          : 'Em silêncio, marque um palpite antes de ouvir a call. Ninguém vê o seu.'
     } else if (round.confirmed) {
       title = 'Palpite confirmado'
       text = 'Agora é esperar o resto da call.'
     } else {
       title = round.role === 'accomplice' ? 'Despiste a call' : 'Hora de discutir'
       text = round.role === 'accomplice' ? 'Defenda uma teoria errada com convicção. Confirme quando quiser.'
-        : 'Defenda sua teoria na call. Vale mudar de ideia até confirmar.'
+        : round.context
+          ? <>A conversa de antes vai aparecendo. Um palpite novo agora vale <b>{plural(round.context.worth, 'ponto', 'pontos')}</b>
+            {round.worth ? <>; o seu atual vale <b>{round.worth}</b></> : null}.</>
+          : 'Defenda sua teoria na call. Vale mudar de ideia até confirmar.'
       action = <>
         {round.role === 'investigator' && round.hasHint && !round.hinted && <button className="secondary"
           disabled={!connected} onClick={() => {
             playQuemSfx('hint')
             send({ type: 'quemHint', roundId: state.roundId })
           }}>
-          <Lightbulb /> Pedir pista (vale 1 ponto)
+          <Lightbulb /> Pedir pista (custa 1 ponto)
         </button>}
         <button className="primary" disabled={!connected || !round.mark}
           onClick={() => {
@@ -923,7 +931,8 @@ function Brief({ view }: { view: View }) {
     </div>
     <div className="qd-brief-head">
       {phase === 'silent' || phase === 'debate'
-        ? <Clock ms={ms} seconds={quem.seconds[phase]} label={STEP_NAMES[phase]} />
+        ? <Clock ms={ms} seconds={phase === 'debate' && round.context ? round.context.stage : quem.seconds[phase]}
+          label={phase === 'debate' && round.context ? `Contexto ${round.context.level} de ${round.context.levels}` : STEP_NAMES[phase]} />
         : <div className="qd-clock done"><span className="qd-ring"><MessageSquareQuote /></span><small>Revelação</small></div>}
       <h2>{title}</h2>
     </div>
@@ -931,6 +940,12 @@ function Brief({ view }: { view: View }) {
     {round.hint && (phase !== 'reveal' || round.step !== 'votes') && <p className="qd-hint-box"><Lightbulb />
       <span><small>Pista</small>{round.hint}</span></p>}
     {action}
+    {showHostAdvance && phase === 'debate' && round.context?.more && (
+      <button type="button" className="secondary qd-host-advance" disabled={!connected}
+        onClick={() => sendQuem(send, { type: 'quemMore', roundId: state.roundId })}>
+        <MessageSquareQuote /> Mostrar mais contexto
+      </button>
+    )}
     {showHostAdvance && (
       <button type="button" className="quiet qd-host-advance" disabled={!connected}
         onClick={() => sendQuem(send, { type: 'quemAdvance', roundId: state.roundId })}>
@@ -980,6 +995,8 @@ export function QuemRound(props: AppProps) {
   const step = state.phase === 'reveal' ? round.step! : state.phase
   const view: View = { ...props, quem, round, people, step }
   const revealed = !!round.author
+  const before = round.context?.lines.filter(line => line.offset < 0) ?? []
+  const after = round.context?.lines.filter(line => line.offset > 0) ?? []
   // A short Activity may still be scrolled down to the lobby's start button.
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [state.roundId, revealed])
   return <main className={'qd-round qd-step-' + step + (round.role === 'accomplice' ? ' qd-accomplice' : '')}>
@@ -991,9 +1008,13 @@ export function QuemRound(props: AppProps) {
         <span className={'qd-level qd-level-' + round.level}>{LEVELS[round.level].name}</span>
         {round.year && (round.level === 'warmup' || revealed) ? <span>{round.year}</span> : null}
         {round.topic && (round.level === 'warmup' || revealed) ? <span>{round.topic}</span> : null}
+        {round.context && !revealed && round.context.levels > 0
+          ? <span className="qd-context-meter">Contexto {round.context.level}/{round.context.levels} · vale {round.context.worth}</span> : null}
       </div>
+      {before.length > 0 && <Conversation people={people} lines={before} label="O que veio antes" />}
       <Message people={people} quote={round.quote} author={round.author} year={revealed ? round.year : null}
         label="Mensagem da rodada" />
+      {after.length > 0 && <Conversation people={people} lines={after} label="O que veio depois" />}
       <Options view={view} />
       {round.story && round.story.length > 0 && <Story people={people} lines={round.story} gap={round.gap} />}
     </section>

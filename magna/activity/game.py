@@ -93,8 +93,9 @@ class Room:
     fresh snapshot for each recipient whenever changed() is called.
     """
 
-    def __init__(self, cog, scope, changed, *, quotes=None):
+    def __init__(self, cog, scope, changed, *, quotes=None, context=None):
         self.quotes = quotes
+        self.context = context  # the conversation around a Discord card, fetched per round
         self.cog = cog
         self.scope = scope
         self.changed = changed

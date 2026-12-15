@@ -222,6 +222,19 @@ dialog:has(.qd-form-actions) { scroll-padding-bottom: 140px }
 .qd-line .avatar { width: 32px; height: 32px; font-size: 14px }
 .qd-line p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(14px, 1.3vw, 17px) }
 .qd-line strong { display: block; color: var(--gold-bright); font: 700 13.5px var(--display) }
+/* The conversation around a Discord quote: quieter than the quote itself */
+.qd-context { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0 }
+.qd-context-line {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; min-width: 0;
+  padding: 6px 12px; border-radius: 10px; background: var(--qd-chat); border: 1px solid var(--qd-chat-edge);
+  opacity: .82; animation: enter .4s ease-out both;
+}
+.qd-context-line .avatar { width: 28px; height: 28px; font-size: 13px }
+.qd-context-line p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(13.5px, 1.2vw, 16px) }
+.qd-context-line strong { display: block; color: var(--ink-soft); font: 700 13px var(--display) }
+.qd-context-line.masked { opacity: 1; border-color: var(--line-brass) }
+.qd-context-line.masked strong { color: var(--gold-bright) }
+.qd-meta .qd-context-meter { color: var(--gold-bright) }
 
 /* Match layout: the card on the left, the step and the table on the right */
 .phase-quem { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) }

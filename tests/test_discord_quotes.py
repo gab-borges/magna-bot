@@ -6,11 +6,11 @@ from pathlib import Path
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+from magna.activity import quem_disse
 from magna.activity.discord_quotes import DiscordCard, DiscordQuotes, READ, highlights
 from magna.activity.game import Room
 from magna.activity.quem_disse import Deck
 
-AUTHORS = set("abc")
 PLAYERS = set("abcd")
 QUOTE = "Eu prometo que hoje vou dormir antes da meia noite"
 REPLY = "Mas você mandou isso às quatro da manhã"
@@ -19,7 +19,7 @@ ROLES = [dict(id="12", permissions=str(READ))]
 
 
 def msg(mid="100", uid="a", text=QUOTE, parent=None, laughs=0, **kwargs):
-    data = dict(id=mid, author={"id": uid}, channel_id="45", type=0, content=text)
+    data = dict(id=mid, author={"id": uid, "global_name": uid.upper()}, channel_id="45", type=0, content=text)
     if parent:
         data.update(type=19, message_reference=dict(message_id=parent["id"], channel_id="45"),
                     referenced_message=parent)
@@ -29,28 +29,49 @@ def msg(mid="100", uid="a", text=QUOTE, parent=None, laughs=0, **kwargs):
 
 
 def cards(*messages, players=PLAYERS):
-    return list(highlights(messages, "45", "geral", AUTHORS, players))
+    return list(highlights(messages, "45", "geral", players))
+
+
+def reply_to(body, status=200):
+    ctx = MagicMock()
+    ctx.__aenter__.return_value = Mock(status=status, headers={}, json=AsyncMock(return_value=body))
+    return ctx
 
 
 def session(*bodies, status=200):
     client = Mock()
-    responses = []
-    for body in bodies:
-        ctx = MagicMock()
-        ctx.__aenter__.return_value = Mock(status=status, headers={}, json=AsyncMock(return_value=body))
-        responses.append(ctx)
-    client.get.side_effect = responses
+    client.get.side_effect = [reply_to(body, status) for body in bodies]
     return client
+
+
+def router(search, routes=None):
+    """Answer each Discord path: search results come from a function of the query."""
+    client = Mock()
+    routes = {"/guilds/12/roles": ROLES, "/channels/45": CHANNEL, **(routes or {})}
+
+    def get(url, params=None, **kwargs):
+        path = url.removeprefix("https://discord.com/api/v10")
+        if path.endswith("/messages/search"):
+            return reply_to(search(params))
+        return reply_to(routes[path])
+    client.get.side_effect = get
+    return client
+
+
+def searches(client):
+    return [c.kwargs["params"] for c in client.get.call_args_list if c.args[0].endswith("/messages/search")]
 
 
 class DiscordQuoteTests(IsolatedAsyncioTestCase):
     def test_disabled_by_default_and_scoped(self):
         configure = DiscordQuotes.configured
         self.assertEqual(configure("", {"12"}, "dummy"), {})
-        for invalid in ("12", "13,45", "12,bad", "12,34,34", "12,1,2,3,4"):
+        for invalid in ("13", "13,45", "12,bad", "12,34,34", "12," + ",".join(str(i) for i in range(1, 27))):
             with self.assertRaises(ValueError):
                 configure(invalid, {"12"}, "dummy")
         self.assertEqual(list(configure("12, 45", {"12", "67"}, "dummy")), ["12"])
+        self.assertEqual(configure("12", {"12"}, "dummy")["12"].channels, [])
+        self.assertEqual(configure("12,1,2,3,4", {"12"}, "dummy")["12"].channels, list("1234"))
 
     def test_no_weak_or_unsafe_material(self):
         for text in ("ok", "kkkkkkkkkkkkkkkkkk", "bom dia pra vocês", "acessem https://example.org",
@@ -58,10 +79,13 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
                      "||meu plano super secreto||", "%play toca aquela musica"):
             self.assertFalse(cards(msg(text=text, laughs=3 if text != "bom dia pra vocês" else 0)))
         for data in (dict(author=dict(id="a", bot=True)), dict(webhook_id="25"), dict(channel_id="99"),
-                     dict(uid="d"), dict(attachments=[{}]), dict(type=6), dict(message_snapshots=[{}])):
+                     dict(author=dict(id="a", username="Deleted User")),
+                     dict(author=dict(id="a", username="deleted_user_1a2b3c")),
+                     dict(attachments=[{}]), dict(type=6), dict(message_snapshots=[{}])):
             self.assertFalse(cards(msg(pinned=True, **data)))
         self.assertFalse(cards(msg(text="hoje vou ali na esquina", laughs=1)))
         self.assertTrue(cards(msg()))
+        self.assertTrue(cards(msg(uid="z")))  # anyone, playing or not
         self.assertFalse(cards(msg(text="eu nunca vi isso")))
 
     def test_a_real_reply_and_enough_investigators(self):
@@ -73,10 +97,11 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
         self.assertTrue(card.twist)
         self.assertTrue(card.ready())
         self.assertEqual(card.knows(), set("ab"))
-        self.assertFalse(cards(root, reply, players=AUTHORS)[0].story)
-        self.assertFalse(cards(root, msg("101", "d", REPLY, root))[0].story)
+        self.assertEqual((card.channel, card.message), ("45", "100"))
+        self.assertEqual(card.names, {"a": dict(name="A", avatar=None), "b": dict(name="B", avatar=None)})
+        self.assertFalse(cards(root, reply, players=set("abc"))[0].story)
+        self.assertTrue(cards(root, msg("101", "z", REPLY, root))[0].story)
         self.assertFalse(cards(msg("101", "b", REPLY, msg(channel_id="99"))))
-        self.assertFalse(cards(msg("101", "b", REPLY, msg(uid="d"))))
 
     def test_a_personal_punchline_completes_the_setup(self):
         root = msg(text="Alguém aqui ainda acredita no amor?")
@@ -104,61 +129,116 @@ class DiscordQuoteTests(IsolatedAsyncioTestCase):
                     dict(permission_overwrites=[dict(id="12", type=0, deny=str(READ), allow="0")])):
             client = session(ROLES, {**CHANNEL, **bad})
             with self.assertRaisesRegex(ValueError, "todo o servidor"):
-                await DiscordQuotes("12", ["45"], "dummy").fetch(client, AUTHORS, PLAYERS, "")
+                await DiscordQuotes("12", ["45"], "dummy").fetch(client, PLAYERS, "")
             self.assertEqual(client.get.call_count, 2)
 
-    async def test_fixed_origin_capped_requests_dedupe_and_rate_limit(self):
+    async def test_every_open_channel_when_none_is_configured(self):
+        found = [CHANNEL, {**CHANNEL, "id": "46", "name": "central"}, {**CHANNEL, "id": "47", "nsfw": True},
+                 {**CHANNEL, "id": "48", "type": 2},
+                 {**CHANNEL, "id": "49", "permission_overwrites": [dict(id="12", type=0, deny=str(READ), allow="0")]}]
+        client = router(lambda params: dict(messages=[[msg()]]), {"/guilds/12/channels": found})
+        batch = await DiscordQuotes("12", [], "dummy").fetch(client, PLAYERS, "")
+        self.assertEqual(batch[0].topic, "#geral")
+        self.assertTrue(all(params["channel_id"] == ["45", "46"] for params in searches(client)))
+        empty = router(lambda params: dict(messages=[]), {"/guilds/12/channels": found[2:]})
+        with self.assertRaisesRegex(ValueError, "Nenhum canal"):
+            await DiscordQuotes("12", [], "dummy").fetch(empty, PLAYERS, "")
+
+    async def test_anyone_fixed_origin_capped_requests_dedupe_and_rate_limit(self):
         root = msg(pinned=True)
         reply = msg("101", "b", REPLY, root)
         del reply["referenced_message"]
-        result = dict(messages=[[reply], [msg("102", "d")], [msg("103", channel_id="77")]])
-        client = session(ROLES, CHANNEL, *[result] * 7, root)
+        other = "Eu juro que nunca mais vou comer pastel de vento na feira"
+        result = dict(messages=[[reply], [msg("102", "z", other)], [msg("103", channel_id="77")]])
+        client = router(lambda params: result, {"/channels/45/messages/100": root})
         source = DiscordQuotes("12", ["45"], "dummy")
-        batch = await source.fetch(client, AUTHORS, PLAYERS, "")
-        self.assertEqual(len(batch), 1)
-        self.assertEqual(batch[0].story[0]["text"], REPLY)
-        self.assertEqual(client.get.call_count, 10)
+        batch = await source.fetch(client, PLAYERS, "")
+        self.assertEqual({card.author for card in batch}, {"a", "z"})  # "z" isn't playing
+        self.assertEqual(next(c for c in batch if c.author == "a").story[0]["text"], REPLY)
+        self.assertLessEqual(client.get.call_count, 16)
         for call in client.get.call_args_list:
             self.assertTrue(call.args[0].startswith("https://discord.com/api/v10/"))
             self.assertFalse(call.kwargs["allow_redirects"])
             self.assertEqual(call.kwargs["headers"]["Authorization"], "Bot dummy")
         self.assertTrue(client.get.call_args.args[0].endswith("/channels/45/messages/100"))
-        for call in client.get.call_args_list[2:9]:
-            params = call.kwargs["params"]
+        queries = searches(client)
+        for params in queries:
             self.assertEqual(params["limit"], 25)
-            self.assertEqual(params["author_id"], sorted(AUTHORS))
             self.assertEqual(params["channel_id"], ["45"])
-            self.assertTrue(call.args[0].endswith("/guilds/12/messages/search"))
+        # Only the search for people without a good line yet names authors.
+        self.assertEqual([params["author_id"] for params in queries if "author_id" in params], [["b"]])
+        self.assertIn(["b", "z"], [sorted(params["replied_to_user_id"]) for params in queries
+                                   if "replied_to_user_id" in params])
         with self.assertRaisesRegex(ValueError, "Aguarde"):
-            await source.fetch(client, AUTHORS, PLAYERS, "")
+            await source.fetch(client, PLAYERS, "")
+
+    async def test_deeper_pages_sample_older_messages(self):
+        client = router(lambda params: dict(messages=[[msg()]], total_results=400))
+        await DiscordQuotes("12", ["45"], "dummy").fetch(client, PLAYERS, "")
+        offsets = [params["offset"] for params in searches(client) if "offset" in params]
+        self.assertEqual(len(offsets), 2)
+        self.assertTrue(all(25 <= offset < 400 for offset in offsets))
 
     async def test_finds_a_direct_followup_to_a_selected_line(self):
-        empty = dict(messages=[])
         root = msg()
         line = "O sol já tá batendo na janela"
-        replies = dict(messages=[[msg("101", "b", line, root)], [msg("102", "d", REPLY, root)]])
-        client = session(ROLES, CHANNEL, empty, empty, dict(messages=[[root]]), *[empty] * 4, replies)
-        source = DiscordQuotes("12", ["45"], "dummy")
-        batch = await source.fetch(client, AUTHORS, PLAYERS, "")
-        self.assertEqual(batch[0].story, [dict(who="b", text=line)])
-        self.assertEqual(client.get.call_args.kwargs["params"]["replied_to_message_id"], ["100"])
+        replies = dict(messages=[[msg("101", "b", line, root)], [msg("102", "d", REPLY, root, author=dict(id="d", bot=True))]])
+
+        def search(params):
+            if "replied_to_message_id" in params:
+                return replies
+            return dict(messages=[[root]] if params.get("content") in quem_words() else [])
+        client = router(search)
+        batch = await DiscordQuotes("12", ["45"], "dummy").fetch(client, PLAYERS, "")
+        self.assertEqual(batch[0].story[0]["text"], line)
+        self.assertEqual(searches(client)[-1]["replied_to_message_id"], ["100"])
 
     async def test_historical_sample_no_new_pins(self):
-        client = session(ROLES, CHANNEL, *[dict(messages=[[msg()]])] * 7)
+        client = router(lambda params: dict(messages=[[msg()]]))
         source = DiscordQuotes("12", ["45"], "dummy")
         with self.assertRaisesRegex(ValueError, "data"):
-            await source.fetch(client, AUTHORS, PLAYERS, "2020-02-31")
-        self.assertEqual(len(await source.fetch(client, AUTHORS, PLAYERS, "2020-02-29")), 1)
-        self.assertIn("max_id", client.get.call_args.kwargs["params"])
-        self.assertEqual(client.get.call_args.kwargs["params"]["replied_to_message_id"], ["100"])
-        self.assertEqual(client.get.call_count, 9)
+            await source.fetch(client, PLAYERS, "2020-02-31")
+        self.assertEqual(len(await source.fetch(client, PLAYERS, "2020-02-29")), 1)
+        queries = searches(client)
+        self.assertTrue(all("max_id" in params for params in queries))
+        self.assertFalse(any("pinned" in params for params in queries))
+        self.assertEqual(queries[-1]["replied_to_message_id"], ["100"])
 
     async def test_errors_reveal_no_credentials_or_content(self):
         for client, reason in [(session({}, status=429), "pausa"), (session({}, status=403), "acesso"),
                                (session(ROLES, CHANNEL, *[dict(messages=[[msg(text="")]])] * 5), "Message Content")]:
             with self.assertRaisesRegex(ValueError, reason) as error:
-                await DiscordQuotes("12", ["45"], "secret").fetch(client, AUTHORS, PLAYERS, "")
+                await DiscordQuotes("12", ["45"], "secret").fetch(client, PLAYERS, "")
             self.assertNotIn("secret", str(error.exception))
+
+    async def test_context_is_the_conversation_around_the_quote(self):
+        card = cards(msg(laughs=2))[0]
+        around = [
+            msg("100", text=QUOTE),
+            msg("90", "b", "alguém viu o <@7>? manda https://example.org", mentions=[dict(id="7", username="caio")]),
+            msg("95", "c", "eu de novo <:pepe:123>", attachments=[{}]),
+            msg("97", "e", "meu cpf é 123.456.789-00"),
+            msg("98", "bot", "sou um bot", author=dict(id="bot", bot=True)),
+            msg("104", "b", "kkkkkkk " + "a" * 400),
+            msg("99", "x", "fora do canal", channel_id="77"),
+        ]
+        client = router(None, {"/channels/45/messages": around})
+        lines = await DiscordQuotes("12", ["45"], "dummy").context(client, card)
+        self.assertEqual([(line["offset"], line["who"]) for line in lines], [(-3, "b"), (-2, "c"), (-1, "e"), (1, "b")])
+        self.assertEqual(lines[0]["text"], "alguém viu o @caio? manda [link]")
+        self.assertEqual(lines[1]["text"], "eu de novo :pepe: [anexo]")
+        self.assertEqual(lines[2]["text"], "(mensagem oculta)")
+        self.assertEqual(len(lines[3]["text"]), 280)
+        self.assertEqual(client.get.call_args.kwargs["params"], dict(around="100", limit=15))
+        self.assertEqual(card.names["e"]["name"], "E")
+        failing = Mock()
+        failing.get.side_effect = [reply_to({}, status=500)]
+        self.assertEqual(await DiscordQuotes("12", ["45"], "dummy").context(failing, card), [])
+
+
+def quem_words():
+    from magna.activity.discord_quotes import COMMON, SPECIFIC
+    return set(COMMON + SPECIFIC)
 
 
 class DiscordRoomTests(IsolatedAsyncioTestCase):
@@ -182,20 +262,11 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
     def view(self, uid="d"):
         return self.room.snapshot(uid)["quem"]
 
-    def consent(self):
-        for uid in AUTHORS:
-            self.send(uid, "quemConsent", enabled=True)
-
     async def search(self):
         self.send("a", "quemSearch")
         await self.game.search
 
-    async def test_consent_is_personal_and_only_host_can_fetch(self):
-        self.send("a", "quemConsent", enabled=True, uidOverride="b")
-        self.assertFalse(self.view("b")["deck"]["discord"]["allowed"])
-        with self.assertRaises(ValueError):
-            self.send("a", "quemSearch")
-        self.consent()
+    async def test_anyone_can_be_quoted_and_only_host_can_fetch(self):
         with self.assertRaises(ValueError):
             self.send("b", "quemSearch")
         self.send("a", "quemSearch", channel="99")
@@ -203,12 +274,97 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             self.send("a", "start")
         await self.game.search
-        self.fetch.assert_awaited_once_with(AUTHORS, PLAYERS, "")
-        self.send("a", "quemConsent", enabled=False)
-        self.assertEqual(self.view()["deck"]["playable"], 0)
+        self.fetch.assert_awaited_once_with(PLAYERS, "")
+        self.assertEqual(self.view()["deck"]["playable"], 1)
+
+    async def test_context_grows_in_the_debate_for_fewer_points(self):
+        lines = [dict(who=who, text=f"fala {i}", offset=i - 7) for i, who in enumerate("bacbcza")]
+        lines.append(dict(who="b", text=REPLY, offset=1))
+        self.room.context = AsyncMock(return_value=lines)
+        await self.search()
+        self.send("a", "start")
+        await asyncio.gather(*self.game._context.values())
+        self.room.context.assert_awaited_once()
+        round_ = self.view()["round"]
+        self.assertEqual(round_["context"]["lines"], [])  # the silent guess sees only the quote
+        self.assertEqual((round_["context"]["level"], round_["context"]["levels"], round_["context"]["worth"]), (0, 3, 4))
+        self.send("c", "quemMark", option="a", roundId=self.game.token)
+        self.game._advance(self.room)
+        self.assertEqual(self.room.phase, "debate")
+        context = self.view()["round"]["context"]
+        self.assertEqual((context["level"], context["worth"], context["stage"]), (1, 3, 15))
+        self.assertEqual([(line["who"], line["text"]) for line in context["lines"]], [("z", "fala 5"), (None, "fala 6")])
+        self.assertNotIn("a", {line["who"] for line in context["lines"]})
+        self.assertNotIn(REPLY, json.dumps(self.view(), ensure_ascii=False))
+        self.game._expire(self.room, self.game.token, "debate", None)
+        self.assertEqual(len(self.view()["round"]["context"]["lines"]), 4)
+        self.send("d", "quemMark", option="a", roundId=self.game.token)
+        self.assertEqual(self.view("d")["round"]["worth"], 2)
+        self.game._expire(self.room, self.game.token, "debate", None)
+        context = self.view()["round"]["context"]
+        self.assertEqual((context["level"], len(context["lines"]), context["more"]), (3, 7, False))
+        self.assertEqual([line["who"] for line in context["lines"]], ["b", None, "c", "b", "c", "z", None])
+        self.game._expire(self.room, self.game.token, "debate", None)
+        self.assertEqual(self.room.phase, "reveal")
+        self.game._advance(self.room)
+        self.assertEqual(self.view()["round"]["context"]["lines"][1]["who"], "a")
+        self.game._advance(self.room)
+        reveal = self.view()["round"]
+        self.assertEqual(reveal["step"], "story")
+        self.assertEqual(len(reveal["context"]["lines"]), 8)
+        self.assertEqual(reveal["story"], [])  # the reply already shows in the conversation
+        self.game._next(self.room)
+        result = self.view()["round"]["result"]
+        self.assertEqual((result["c"]["points"], result["d"]["points"]), (4, 2))
+
+    async def test_free_pace_host_shows_more_context(self):
+        self.room.context = AsyncMock(return_value=[dict(who="b", text=f"fala {i}", offset=i - 3) for i in range(3)])
+        self.send("a", "quemSettings", pace="free", rounds=1)
+        await self.search()
+        self.send("a", "start")
+        await asyncio.gather(*self.game._context.values())
+        self.send("a", "quemAdvance", roundId=self.game.token)
+        self.assertEqual(self.view()["round"]["context"]["levels"], 2)
+        with self.assertRaises(ValueError):
+            self.send("b", "quemMore", roundId=self.game.token)
+        self.send("a", "quemMore", roundId=self.game.token)
+        self.assertEqual(len(self.view()["round"]["context"]["lines"]), 3)
+        self.assertIsNone(self.game._timer)
+        with self.assertRaisesRegex(ValueError, "mais contexto"):
+            self.send("a", "quemMore", roundId=self.game.token)
+
+    async def test_context_arriving_mid_debate_starts_showing(self):
+        gate = asyncio.Event()
+
+        async def slow(card):
+            await gate.wait()
+            return [dict(who="b", text="fala", offset=-1)]
+        self.room.context = slow
+        await self.search()
+        self.send("a", "start")
+        self.game._advance(self.room)
+        self.assertNotIn("context", self.view()["round"])
+        gate.set()
+        await asyncio.gather(*self.game._context.values())
+        self.assertEqual(self.view()["round"]["context"]["level"], 1)
+
+    async def test_an_absent_author_is_named_and_mixed_with_absent_decoys(self):
+        root = msg(uid="z", laughs=2)
+        others = [msg(str(200 + i), uid, f"Eu juro que nunca mais vou comer pastel de vento {uid}", laughs=2)
+                  for i, uid in enumerate("xw")]
+        self.fetch.return_value = cards(root, msg("101", "y", REPLY, root), *others)
+        await self.search()
+        self.send("a", "start")
+        state = self.view("d")
+        options = state["round"]["options"]
+        first = self.game.card.author
+        self.assertIn(first, options)
+        self.assertEqual(set(options), set("zyxw"))  # all away, like the author
+        self.assertEqual({state["people"][uid]["name"] for uid in options}, set("ZYXW"))
+        self.assertEqual(state["round"]["role"], "investigator")
+        self.assertEqual(self.view("a")["round"]["role"], "investigator")
 
     async def test_discord_round_respects_untimed_host_controls(self):
-        self.consent()
         self.send("a", "quemSettings", pace="free", rounds=1)
         await self.search()
         self.send("a", "start")
@@ -223,18 +379,7 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.view()["round"]["step"], "votes")
         self.assertNotIn("story", self.view()["round"])
 
-    async def test_departure_cancels_pending_search(self):
-        self.consent()
-        self.send("a", "quemSearch")
-        task = self.game.search
-        self.room.leave("c")
-        await asyncio.gather(task, return_exceptions=True)
-        self.assertTrue(task.cancelled())
-        self.assertEqual(self.view()["deck"]["discord"]["count"], 2)
-        self.assertEqual(self.view()["deck"]["playable"], 0)
-
     async def test_reveal_no_spoilers_no_text_on_disk_and_no_repeat(self):
-        self.consent()
         await self.search()
         for uid in PLAYERS:
             self.assertNotIn(QUOTE, json.dumps(self.view(uid), ensure_ascii=False))
@@ -244,7 +389,7 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.assertEqual(current["quote"], QUOTE)
         self.assertNotIn("author", current)
         self.assertNotIn("story", current)
-        self.assertEqual(set(current["options"]), AUTHORS)
+        self.assertEqual(set(current["options"]), set("abcd"))
         self.assertEqual(self.view("b")["round"]["role"], "accomplice")
         self.game._advance(self.room)
         self.send("d", "quemHint", roundId=self.game.token)
@@ -265,7 +410,6 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.view()["deck"]["playable"], 0)
 
     async def test_veto_survives_new_fetch(self):
-        self.consent()
         await self.search()
         self.send("a", "start")
         self.send("d", "quemVeto", roundId=self.game.token)
@@ -289,8 +433,6 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
             self.assertGreaterEqual(sum(uid not in c.knows() for c in chosen), 3)
 
     async def test_keep_the_reveal_without_losing_the_scoreboard(self):
-        for uid in PLAYERS:
-            self.send(uid, "quemConsent", enabled=True)
         self.fetch.return_value = [
             DiscordCard(id=str(i), by=author, author=author, quote=f"fala {i}",
                         story=[dict(who="a", text=REPLY)] if i < 3 else [],
@@ -308,7 +450,6 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
             self.assertGreaterEqual(sum(uid not in c.knows() for c in selected), 2)
 
     async def test_retry_during_cooldown_preserves_the_current_deck(self):
-        self.consent()
         await self.search()
         self.fetch.side_effect = ValueError("Aguarde 15 s")
         await self.search()
@@ -327,7 +468,7 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
             for guild, room, uid in [("12", "x", "a"), ("12", "x", "b"), ("12", "x", "c"),
                                      ("12", "x", "d"), ("12", "y", "a"), ("34", "x", "a")]
         ])
-        source = Mock(fetch=self.fetch)
+        source = Mock(fetch=self.fetch, context=AsyncMock(return_value=[]))
         app = create_app(Mock(), access, dist=None, quotes={"12": source})
 
         async def wait(ws, predicate):
@@ -350,13 +491,10 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
                 state = await wait(sockets[index], lambda s: s["phase"] == "lobby")
                 self.assertEqual("discord" in state["quem"]["deck"], index != 5)
             host = sockets[0]
-            for ws in sockets[:3]:
-                await ws.send_json(dict(type="quemConsent", enabled=True))
-            await wait(host, lambda s: s["quem"]["deck"]["discord"]["count"] == 3)
             await host.send_json(dict(type="quemSearch", until="", channels=["99"]))
             state = await wait(host, lambda s: s["quem"]["deck"]["playable"] == 1)
             self.assertNotIn(QUOTE, str(state))
-            self.assertEqual(self.fetch.await_args.args[1:], (AUTHORS, PLAYERS, ""))
+            self.assertEqual(self.fetch.await_args.args[1:], (PLAYERS, ""))
             await sockets[4].send_json(dict(type="quemSettings", pace="normal", rounds=2))
             other = await wait(sockets[4], lambda s: s["quem"]["rounds"] == 2)
             self.assertEqual(other["quem"]["deck"]["playable"], 0)

@@ -186,10 +186,10 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.play("a", "next")
         result = self.view("d")["round"]["result"]
         self.assertEqual({u: r.get("points") for u, r in result.items()},
-                         dict(a=None, b=None, c=None, d=0, e=1, f=0))
+                         dict(a=None, b=None, c=None, d=0, e=3, f=0))
         self.assertTrue(result["d"]["switched"])
         scores = self.view("d")["scores"]
-        self.assertEqual(scores["e"], dict(points=1, possible=2, right=1))
+        self.assertEqual(scores["e"], dict(points=3, possible=4, right=1))
         self.assertNotIn("a", scores)
         self.play("a", "next")
         self.assertEqual(self.room.phase, "final")
@@ -253,7 +253,7 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
                     break
         self.assertEqual(self.qd.step, "points")
         result = self.view("b")["round"]["result"]
-        self.assertEqual((result["b"]["points"], result["c"]["points"]), (2, 0))
+        self.assertEqual((result["b"]["points"], result["c"]["points"]), (4, 0))
 
     async def test_debate_ends_when_the_last_undecided_player_leaves(self):
         self.submit("a", author="a")
@@ -285,9 +285,9 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.assertEqual((shown["year"], shown["topic"], len(shown["options"])), (2021, "currículo", 3))
 
     async def test_free_pace_runs_without_timers_and_advances_on_completion(self):
-        self.assertEqual(quem_disse.PACES["normal"], dict(silent=15, debate=20))
-        self.assertEqual(quem_disse.PACES["relaxed"], dict(silent=25, debate=45))
-        self.assertEqual(quem_disse.PACES["free"], dict(silent=0, debate=0))
+        self.assertEqual(quem_disse.PACES["normal"], dict(silent=15, debate=20, stage=15))
+        self.assertEqual(quem_disse.PACES["relaxed"], dict(silent=25, debate=45, stage=25))
+        self.assertEqual(quem_disse.PACES["free"], dict(silent=0, debate=0, stage=0))
         self.submit("a", author="a")
         self.start(pace="free")
         self.assertEqual(self.room.phase, "silent")
@@ -296,7 +296,7 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.qd.remaining(), 0)
         self.assertEqual(self.room.snapshot("b")["remaining"], 0)
         self.assertEqual(self.view("b")["pace"], "free")
-        self.assertEqual(self.view("b")["seconds"], dict(silent=0, debate=0))
+        self.assertEqual(self.view("b")["seconds"], dict(silent=0, debate=0, stage=0))
         # Everyone marking auto-advances to debate, also untimed.
         for uid in "abcd":
             self.play(uid, "quemMark", option="a")
@@ -348,4 +348,4 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
             self.play("a", "quemAdvance")
         self.play("a", "next")
         result = self.view("b")["round"]["result"]
-        self.assertEqual((result["b"]["points"], result["c"]["points"], result["d"]["points"]), (2, 0, 0))
+        self.assertEqual((result["b"]["points"], result["c"]["points"], result["d"]["points"]), (4, 0, 0))

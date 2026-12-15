@@ -2,7 +2,9 @@
 
 Each guild keeps its own deck in DATA_DIR. A card enters play only after everyone
 quoted in it approves, and whoever already knows the answer plays as an accomplice:
-they can mark a name to mislead the call, but only the others score.
+they can mark a name to mislead the call, but only the others score. Where Discord
+search is enabled, it can quote anyone in the server's open channels, and the
+debate shows more and more of the conversation before the quote, for fewer points.
 """
 import asyncio
 import logging
@@ -27,10 +29,14 @@ MIN_INVESTIGATORS = 2
 # Seconds for the silent individual guess and the open discussion.
 # Zero means untimed: each phase advances when everyone finishes (or host advances).
 PACES = {
-    "normal": dict(silent=15, debate=20),
-    "relaxed": dict(silent=25, debate=45),
-    "free": dict(silent=0, debate=0),
+    "normal": dict(silent=15, debate=20, stage=15),
+    "relaxed": dict(silent=25, debate=45, stage=25),
+    "free": dict(silent=0, debate=0, stage=0),
 }
+# Lines before the quote at each context level. The silent guess sees none, and each
+# step of the debate shows more. A right answer is worth what was visible when marked.
+CONTEXT = (0, 2, 4, 7)
+POINTS = (4, 3, 2, 1)
 ACTIVE = ("silent", "debate", "reveal")
 # The reveal shows one thing at a time. The votes and the author advance on their own;
 # the host moves on from the rest of the story and from the points.
@@ -340,8 +346,8 @@ def arrange(cards):
 
 class QuemDisse:
     def __init__(self, room):
-        self.consent = set()
         self.automatic = {}
+        self.names = {}  # uid -> {name, avatar} of people the Discord search found
         self.search = None
         self.search_note = ""
         self.expiry = None
@@ -352,12 +358,16 @@ class QuemDisse:
         self._timer = None
         self._deadline = None
         self._plan = None
+        self._context = {}  # card id -> task fetching its conversation
         self.reset()
 
     def close(self, room):
         self.reset()
         self.deck.rooms.discard(room)
         self._clear_search()
+        for task in self._context.values():
+            task.cancel()
+        self._context.clear()
 
     def reset(self):
         self._cancel()
@@ -368,6 +378,8 @@ class QuemDisse:
         self.participants = set()
         self.investigators = set()
         self.marks = {}
+        self.marked_at = {}  # context level when each player last changed their mark
+        self.level = 0
         self.first = {}  # marks at the end of the silent guess
         self.confirmed = set()
         self.hinted = set()
@@ -396,39 +408,40 @@ class QuemDisse:
             self.expiry.cancel()
             self.expiry = None
         self.automatic.clear()
+        self.names = {}
         self.search_note = ""
         self._plan = None
 
     def _search(self, room, until):
         if self.search:
             raise ValueError("A busca já está em andamento.")
-        if len(self.consent) < MIN_PLAYERS:
-            raise ValueError("Pelo menos três pessoas precisam autorizar a busca.")
         if not isinstance(until, str) or len(until) > 10:
             raise ValueError("Data inválida.")
         self.search_note = ""
-        authors = self.consent.copy()
         players = set(self._online(room))
 
         def expire():
             self.expiry = None
             if room.phase == "lobby":
                 self.automatic.clear()
+                self.names = {}
                 self._plan = None
                 self.search_note = "A seleção expirou. Busque novamente."
                 room.changed()
 
         async def load():
             try:
-                cards = await room.quotes(authors, players, until)
+                cards = await room.quotes(players, until)
                 if self.search is not asyncio.current_task():
                     return
                 manual = {" ".join(c.quote.casefold().split()) for c in self.deck.cards}
                 self.automatic = {
                     c.id: c for c in cards
                     if " ".join(c.quote.casefold().split()) not in manual
-                    and c.knows() <= authors and set(c.fingerprints).isdisjoint(self.deck.recent)
+                    and set(c.fingerprints).isdisjoint(self.deck.recent)
                 }
+                self.names = {uid: dict(person) for c in self.automatic.values()
+                              for uid, person in (c.names or {}).items()}
                 if self.expiry:
                     self.expiry.cancel()
                     self.expiry = None
@@ -451,9 +464,6 @@ class QuemDisse:
     def update(self, room):
         """After a join or a leave: remember the players and end a step nobody is waiting on."""
         self.deck.register(p for p in room.players.values() if p.online)
-        if room.phase == "lobby" and self.consent.difference(self._online(room)):
-            self.consent.intersection_update(self._online(room))
-            self._clear_search()
         if room.phase == "silent" and self._everyone(room, self.marks):
             self._advance(room)
         elif room.phase == "debate" and self._everyone(room, self.confirmed):
@@ -469,17 +479,7 @@ class QuemDisse:
         action = command.get("type")
         host = uid == room.host
         phase = room.phase
-        if action == "quemConsent" and room.quotes and phase == "lobby":
-            enabled = command.get("enabled")
-            if type(enabled) is not bool:
-                raise ValueError("Autorização inválida.")
-            if enabled != (uid in self.consent):
-                if enabled:
-                    self.consent.add(uid)
-                else:
-                    self.consent.discard(uid)
-                self._clear_search()
-        elif action == "quemSearch" and room.quotes and host and phase == "lobby":
+        if action == "quemSearch" and room.quotes and host and phase == "lobby":
             self._search(room, command.get("until", ""))
         elif action == "quemSettings" and host and phase == "lobby":
             rounds, pace = command.get("rounds"), command.get("pace")
@@ -494,7 +494,6 @@ class QuemDisse:
             self._start(room)
         elif host and ((action == "stop" and phase in ACTIVE) or (action == "rematch" and phase == "final")):
             self._clear_search()
-            self.consent.intersection_update(self._online(room))
             room._lobby()
         elif phase not in ACTIVE or command.get("roundId") != self.token:
             raise ValueError("Essa ação não vale para a rodada atual.")
@@ -508,6 +507,12 @@ class QuemDisse:
             if self.pace != "free" or phase not in ("silent", "debate"):
                 raise ValueError("Essa ação só vale no ritmo sem tempo.")
             self._advance(room)
+        elif action == "quemMore":
+            if not host:
+                raise ValueError("Só o anfitrião pode mostrar mais contexto.")
+            if self.pace != "free" or phase != "debate" or not self._more_left():
+                raise ValueError("Não há mais contexto para mostrar agora.")
+            self._more(room)
         elif action == "quemReact" and phase == "reveal" and self.step in ("story", "points"):
             kind = command.get("kind")
             if kind is None:
@@ -598,10 +603,16 @@ class QuemDisse:
             return
         self.card = card
         self.used.add(card.id)
+        self._fetch_context(room, card)
+        if self.queue:
+            following = self.automatic.get(self.queue[0])
+            if following:
+                self._fetch_context(room, following)
         self.participants = set(online)
         self.investigators = online - card.knows()
         self.options = self._options(card, online, rng)
         self.marks, self.first, self.confirmed, self.hinted, self.reactions = {}, {}, set(), set(), {}
+        self.marked_at, self.level = {}, 0
         self.result = None
         self.step = None
         self.token = secrets.token_urlsafe(16)
@@ -609,14 +620,66 @@ class QuemDisse:
         self.total = room.round + len(self.queue)
         self._enter(room, "silent")
 
+    def _fetch_context(self, room, card):
+        """Load the conversation around a Discord card in the background, once."""
+        if (not room.context or not getattr(card, "message", "") or card.context_loaded
+                or card.id in self._context):
+            return
+
+        async def load():
+            try:
+                card.context = await room.context(card)
+            except Exception:
+                logger.exception("Could not load the context of a card")
+                card.context = []
+            finally:
+                card.context_loaded = True
+                self._context.pop(card.id, None)
+                if card is self.card and room.phase == "debate" and self.level == 0 and self._before():
+                    # Arrived after the debate began: start showing it from now on.
+                    self.level = 1
+                    stage = PACES[self.pace]["stage"]
+                    if stage > 0:
+                        self._schedule(room, stage)
+                room.changed()
+
+        self._context[card.id] = asyncio.create_task(load())
+
+    def _before(self):
+        """Lines before the current quote, oldest first."""
+        return [line for line in getattr(self.card, "context", None) or [] if line["offset"] < 0]
+
+    def _tail(self):
+        """Whether the reveal has a rest of the story: replies or what came after the quote."""
+        card = self.card
+        return bool(card.story) or any(line["offset"] > 0 for line in getattr(card, "context", None) or [])
+
+    def _more_left(self):
+        return 0 < self.level < len(CONTEXT) - 1 and len(self._before()) > CONTEXT[self.level]
+
+    def _more(self, room):
+        self.level += 1
+        stage = PACES[self.pace]["stage"]
+        if stage > 0:
+            self._schedule(room, stage)
+
     def _options(self, card, online, rng):
         """The author among two or three plausible names, spreading the false ones around."""
         want = 2 if card.level == "warmup" else 3
         people = self.deck.people
         chosen = [uid for uid in card.decoys if uid in people and uid != card.author][:want]
-        candidates = self.consent if card.fingerprints else people
+        if card.fingerprints:
+            # Anyone the search found, or who plays here.
+            candidates = set(self.names) | set(people)
+        else:
+            candidates = people
         rest = [uid for uid in candidates if uid != card.author and uid not in chosen]
-        rest.sort(key=lambda uid: (self.decoyed[uid], uid not in online, rng.random()))
+        if card.fingerprints:
+            # Match the author's presence, or the only name in (or out of) the call stands out.
+            present = card.author in online
+            rest.sort(key=lambda uid: (self.decoyed[uid], (uid in online) != present, rng.random()))
+        else:
+            rest.sort(key=lambda uid: (self.decoyed[uid], uid not in online, rng.random()))
         chosen += rest[:want - len(chosen)]
         self.decoyed.update(chosen)
         options = [card.author] + chosen
@@ -631,6 +694,8 @@ class QuemDisse:
                 raise ValueError("Escolha um dos nomes.")
             if uid in self.confirmed:
                 raise ValueError("Seu palpite já foi confirmado.")
+            if self.marks.get(uid) != option:
+                self.marked_at[uid] = self.level
             self.marks[uid] = option
             if phase == "silent" and self._everyone(room, self.marks):
                 self._advance(room)
@@ -660,7 +725,7 @@ class QuemDisse:
         elif self.step == "votes":
             self._step(room, "author")
         elif self.step == "author":
-            self._step(room, "story" if self.card.story else "points")
+            self._step(room, "story" if self._tail() else "points")
 
     def _reveal(self, room):
         author = self.card.author
@@ -669,9 +734,10 @@ class QuemDisse:
             mark = self.marks.get(uid)
             if uid in self.investigators:
                 right = mark == author
+                worth = POINTS[self.marked_at.get(uid, 0)] - (uid in self.hinted)
                 result[uid] = dict(
                     role="investigator", mark=mark, right=right, hinted=uid in self.hinted,
-                    points=(1 if uid in self.hinted else 2) if right else 0,
+                    level=self.marked_at.get(uid, 0), points=max(1, worth) if right else 0,
                     switched=self.first.get(uid) == author and not right)
             else:
                 result[uid] = dict(role="accomplice", mark=mark)
@@ -699,7 +765,7 @@ class QuemDisse:
 
     def _next(self, room):
         if self.step in ("votes", "author"):
-            self._step(room, "story" if self.card.story else "points")
+            self._step(room, "story" if self._tail() else "points")
         elif self.step == "story":
             self._step(room, "points")
         else:
@@ -714,7 +780,7 @@ class QuemDisse:
                 continue
             score = self.scores.setdefault(uid, dict(points=0, possible=0, right=0))
             score["points"] += outcome["points"]
-            score["possible"] += 2
+            score["possible"] += POINTS[0]
             score["right"] += outcome["right"]
             right += outcome["right"]
             if outcome["mark"] and not outcome["right"]:
@@ -768,6 +834,10 @@ class QuemDisse:
         room.phase = phase
         self._cancel()
         limit = PACES[self.pace][phase]
+        if phase == "debate" and self._before():
+            # The debate then runs in stages, each showing more of the conversation.
+            self.level = 1
+            limit = PACES[self.pace]["stage"]
         if limit > 0:
             self._schedule(room, limit)
 
@@ -784,7 +854,10 @@ class QuemDisse:
             return
         self._timer = None
         self._deadline = None
-        self._advance(room)
+        if phase == "debate" and self._more_left():
+            self._more(room)
+        else:
+            self._advance(room)
         room.changed()
 
     def _cancel(self):
@@ -811,8 +884,7 @@ class QuemDisse:
                 playable=len(self.deck.playable(online, self.automatic.values())), planned=len(cards), fair=fair)
         view = dict(self._plan[1])
         if room.quotes:
-            view["discord"] = dict(allowed=uid in self.consent, count=len(self.consent),
-                                   busy=bool(self.search), found=len(self.automatic), note=self.search_note)
+            view["discord"] = dict(busy=bool(self.search), found=len(self.automatic), note=self.search_note)
         view["mine"] = [self._card_view(c, uid) for c in reversed(self.deck.cards) if c.by == uid]
         asks = [c for c in self.deck.cards if uid in c.needs() and c.status != "withdrawn"]
         view["asks"] = [self._card_view(c, uid) for c in asks if uid not in c.approved and c.status == "active"]
@@ -845,9 +917,14 @@ class QuemDisse:
             view.update(year=card.year, topic=card.topic)
         if uid in self.hinted:
             view["hint"] = card.hint
+        reached = STEPS.index(self.step) if room.phase == "reveal" else -1
+        context = self._context_view(room, reached)
+        if context:
+            view["context"] = context
+            if uid in self.marks:
+                view["worth"] = POINTS[self.marked_at.get(uid, 0)]
         if room.phase != "reveal":
             return view
-        reached = STEPS.index(self.step)
         view["step"] = self.step
         view["votes"] = {u: self.marks[u] for u in sorted(self.participants) if u in self.marks}
         view["reaction"] = self.reactions.get(uid)
@@ -855,11 +932,33 @@ class QuemDisse:
             view.update(author=card.author, year=card.year, topic=card.topic, hint=card.hint,
                         accomplices=sorted(self.participants - self.investigators))
         if reached >= 2:
-            view.update(story=[dict(line) for line in card.story], gap=card.gap)
+            # A reply already in the conversation shows there, in its place.
+            shown = {line["text"] for line in context["lines"]} if context else set()
+            view.update(story=[dict(line) for line in card.story if line["text"] not in shown], gap=card.gap)
         if reached >= 3:
             view["result"] = {u: dict(outcome) for u, outcome in self.result.items()}
             view["reactions"] = dict(Counter(self.reactions.values()))
         return view
+
+    def _context_view(self, room, reached):
+        """The conversation visible now. Lines by the author stay anonymous until the reveal."""
+        card = self.card
+        lines = getattr(card, "context", None) or []
+        before = [line for line in lines if line["offset"] < 0]
+        if not before and not (reached >= 2 and lines):
+            return None
+        if reached >= 2:
+            visible = lines
+        else:
+            visible = before[max(0, len(before) - CONTEXT[self.level]):] if self.level else []
+        hidden = reached < 1
+        return dict(
+            level=self.level, worth=POINTS[self.level],
+            levels=sum(len(before) > CONTEXT[level - 1] for level in range(1, len(CONTEXT))),
+            stage=PACES[self.pace]["stage"], more=self._more_left(),
+            lines=[dict(line, who=None if hidden and line["who"] == card.author else line["who"])
+                   for line in visible],
+        )
 
     def _score_view(self, room):
         scores = {uid: dict(score) for uid, score in self.scores.items()}
@@ -868,7 +967,7 @@ class QuemDisse:
                 if outcome["role"] == "investigator":
                     score = scores.setdefault(uid, dict(points=0, possible=0, right=0))
                     score["points"] += outcome["points"]
-                    score["possible"] += 2
+                    score["possible"] += POINTS[0]
                     score["right"] += outcome["right"]
         return scores
 
@@ -890,6 +989,7 @@ class QuemDisse:
         if phase in ACTIVE and self.card:
             data["round"] = view = self._round_view(room, uid)
             named |= set(view["options"]) | {line["who"] for line in view.get("story", [])}
+            named |= {line["who"] for line in view.get("context", {}).get("lines", []) if line["who"]}
         if phase in ACTIVE or phase == "final":
             data["scores"] = self._score_view(room)
         if phase == "final":
@@ -898,5 +998,7 @@ class QuemDisse:
             named |= {entry["author"] for entry in self.history}
             if awards["accused"]:
                 named.add(awards["accused"]["id"])
-        data["people"] = {u: dict(self.deck.people[u]) for u in named if u in self.deck.people}
+        current = getattr(self.card, "names", None) or {}
+        directory = {**self.names, **current, **self.deck.people}
+        data["people"] = {u: dict(directory[u]) for u in named if u in directory}
         return data

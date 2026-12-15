@@ -33,9 +33,13 @@ receives approvals and refusals, guesses, hint requests and reactions. Until a
 card is played, only its sender and the people quoted in it can see it.
 
 With optional Discord search enabled, the host can request a selection from
-configured text channels readable by the whole server. Only players who opt
-in for this room can be quoted. The Activity bot uses Discord search with
-channel and author filters and can fetch the original message of a reply.
+the server's text channels readable by the whole server, or from the channels
+the server's configuration names. Any member's messages in those channels can be
+quoted, whether or not they are playing. The Activity bot uses Discord search
+with channel filters and can fetch the original message of a reply. During each
+round it also fetches up to 15 messages around the quote, from the same
+channel, and shows part of that conversation as the round goes on. The display
+names and avatars shown come from those messages.
 It checks text, dates, pins, replies and reactions locally. The host cannot
 preview the results. There is no continuous monitoring or external AI service.
 Guesses stay private until the reveal. Audio settings for the games stay in
@@ -60,11 +64,10 @@ data, show ads, use analytics or tracking, or set cookies.
   game in that server. This data stays until the card is deleted. A quoted
   person can refuse a card or withdraw their approval at any time, which takes
   it out of play, and its sender can delete it.
-- **Discord search in Quem disse isso?** The selection is held in memory for
-  up to five minutes in the lobby and for the match if started. Returning to
-  the lobby clears the selection. Opt-in lasts for this game room. Uncheck
-  it in the lobby to clear the selection. Anyone can withdraw a card during
-  play. Edits and deletions on Discord do not update an existing selection.
+- **Discord search in Quem disse isso?** The selection, including the names,
+  avatars and conversations it found, is held in memory for up to five minutes
+  in the lobby and for the match if started. Returning to the lobby clears the
+  selection. Anyone can withdraw a card during play. Edits and deletions on Discord do not update an existing selection.
   The deck keeps up to 400 hashed message IDs per server to prevent repeats.
   It does not save the text of search results.
 - **Access tokens** are used to verify your identity and are not stored.

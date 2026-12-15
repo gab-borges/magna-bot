@@ -84,7 +84,9 @@ class Table:
     def __init__(self, cog, scope, session, streets, source=None):
         self.map_key = secrets.token_urlsafe(24) if streets else None
         self.dirty = asyncio.Event()
-        self.game = Room(cog, scope, self.dirty.set, quotes=partial(source.fetch, session) if source else None)
+        self.game = Room(cog, scope, self.dirty.set,
+                         quotes=partial(source.fetch, session) if source else None,
+                         context=partial(source.context, session) if source else None)
         self.clients = {}
         self.empty_since = None
         self.session = session
@@ -193,7 +195,7 @@ class Table:
 
 class Service:
     def __init__(self, cog, access, origin, streets=True, quotes=None):
-        self.quotes = quotes if quotes and access.mode == "discord" else {}
+        self.quotes = quotes if quotes and access.mode in ("discord", "demo") else {}
         self.streets = streets
         self.cog, self.access, self.origin = cog, access, origin
         self.tables = {}
