@@ -308,6 +308,70 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["players"][0]["latency"], 300)
         await host.close()
 
+    async def test_codenames_round_shows_targets_only_to_each_captain(self):
+        clients = {}
+        for uid in (34, 35, 36, 37):
+            ws = await self.connect(ticket=await self.invite(uid))
+            self.assertEqual((await ws.receive_json(timeout=2))["type"], "session")
+            await self.state(ws, "menu")
+            clients[str(uid)] = ws
+        host = clients["34"]
+        await host.send_json(dict(type="selectGame", game="codenames"))
+        await self.state(host, "lobby")
+        await host.send_json(dict(type="codenamesSettings", rounds=1, pace="normal"))
+        for uid, team in zip(clients, ("red", "red", "blue", "blue")):
+            await clients[uid].send_json(dict(type="team", team=team))
+        while len((await self.state(host, "lobby"))["codenames"]["teams"]) < 4:
+            pass
+        await host.send_json(dict(type="start"))
+        states = {uid: await self.state(ws, "hint") for uid, ws in clients.items()}
+        token = states["34"]["roundId"]
+        sides = states["34"]["codenames"]["sides"]
+        captains = {team: side["captain"] for team, side in sides.items()}
+        speakers = {team: side["speaker"] for team, side in sides.items()}
+        targets = {}
+        for uid, state in states.items():
+            view = state["codenames"]
+            self.assertEqual(state["roundId"], token)
+            self.assertGreater(state["remaining"], 40_000)
+            self.assertIsNone(state["photo"])
+            self.assertEqual(len(view["board"]), 16)
+            self.assertEqual(view["board"], states["34"]["codenames"]["board"])
+            if view["me"]["role"] == "captain":
+                targets[view["me"]["team"]] = view["targets"]
+            else:
+                self.assertNotIn("targets", view)
+        self.assertEqual(set(targets), {"red", "blue"})
+        self.assertFalse(set(targets["red"]) & set(targets["blue"]))
+        for team, clue in (("red", "Casamento"), ("blue", "Drácula")):
+            await clients[captains[team]].send_json(dict(type="clue", clue=clue, roundId=token))
+        for ws in clients.values():
+            view = (await self.state(ws, "intercept"))["codenames"]
+            self.assertEqual(view["sides"]["blue"]["clue"], "Drácula")
+            if view["me"]["role"] != "captain":
+                self.assertNotIn("targets", view)
+        for team, rival in (("red", "blue"), ("blue", "red")):
+            ws = clients[speakers[team]]
+            await ws.send_json(dict(type="intercept", index=targets[rival][0], roundId=token))
+            await ws.send_json(dict(type="lock", roundId=token))
+        await self.state(host, "guess")
+        for team in ("red", "blue"):
+            ws = clients[speakers[team]]
+            for index in targets[team][:2]:
+                await ws.send_json(dict(type="pick", index=index, roundId=token))
+            await ws.send_json(dict(type="confirm", roundId=token))
+        for ws in clients.values():
+            view = (await self.state(ws, "reveal"))["codenames"]
+            self.assertEqual({team: view["result"][team]["points"] for team in ("red", "blue")},
+                             dict(red=3, blue=3))
+        await host.send_json(dict(type="next", roundId=token))
+        tiebreak = await self.state(host, "hint")
+        self.assertEqual(tiebreak["round"], 2)
+        await host.send_json(dict(type="stop"))
+        await self.state(host, "lobby")
+        await host.send_json(dict(type="openMenu"))
+        self.assertNotIn("codenames", await self.state(host, "menu"))
+
     def test_large_photos_are_reencoded_smaller(self):
         photo_bytes = io.BytesIO()
         Image.effect_noise((3000, 2000), 64).convert("RGB").save(photo_bytes, "JPEG", quality=95)

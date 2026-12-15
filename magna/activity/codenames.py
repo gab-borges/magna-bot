@@ -1,0 +1,532 @@
+"""Conexões: two teams, one board, simultaneous clues and silent interceptions.
+
+Only each round's captains learn their team's targets. Clues stay sealed until
+both captains confirm, and team marks never reach the other team or spectators.
+"""
+import asyncio
+import math
+import secrets
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+
+TEAMS = ("red", "blue")
+BOARD_SIZE = 16
+TARGETS = 3
+MIN_PLAYERS, MAX_PLAYERS = 4, 16
+MAX_ROUNDS = 10
+MAX_CLUE = 24
+# Seconds for the captains' clues, the silent interception and the team discussion.
+PACES = {
+    "normal": dict(hint=45, intercept=15, guess=60),
+    "relaxed": dict(hint=90, intercept=30, guess=120),
+}
+# After a pause, everyone gets at least this long to find their place again.
+RESUME_SECONDS = 10
+ACTIVE = ("hint", "intercept", "guess")
+
+# Single words of up to 10 letters, kept on the server. Each match draws a new
+# board of 16 without repeating words until the deck runs out.
+WORDS = (
+    # Casa e objetos
+    "Espelho", "Vela", "Garfo", "Faca", "Colher", "Panela", "Chave", "Porta", "Janela",
+    "Escada", "Cadeira", "Mesa", "Sofá", "Cama", "Cortina", "Lâmpada", "Relógio", "Tesoura",
+    "Agulha", "Linha", "Botão", "Cinto", "Bolsa", "Mala", "Caixa", "Garrafa", "Copo", "Prato",
+    "Xícara", "Balde", "Vassoura", "Esponja", "Sabão", "Toalha", "Pente", "Escova", "Perfume",
+    "Anel", "Colar", "Coroa", "Chapéu", "Luva", "Bota", "Meia", "Gravata", "Óculos", "Máscara",
+    "Capa", "Véu", "Leque", "Sino", "Apito", "Corda", "Corrente", "Cadeado", "Ímã", "Bússola",
+    "Mapa", "Lupa", "Tapete", "Lençol", "Gaveta", "Armário", "Geladeira", "Fogão", "Chaveiro",
+    "Cofre", "Moldura", "Almofada",
+    # Tecnologia e papelaria
+    "Câmera", "Rádio", "Tela", "Teclado", "Controle", "Pilha", "Bateria", "Cabo", "Tomada",
+    "Antena", "Satélite", "Foguete", "Disco", "Fita", "Livro", "Caderno", "Lápis", "Caneta",
+    "Borracha", "Régua", "Cola", "Envelope", "Carta", "Selo", "Bilhete", "Diário", "Jornal",
+    "Quadro", "Estátua", "Vaso", "Tinta", "Pincel", "Senha", "Vírus", "Celular", "Robô",
+    "Drone", "Planilha", "Servidor", "Boleto", "Pix", "Meme", "Emoji", "Mouse", "Fone", "Bug",
+    "Print", "Algoritmo", "Impressora", "Vitrola",
+    # Comida e bebida
+    "Alho", "Bolo", "Pão", "Queijo", "Ovo", "Leite", "Café", "Chá", "Mel", "Açúcar", "Sal",
+    "Pimenta", "Limão", "Laranja", "Maçã", "Banana", "Uva", "Manga", "Coco", "Abacaxi",
+    "Morango", "Cereja", "Melancia", "Milho", "Arroz", "Feijão", "Batata", "Cebola", "Tomate",
+    "Cenoura", "Abóbora", "Pipoca", "Pizza", "Sopa", "Sorvete", "Chocolate", "Pudim",
+    "Biscoito", "Bala", "Chiclete", "Pastel", "Coxinha", "Churrasco", "Vinho", "Cerveja",
+    "Cachaça", "Suco", "Gelo", "Farofa", "Brigadeiro", "Linguiça", "Açaí", "Paçoca", "Pamonha",
+    "Tapioca", "Rapadura", "Feijoada", "Pinhão", "Mate", "Torta", "Molho", "Massa", "Doce",
+    "Pera", "Macarrão", "Lasanha", "Pastilha", "Caipirinha", "Quentão", "Pirulito",
+    "Hambúrguer", "Ketchup",
+    # Natureza
+    "Praia", "Lua", "Sol", "Estrela", "Cometa", "Planeta", "Nuvem", "Chuva", "Neve", "Raio",
+    "Trovão", "Vento", "Fogo", "Terra", "Mar", "Rio", "Lago", "Ilha", "Montanha", "Vulcão",
+    "Deserto", "Floresta", "Selva", "Caverna", "Cachoeira", "Onda", "Areia", "Pedra", "Ouro",
+    "Prata", "Diamante", "Cristal", "Ferro", "Carvão", "Petróleo", "Rosa", "Girassol", "Cacto",
+    "Árvore", "Folha", "Raiz", "Semente", "Flor", "Grama", "Bambu", "Coqueiro", "Sombra",
+    "Eclipse", "Furacão", "Terremoto", "Neblina", "Lama", "Fumaça", "Orvalho", "Arco",
+    # Bichos e criaturas
+    "Morcego", "Gato", "Cachorro", "Cavalo", "Vaca", "Porco", "Galo", "Galinha", "Pato",
+    "Peixe", "Tubarão", "Baleia", "Polvo", "Caranguejo", "Tartaruga", "Cobra", "Jacaré", "Sapo",
+    "Leão", "Tigre", "Urso", "Lobo", "Raposa", "Coelho", "Rato", "Macaco", "Elefante", "Girafa",
+    "Zebra", "Camelo", "Pinguim", "Coruja", "Águia", "Papagaio", "Pombo", "Abelha", "Formiga",
+    "Aranha", "Mosquito", "Borboleta", "Barata", "Minhoca", "Lagosta", "Camarão", "Dragão",
+    "Unicórnio", "Sereia", "Fênix", "Dinossauro", "Lhama", "Preguiça", "Boto", "Capivara",
+    "Tucano", "Piranha", "Lagartixa", "Ovelha", "Bode", "Burro", "Canguru", "Gorila", "Panda",
+    "Flamingo", "Golfinho", "Pavão", "Cisne", "Esquilo",
+    # Lugares
+    "Banco", "Cartório", "Igreja", "Hospital", "Escola", "Prisão", "Castelo", "Palácio",
+    "Farol", "Ponte", "Torre", "Estádio", "Cinema", "Teatro", "Circo", "Museu", "Biblioteca",
+    "Mercado", "Feira", "Padaria", "Farmácia", "Hotel", "Aeroporto", "Porto", "Estação",
+    "Fábrica", "Fazenda", "Cemitério", "Academia", "Boate", "Bar", "Shopping", "Garagem",
+    "Cozinha", "Banheiro", "Sótão", "Porão", "Quintal", "Jardim", "Piscina", "Elevador",
+    "Túnel", "Labirinto", "Pirâmide", "Orelhão", "Delegacia", "Rodoviária", "Palco", "Trono",
+    "Zoológico", "Aquário", "Oficina", "Iglu", "Cassino", "Sauna", "Varanda", "Calçada",
+    "Esquina", "Rodízio",
+    # Pessoas e personagens
+    "Rei", "Rainha", "Príncipe", "Bruxa", "Fada", "Vampiro", "Zumbi", "Fantasma", "Múmia",
+    "Pirata", "Ninja", "Espião", "Detetive", "Ladrão", "Policial", "Juiz", "Médico", "Palhaço",
+    "Mágico", "Astronauta", "Soldado", "Caubói", "Padre", "Freira", "Noiva", "Bebê", "Avó",
+    "Chefe", "Gênio", "Herói", "Monstro", "Gigante", "Anão", "Cavaleiro", "Faraó", "Saci",
+    "Curupira", "Iara", "Cuca", "Cupido", "Professor", "Bombeiro", "Carteiro", "Goleiro",
+    "Árbitro", "Estagiário", "Síndico", "Vizinho", "Sogra", "Cunhado", "Viking", "Samurai",
+    "Gladiador", "Xerife", "Hippie", "Coach", "Influencer", "Narrador", "Garçom", "Dentista",
+    # Acontecimentos e sentimentos
+    "Aliança", "Divórcio", "Festa", "Natal", "Carnaval", "Páscoa", "Férias", "Viagem", "Guerra",
+    "Paz", "Sorte", "Azar", "Sonho", "Pesadelo", "Segredo", "Mentira", "Promessa", "Dívida",
+    "Herança", "Multa", "Prova", "Greve", "Eleição", "Golpe", "Crise", "Fofoca", "Ressaca",
+    "Saudade", "Ciúme", "Velório", "Mudança", "Formatura", "Réveillon", "Feriado", "Plantão",
+    "Reunião", "Prazo", "Desafio", "Milagre", "Maldição", "Feitiço", "Profecia", "Destino",
+    "Tesouro", "Enigma", "Ritual", "Vingança", "Batizado", "Assalto", "Resgate", "Fuga",
+    "Apocalipse", "Sequestro", "Spoiler", "Vexame", "Crush", "Recalque",
+    # Jogos, esportes e música
+    "Bola", "Gol", "Rede", "Dado", "Xadrez", "Dama", "Peão", "Bispo", "Baralho", "Coringa",
+    "Truco", "Bingo", "Pipa", "Pião", "Boneca", "Balão", "Skate", "Bicicleta", "Patins",
+    "Raquete", "Medalha", "Troféu", "Ringue", "Tênis", "Surfe", "Karatê", "Corrida", "Maratona",
+    "Futebol", "Vôlei", "Sinuca", "Boliche", "Dardo", "Videogame", "Capoeira", "Samba",
+    "Pagode", "Forró", "Frevo", "Funk", "Novela", "Karaokê", "Ioiô", "Mímica", "Gangorra",
+    "Tobogã", "Fliperama",
+    # Transporte e viagem
+    "Carro", "Ônibus", "Trem", "Metrô", "Avião", "Navio", "Barco", "Canoa", "Submarino", "Moto",
+    "Táxi", "Ambulância", "Trator", "Caminhão", "Carroça", "Balsa", "Âncora", "Remo", "Pneu",
+    "Volante", "Freio", "Motor", "Gasolina", "Pedágio", "Radar", "Semáforo", "Patinete",
+    "Mochila", "Passaporte", "Bagagem", "Paraquedas", "Bonde", "Jangada", "Zepelim", "Garupa",
+    "Buzina", "Retrovisor",
+    # Corpo
+    "Olho", "Boca", "Dente", "Língua", "Nariz", "Orelha", "Mão", "Dedo", "Unha", "Joelho",
+    "Coração", "Cérebro", "Osso", "Sangue", "Cabelo", "Barba", "Bigode", "Umbigo", "Esqueleto",
+    "Caveira", "Pulso", "Costela", "Cotovelo", "Bochecha", "Tatuagem", "Ruga",
+    # Palavras com mais de um sentido
+    "Pena", "Planta", "Ponto", "Pasta", "Serra", "Vale", "Cravo", "Nota", "Copa", "Corte",
+    "Fonte", "Jogo", "Papel", "Quadra", "Teia", "Bomba", "Canal", "Cadeia", "Fio", "Faixa",
+    "Grade", "Lente", "Marca", "Conta", "Crédito", "Cruz", "Escudo", "Espada", "Fila", "Filme",
+    "Forno", "Gancho", "Garra", "Globo", "Guia", "Laço", "Lata", "Lixo", "Martelo", "Moeda",
+    "Mola", "Ninho", "Palma", "Pedal", "Pista", "Placa", "Prego", "Roda", "Rolha", "Saco",
+    "Sapato", "Seda", "Sinal", "Tambor", "Tampa", "Trilho", "Tubo", "Urna", "Vidro", "Varal",
+    "Viola", "Cartão", "Código", "Casca", "Mira", "Lança", "Bico", "Bloco", "Clube", "Gema",
+    "Gás", "Óleo", "Polo", "Peça", "Capital", "Agenda", "Cartaz", "Lixa", "Molde", "Pulga",
+    "Tranca", "Farda", "Fase", "Mesada", "Cela", "Caixão",
+)
+
+
+def _fold(text):
+    """Compare words regardless of case, accents, hyphens and apostrophes."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if c.isalnum())
+
+
+def _same(a, b):
+    return a == b or a in (b + "s", b + "es") or b in (a + "s", a + "es")
+
+
+def _clue(raw, board):
+    text = raw.strip() if isinstance(raw, str) else ""
+    if not text:
+        raise ValueError("Escreva uma pista.")
+    if len(text) > MAX_CLUE:
+        raise ValueError(f"Use uma pista de até {MAX_CLUE} caracteres.")
+    if any(c.isspace() for c in text):
+        raise ValueError("A pista precisa ser uma palavra só.")
+    key = _fold(text)
+    if not key or not all(c.isalnum() or c in "-'’." for c in text):
+        raise ValueError("Use só letras, números e hífen na pista.")
+    for word in board:
+        if _same(key, _fold(word)):
+            raise ValueError(f"{word.upper()} está no tabuleiro. Escolha outra pista.")
+    return text
+
+
+def _index(value):
+    return type(value) is int and 0 <= value < BOARD_SIZE
+
+
+@dataclass
+class Side:
+    captain: str
+    speaker: str  # the investigator who registers the team's choices
+    members: list  # everyone playing for the team this round, captain included
+    targets: list
+    clue: str | None = None
+    sent: bool = False
+    intercept: int | None = None
+    locked: bool = False
+    picks: list = field(default_factory=list)
+    confirmed: bool = False
+    suggestions: dict = field(default_factory=dict)  # uid -> board indices
+
+    def public(self, phase):
+        data = dict(captain=self.captain, speaker=self.speaker, members=list(self.members),
+                    sent=self.sent, locked=self.locked, confirmed=self.confirmed)
+        if phase != "hint":
+            data["clue"] = self.clue
+        return data
+
+
+class Codenames:
+    def __init__(self):
+        self.rounds = 5
+        self.pace = "normal"
+        self.teams = {}  # uid -> team, kept across rounds and rematches
+        self.pending = {}  # team changes that take effect in the next round
+        self.deck = []
+        self._timer = None
+        self.reset()
+
+    def reset(self):
+        self._cancel()
+        self.teams.update(self.pending)
+        self.pending = {}
+        self.board = []
+        self.sides = {}
+        self.result = None
+        self.history = []
+        self.score = {team: dict(guesses=0, intercepts=0) for team in TEAMS}
+        self.captained = Counter()
+        self.spoke = Counter()
+        self.tiebreak = False
+        self.paused = False
+        self.left = 0.0
+        self.token = ""
+
+    def total(self, team):
+        return sum(self.score[team].values())
+
+    def winner(self):
+        red, blue = (self.total(team) for team in TEAMS)
+        return None if red == blue else "red" if red > blue else "blue"
+
+    def side_of(self, uid):
+        for team, side in self.sides.items():
+            if uid in side.members:
+                return team, side
+        return None, None
+
+    @staticmethod
+    def _online(room, uid):
+        player = room.players.get(uid)
+        return bool(player and player.online)
+
+    def _present(self, room, side):
+        return sum(self._online(room, uid) for uid in side.members)
+
+    def short(self, room):
+        return [team for team, side in self.sides.items() if self._present(room, side) < 2]
+
+    def handle(self, room, uid, command):
+        action = command.get("type")
+        host = uid == room.host
+        phase = room.phase
+        if action == "team":
+            self._choose(room, uid, command.get("team"))
+        elif action == "codenamesSettings" and host and phase == "lobby":
+            rounds, pace = command.get("rounds"), command.get("pace")
+            if type(rounds) is not int or not 1 <= rounds <= MAX_ROUNDS or pace not in PACES:
+                raise ValueError(f"Escolha de 1 a {MAX_ROUNDS} rodadas e um ritmo.")
+            self.rounds, self.pace = rounds, pace
+        elif action == "shuffleTeams" and host and phase == "lobby":
+            online = [p.id for p in room.players.values() if p.online]
+            secrets.SystemRandom().shuffle(online)
+            first = secrets.randbelow(2)
+            for i, member in enumerate(online):
+                self.teams[member] = TEAMS[(i + first) % 2]
+            self.pending = {}
+        elif action == "start" and host and phase == "lobby":
+            self._start(room)
+        elif action == "stop" and host and phase != "lobby":
+            room._lobby()
+        elif action == "rematch" and host and phase == "final":
+            room._lobby()
+        elif phase not in ACTIVE + ("reveal",) or command.get("roundId") != self.token:
+            raise ValueError("Essa ação não vale para a rodada atual.")
+        elif action == "next" and host and phase == "reveal":
+            self._next(room)
+        elif self.paused:
+            raise ValueError("Partida pausada até os dois times terem 2 pessoas conectadas.")
+        else:
+            self._play(room, uid, action, command)
+
+    def _choose(self, room, uid, team):
+        if team not in TEAMS:
+            raise ValueError("Escolha o time Vermelho ou o Azul.")
+        if room.phase not in ACTIVE:
+            self.teams[uid] = team
+            self.pending.pop(uid, None)
+            return
+        current, side = self.side_of(uid)
+        if self.paused and team in self.short(room) and current != team:
+            # Filling a short team is the only change that takes effect mid-round.
+            if side:
+                if uid == side.captain or self._present(room, side) < 3:
+                    raise ValueError("Seu time ficaria sem gente suficiente.")
+                side.members.remove(uid)
+                side.suggestions.pop(uid, None)
+                if side.speaker == uid:
+                    self._seat_speaker(room, side, force=True)
+            self.teams[uid] = team
+            self.pending.pop(uid, None)
+            self.sides[team].members.append(uid)
+            self.update(room)
+        elif team == self.teams.get(uid):
+            self.pending.pop(uid, None)
+        else:
+            self.pending[uid] = team
+
+    def _start(self, room):
+        online = sum(p.online for p in room.players.values())
+        if not MIN_PLAYERS <= online <= MAX_PLAYERS:
+            raise ValueError(f"Conexões precisa de {MIN_PLAYERS} a {MAX_PLAYERS} jogadores conectados.")
+        self.reset()
+        room.round = 0
+        self._deal(room)
+
+    def _deal(self, room):
+        rng = secrets.SystemRandom()
+        online = [p.id for p in room.players.values() if p.online]
+        self.teams.update(self.pending)
+        self.pending = {}
+        members = {team: [uid for uid in online if self.teams.get(uid) == team] for team in TEAMS}
+        for uid in online:
+            if uid not in self.teams:
+                team = min(TEAMS, key=lambda t: (len(members[t]), rng.random()))
+                self.teams[uid] = team
+                members[team].append(uid)
+        if any(len(people) < 2 for people in members.values()):
+            raise ValueError("Cada time precisa de pelo menos 2 pessoas conectadas.")
+        if len(self.deck) < BOARD_SIZE:
+            self.deck = list(WORDS)
+            rng.shuffle(self.deck)
+        self.board = [self.deck.pop() for _ in range(BOARD_SIZE)]
+        spots = rng.sample(range(BOARD_SIZE), 2 * TARGETS)
+        previous, self.sides = self.sides, {}
+        for i, team in enumerate(TEAMS):
+            people = members[team]
+            last = previous.get(team)
+            # Fewest turns first, then anyone but last round's holder, then chance.
+            captain = min(people, key=lambda uid: (
+                self.captained[uid], bool(last and uid == last.captain), rng.random()))
+            speaker = min((uid for uid in people if uid != captain), key=lambda uid: (
+                self.spoke[uid], bool(last and uid == last.speaker), rng.random()))
+            self.captained[captain] += 1
+            self.spoke[speaker] += 1
+            self.sides[team] = Side(captain, speaker, people,
+                                    sorted(spots[i * TARGETS:(i + 1) * TARGETS]))
+        self.result = None
+        self.token = secrets.token_urlsafe(16)
+        room.round += 1
+        self._enter(room, "hint")
+
+    def _play(self, room, uid, action, command):
+        team, side = self.side_of(uid)
+        if not side:
+            raise ValueError("Você assiste esta rodada e entra num time na próxima.")
+        phase = room.phase
+        index = command.get("index")
+        if action == "clue" and phase == "hint":
+            if uid != side.captain:
+                raise ValueError("Só o capitão envia a pista.")
+            if side.sent:
+                raise ValueError("Sua pista já foi enviada.")
+            side.clue = _clue(command.get("clue"), self.board)
+            side.sent = True
+            if all(s.sent for s in self.sides.values()):
+                self._advance(room)
+        elif action in ("intercept", "lock") and phase == "intercept":
+            if uid != side.speaker:
+                raise ValueError("Só o porta-voz marca a interceptação.")
+            if side.locked:
+                raise ValueError("A interceptação do seu time já está travada.")
+            if action == "intercept":
+                if index is not None and not _index(index):
+                    raise ValueError("Escolha uma palavra do tabuleiro.")
+                side.intercept = index
+            elif side.intercept is None:
+                raise ValueError("Marque uma palavra antes de travar.")
+            else:
+                side.locked = True
+                if all(s.locked for s in self.sides.values()):
+                    self._advance(room)
+        elif action == "suggest" and phase in ("intercept", "guess"):
+            if uid in (side.captain, side.speaker) or not _index(index):
+                raise ValueError("Só os investigadores sugerem palavras.")
+            mine = side.suggestions.setdefault(uid, [])
+            if index in mine:
+                mine.remove(index)
+            else:
+                mine.append(index)
+                del mine[:-(1 if phase == "intercept" else TARGETS)]
+            if not mine:
+                del side.suggestions[uid]
+        elif action in ("pick", "confirm") and phase == "guess":
+            if uid != side.speaker:
+                raise ValueError("Só o porta-voz registra os palpites.")
+            if side.confirmed:
+                raise ValueError("Os palpites do seu time já foram confirmados.")
+            if action == "pick":
+                if not _index(index):
+                    raise ValueError("Escolha uma palavra do tabuleiro.")
+                if index in side.picks:
+                    side.picks.remove(index)
+                elif len(side.picks) == TARGETS:
+                    raise ValueError(f"Escolha no máximo {TARGETS} palavras.")
+                else:
+                    side.picks.append(index)
+            elif not side.picks:
+                raise ValueError("Escolha pelo menos uma palavra.")
+            else:
+                side.confirmed = True
+                if all(s.confirmed for s in self.sides.values()):
+                    self._advance(room)
+        else:
+            raise ValueError("Ação indisponível agora.")
+
+    def _advance(self, room):
+        if room.phase == "hint":
+            self._enter(room, "intercept")
+        elif room.phase == "intercept":
+            # Whatever each spokesperson marked counts, confirmed or not.
+            for side in self.sides.values():
+                side.locked = True
+                side.suggestions = {}
+            self._enter(room, "guess")
+        elif room.phase == "guess":
+            self._reveal(room)
+
+    def _reveal(self, room):
+        self._cancel()
+        result = {}
+        for team, rival in zip(TEAMS, TEAMS[::-1]):
+            side = self.sides[team]
+            hits = [i for i in side.picks if i in side.targets]
+            caught = side.intercept is not None and side.intercept in self.sides[rival].targets
+            self.score[team]["guesses"] += len(hits)
+            self.score[team]["intercepts"] += int(caught)
+            result[team] = dict(targets=list(side.targets), picks=list(side.picks), hits=hits,
+                                intercept=side.intercept, intercepted=caught,
+                                points=len(hits) + int(caught))
+        self.result = result
+        self.history.append(dict(round=room.round, tiebreak=self.tiebreak,
+                                 clues={team: self.sides[team].clue for team in TEAMS},
+                                 points={team: result[team]["points"] for team in TEAMS}))
+        room.phase = "reveal"
+
+    def _next(self, room):
+        if room.round < self.rounds:
+            self._deal(room)
+        elif not self.tiebreak and self.winner() is None:
+            self._deal(room)
+            self.tiebreak = True
+        else:
+            room.phase = "final"
+
+    def update(self, room):
+        """After a join or leave: seat returning members, replace an absent spokesperson, pause short teams."""
+        if room.phase not in ACTIVE:
+            return
+        seated = {uid for side in self.sides.values() for uid in side.members}
+        for player in room.players.values():
+            team = self.teams.get(player.id)
+            if player.online and player.id not in seated and team in self.sides:
+                self.sides[team].members.append(player.id)
+        for side in self.sides.values():
+            self._seat_speaker(room, side)
+        short = self.short(room)
+        if short and not self.paused:
+            self.left = self._left()
+            self._cancel()
+            self.paused = True
+        elif not short and self.paused:
+            self.paused = False
+            limit = PACES[self.pace][room.phase]
+            self._schedule(room, min(limit, max(self.left, RESUME_SECONDS)))
+
+    def _seat_speaker(self, room, side, force=False):
+        if not force and self._online(room, side.speaker):
+            return
+        others = [uid for uid in side.members
+                  if uid not in (side.captain, side.speaker) and self._online(room, uid)]
+        if others:
+            # The team's marks stay with the team, so the new spokesperson inherits them.
+            side.speaker = min(others, key=lambda uid: self.spoke[uid])
+            side.suggestions.pop(side.speaker, None)
+
+    def _enter(self, room, phase):
+        room.phase = phase
+        self._cancel()
+        self.paused = False
+        self._schedule(room, PACES[self.pace][phase])
+        self.update(room)
+
+    def _schedule(self, room, seconds):
+        loop = asyncio.get_running_loop()
+        self._deadline = loop.time() + seconds
+        self._timer = loop.call_at(self._deadline, self._expire, room, self.token, room.phase)
+
+    def _expire(self, room, token, phase):
+        if token != self.token or phase != room.phase or self.paused:
+            return
+        self._timer = None
+        self._advance(room)
+        room.changed()
+
+    def _cancel(self):
+        if self._timer:
+            self._timer.cancel()
+        self._timer = None
+        self._deadline = None
+
+    def _left(self):
+        if self._deadline is None:
+            return 0.0
+        return max(0.0, self._deadline - asyncio.get_running_loop().time())
+
+    def remaining(self):
+        """Milliseconds left in the current step, frozen while paused."""
+        return math.ceil(1000 * (self.left if self.paused else self._left()))
+
+    def snapshot(self, room, uid):
+        phase = room.phase
+        present = room.players
+        data = dict(rounds=self.rounds, pace=self.pace, seconds=PACES[self.pace],
+                    teams={u: t for u, t in self.teams.items() if u in present},
+                    pending={u: t for u, t in self.pending.items() if u in present},
+                    score={team: dict(self.score[team]) for team in TEAMS},
+                    history=[dict(entry) for entry in self.history],
+                    tiebreak=self.tiebreak, paused=self.paused)
+        if phase in ACTIVE or phase == "reveal":
+            data["board"] = list(self.board)
+            data["sides"] = {team: side.public(phase) for team, side in self.sides.items()}
+            team, side = self.side_of(uid)
+            if side:
+                role = ("captain" if uid == side.captain else
+                        "speaker" if uid == side.speaker else "investigator")
+                data["me"] = dict(team=team, role=role)
+            if side and phase in ACTIVE:
+                if role == "captain":
+                    data["targets"] = list(side.targets)
+                    if phase == "hint":
+                        data["myClue"] = side.clue
+                data["intercept"] = side.intercept
+                data["picks"] = list(side.picks)
+                data["suggestions"] = {u: list(marks) for u, marks in side.suggestions.items()}
+            if self.paused:
+                data["short"] = self.short(room)
+        if phase == "reveal":
+            data["result"] = {team: dict(outcome) for team, outcome in self.result.items()}
+        if phase == "final":
+            data["winner"] = self.winner()
+        return data

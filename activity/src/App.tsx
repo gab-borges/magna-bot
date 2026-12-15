@@ -3,25 +3,31 @@ import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowRight, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, Crown,
   Flag, Hourglass, Image as ImageIcon, LoaderCircle, MapPin, Maximize2, Minimize2,
-  Minus, Play, Plus, RotateCcw, Shuffle, LayoutGrid, X,
+  Play, RotateCcw, Shuffle, LayoutGrid, X,
 } from 'lucide-react'
 import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
 import GameMenu, { Invite } from './GameMenu'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
+import Stepper from './Stepper'
 import { SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
 import {
   TribunalAudioControl, TribunalAudioSync, TribunalFinal, TribunalHero,
   TribunalInstructions, TribunalRound, tribunalPlayerLimit, tribunalStageLabel,
 } from './Tribunal'
 import { playCourtSfx } from './tribunalAudio'
+import {
+  CodenamesFinal, CodenamesHero, CodenamesInstructions, CodenamesRound, CodenamesSettings,
+  CodenamesTeams, STEPS, codenamesLimit,
+} from './Codenames'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
 import './style.css'
 import './infiltrado.css'
 import './tribunal.css'
+import './codenames.css'
 import './menu.css'
 
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
@@ -110,9 +116,9 @@ function TribunalTimer({ state }: { state: State }) {
 
 function Header({ state, send, connected }: AppProps) {
   const [modal, setModal] = useState<'rules' | 'stop' | null>(null)
-  const { spy, tribunal } = state
+  const { spy, tribunal, codenames } = state
   const inGame = !['lobby', 'loading', 'final'].includes(state.phase)
-  const rounds = spy?.rounds ?? tribunal?.rounds ?? state.settings.rounds
+  const rounds = spy?.rounds ?? tribunal?.rounds ?? codenames?.rounds ?? state.settings.rounds
   const close = () => setModal(null)
   const map = state.settings.location === 'map'
   return <header>
@@ -122,13 +128,15 @@ function Header({ state, send, connected }: AppProps) {
           ? <span className="brand-mark spy-mark"><img src="/infiltrado-logo.webp" alt="" /></span>
           : tribunal
             ? <span className="brand-mark tribunal-mark"><img src="/tribunal-logo.webp" alt="" /></span>
-            : <img className="brand-mark" src="/logo-mark.webp" alt="" />}
+            : <img className="brand-mark" src={codenames ? '/conexoes-mark.webp' : '/logo-mark.webp'} alt="" />}
         <span className="brand-lockup">
-          <strong>{spy ? 'Infiltrado' : tribunal ? <>Tribunal <span>da WG</span></> : <>Time<span>Guessr</span></>}</strong>
+          <strong>{spy ? 'Infiltrado' : tribunal ? <>Tribunal <span>da WG</span></>
+            : codenames ? <>Cone<span>xões</span></> : <>Time<span>Guessr</span></>}</strong>
         </span>
       </div>
       {inGame && <div className="round">
-        <span>{tribunal ? 'Caso' : 'Rodada'} {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>
+        {codenames?.tiebreak ? <span>Rodada extra</span> :
+          <span>{tribunal ? 'Caso' : 'Rodada'} {String(state.round).padStart(2, '0')}<span> / {String(rounds).padStart(2, '0')}</span></span>}
         <div className="progress" aria-hidden>
           {Array.from({ length: rounds }, (_, i) =>
             <i key={i} className={i < state.round ? 'lit' : ''} />)}
@@ -139,7 +147,9 @@ function Header({ state, send, connected }: AppProps) {
             ? (state.phase === 'trial' && tribunal.stage !== 'prep' && tribunal.timed && tribunal.stageSeconds > 0
               ? <TribunalTimer state={state} />
               : <b>{tribunalStageLabel(state.phase, tribunal.stage)}</b>)
-            : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
+            : codenames
+              ? <b>{STEPS[state.phase as keyof typeof STEPS]}</b>
+              : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
         {state.phase === 'lobby' && isHost(state) &&
@@ -156,7 +166,8 @@ function Header({ state, send, connected }: AppProps) {
       </div>
     </div>
     {modal === 'rules' && <Modal title="Como jogar" onClose={close}>
-      {spy ? <SpyInstructions mode={spy.mode} /> : tribunal ? <TribunalInstructions /> : <section className="instructions">
+      {spy ? <SpyInstructions mode={spy.mode} /> : tribunal ? <TribunalInstructions />
+        : codenames ? <CodenamesInstructions /> : <section className="instructions">
         <div><ImageIcon /><p><b>Procure pistas na foto</b>
           Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
         <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
@@ -181,39 +192,10 @@ function Header({ state, send, connected }: AppProps) {
   </header>
 }
 
-function Stepper({ name, value, min, max, step = 1, onChange, unit = '' }: {
-  name: string; value: number; min: number; max: number; step?: number; unit?: string
-  onChange: (n: number) => void
-}) {
-  const [input, setInput] = useState<string | null>(null)
-  function finish() {
-    if (input) onChange(Math.min(max, Math.max(min, +input)))
-    setInput(null)
-  }
-  return <div className="stepper">
-    <button type="button" disabled={value <= min} aria-label={'Diminuir ' + name}
-      onClick={() => onChange(Math.max(min, value - step))}><Minus /></button>
-    <label>
-      <input aria-label={name} inputMode="numeric" value={input ?? value} maxLength={String(max).length}
-        style={{ width: (unit ? 3 : String(max).length) + 'ch' }}
-        onFocus={e => e.target.select()} onChange={e => {
-          const text = e.target.value
-          if (!/^\d*$/.test(text)) return
-          setInput(text)
-          if (+text >= min && +text <= max) onChange(+text)
-        }}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
-        onBlur={finish} />
-      {unit}
-    </label>
-    <button type="button" disabled={value >= max} aria-label={'Aumentar ' + name}
-      onClick={() => onChange(Math.min(max, value + step))}><Plus /></button>
-  </div>
-}
-
 function Lobby({ state, send, connected, error, invite }: AppProps) {
-  const { players, spy, tribunal } = state
-  const limit = spy ? playerLimit(players) : tribunal ? tribunalPlayerLimit(players) : ''
+  const { players, spy, tribunal, codenames } = state
+  const limit = spy ? playerLimit(players) : tribunal ? tribunalPlayerLimit(players)
+    : codenames ? codenamesLimit(players, codenames) : ''
   function spySettings(mode: 'similar' | 'blank', rounds: number) {
     send({ type: 'spySettings', mode, rounds })
   }
@@ -242,8 +224,9 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
     setPending(next)
     send({ type: 'configure', settings: next })
   }
-  return <main className={spy ? 'shell lobby spy-lobby' : tribunal ? 'shell lobby tribunal-lobby' : 'shell lobby'}>
-    {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : <section className="hero">
+  return <main className={spy ? 'shell lobby spy-lobby' : tribunal ? 'shell lobby tribunal-lobby'
+    : codenames ? 'shell lobby cn-lobby' : 'shell lobby'}>
+    {spy ? <SpyHero /> : tribunal ? <TribunalHero /> : codenames ? <CodenamesHero /> : <section className="hero">
       <div className="hero-art" aria-hidden="true">
         <img src="/banner.webp" alt="" />
       </div>
@@ -305,7 +288,8 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
               ? 'Preparo sem tempo. Falas de 1m a 1m30s, 2m no júri e 45s na reviravolta.'
               : 'Sem relógio, no ritmo da call.'}</p>
           </div>
-        </fieldset> : <fieldset disabled={!host || !connected}>
+        </fieldset> : codenames ? <CodenamesSettings cn={codenames} send={send} disabled={!host || !connected} />
+        : <fieldset disabled={!host || !connected}>
           <div>
             <h3>Localização</h3>
             <div className="toggle">
@@ -336,7 +320,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
       </section>
       <section className="panel roster">
         <h2>Jogadores <span className="count">{players.filter(p => p.online).length}</span></h2>
-        <div className="players">
+        {codenames ? <CodenamesTeams state={state} send={send} connected={connected} /> : <div className="players">
           {players.map(p => <div key={p.id} className={'player' + (p.online ? '' : ' offline')}>
             <Avatar player={p} />
             <strong>{p.name}</strong>
@@ -345,7 +329,7 @@ function Lobby({ state, send, connected, error, invite }: AppProps) {
             {p.id === state.host ? <span className="badge"><Crown /> Anfitrião</span> :
               <small className="presence">{p.online ? 'Na sala' : 'Ausente'}</small>}
           </div>)}
-        </div>
+        </div>}
         <Invite connected={connected} invite={invite} />
         {limit && <small>{limit}</small>}
         {host ? <button className="primary" disabled={!connected || !!limit} onClick={() => send({ type: 'start' })}>
@@ -572,8 +556,10 @@ export default function App(props: AppProps) {
   useEffect(() => { if (ahead) prefetch(ahead) }, [ahead])
   const spyRound = state.spy && state.phase !== 'lobby' && state.phase !== 'final'
   const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
-  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : 'timeguessr'
-  return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : state.phase) + (state.tribunal ? ' game-tribunal' : '')}>
+  const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)
+  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames' : 'timeguessr'
+  return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames' : state.phase)
+    + (state.tribunal ? ' game-tribunal' : '')}>
     <Deadline value={deadline}>
       {state.tribunal && <TribunalAudioSync state={state} />}
       {state.phase === 'menu' ? <GameMenu {...props} /> : <Header key={state.phase + gameKey} {...props} />}
@@ -589,8 +575,10 @@ export default function App(props: AppProps) {
       {state.phase === 'playing' && <Round key={state.roundId} {...props} />}
       {spyRound && <SpyRound key={state.roundId} {...props} />}
       {tribunalRound && <TribunalRound key={state.roundId} {...props} />}
-      {!state.spy && !state.tribunal && state.phase === 'reveal' && <Reveal {...props} />}
-      {state.phase === 'final' && (state.tribunal ? <TribunalFinal {...props} /> : <Final {...props} />)}
+      {codenamesRound && <CodenamesRound key={state.roundId} {...props} />}
+      {!state.spy && !state.tribunal && !state.codenames && state.phase === 'reveal' && <Reveal {...props} />}
+      {state.phase === 'final' && (state.tribunal ? <TribunalFinal {...props} />
+        : state.codenames ? <CodenamesFinal {...props} /> : <Final {...props} />)}
     </Deadline>
   </div>
 }

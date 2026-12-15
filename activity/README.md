@@ -1,6 +1,6 @@
 # Magna Games
 
-Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**, **Infiltrado** ou **Tribunal da WG** no menu inicial. Todos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do fim da partida, use **Jogar de novo** para voltar à sala do mesmo jogo.
+Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**, **Infiltrado**, **Tribunal da WG** ou **Conexões** no menu inicial. Todos usam a mesma Activity, instância, autenticação e conexão. A seleção vale para toda a sala. Na sala de espera, **Trocar jogo** leva todos de volta ao menu. Depois do fim da partida, use **Jogar de novo** para voltar à sala do mesmo jogo.
 
 ## Infiltrado
 
@@ -17,6 +17,15 @@ Abra **Magna Games** em Apps dentro da call. O anfitrião escolhe **TimeGuessr**
 - O preparo não tem limite de tempo para que todos leiam o caso com calma e abram suas cartas. No cronômetro oficial, as falas têm 1m30s (Promotoria e Defesa), 1m (Réu), 2m (interrogatório do Júri) e 45s (réplicas da reviravolta), sem cortar a fala ao zerar. Se as reviravoltas estiverem ativadas, a Magna abre uma prova surpresa antes das alegações finais. O anfitrião pode trocar o caso ou avançar etapas quando necessário. O jogo inclui 19 faixas musicais procedurais (variando entre lobby, início de cada rodada e cada etapa do julgamento) e efeitos de tribunal gerados localmente, com controle de som e troca de faixa no cabeçalho, sem gravar nem interpretar o áudio da call.
 - Na votação, todas as cartas são reveladas e apenas os jurados votam em segredo entre **Culpado** e **Inocente**. Em caso de empate, o réu é absolvido. Promotor ganha uma vitória na condenação; Réu e Defesa ganham uma vitória na absolvição. Ao final, o arquivo da sessão reúne placar, vereditos e sentenças da Magna.
 - Quem entra no meio assiste como espectador e participa do sorteio no caso seguinte. A reconexão na mesma instância preserva papel, carta e voto. O anfitrião pode encerrar a votação após pelo menos um voto se algum jurado ficar ausente.
+
+## Conexões
+
+- Reúna de 4 a 16 jogadores em dois times, Vermelho e Azul, com pelo menos 2 pessoas em cada. Cada um escolhe o time na sala de espera, ou o anfitrião sorteia. Quem não escolher entra no time menor. São 5 rodadas por padrão, configuráveis de 1 a 10. O ritmo **Padrão** dá 45 segundos para a pista, 15 para a interceptação e 1 minuto para o debate. **Com calma** dobra os tempos.
+- Todos veem as mesmas 16 palavras. A cada rodada, o servidor sorteia 3 alvos diferentes para cada time e só o capitão de cada time vê os alvos do próprio time. A capitania gira entre quem ainda não deu pistas.
+- Os capitães escrevem ao mesmo tempo uma pista de uma palavra só, que não pode ser palavra do tabuleiro nem o plural dela. As duas aparecem juntas quando ambas forem enviadas ou o tempo acabar. Sem envio, o time joga sem pista.
+- Na interceptação, em silêncio, o porta-voz de cada time marca uma palavra que acha ser alvo do adversário. No debate, o time conversa na call, os investigadores sugerem com cliques e o porta-voz confirma até 3 palavras. As marcas de um time só aparecem para o próprio time. Se o tempo acabar, vale o que estiver marcado.
+- Cada alvo do próprio time vale 1 ponto e a interceptação certa vale mais 1, sem pontos negativos. Empate no fim leva a uma rodada extra com outro tabuleiro. Se continuar empatado, os dois times dividem a vitória. O placar final separa pontos de palpites e de interceptações.
+- Quem entra no meio assiste sem ver alvos e escolhe o time para a próxima rodada. A reconexão preserva papel, pista e marcas. Se o porta-voz sair, outro investigador assume. Um time com menos de 2 pessoas conectadas pausa a partida até alguém voltar ou entrar.
 
 ## TimeGuessr
 
@@ -39,7 +48,7 @@ Para atualizar o cartão, abra a **aplicação existente** no [Developer Portal]
 
 - **Name**: Magna Games
 - **App Icon**: [magna-games.png](public/magna-games.png) (512 × 512). A abertura e o menu usam a [versão WebP](public/magna-games.webp) da mesma arte.
-- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando. No Tribunal da WG, defenda o indefensável no banco dos réus e convença o júri.
+- **Description**: Escolha um jogo e reúna a galera na call! No TimeGuessr, descubra onde e quando uma foto foi tirada. No Infiltrado, dê pistas, blefe e vote em quem está disfarçando. No Tribunal da WG, defenda o indefensável no banco dos réus e convença o júri. No Conexões, ligue três palavras com uma pista só e intercepte o outro time.
 
 ## Teste dentro do Discord
 
@@ -91,7 +100,7 @@ Activities não verificadas só abrem em servidores com menos de 25 membros. Par
 ## Desenvolvimento e alternativa opcional
 
 - Com a .venv do bot, rode `.venv/bin/python -m unittest`. Para compilar a interface, use Node 24, `npm --prefix activity ci` e `npm --prefix activity run build`. A automação de navegador fica restrita ao GitHub Actions.
-- O teste da demo verifica os controles do Infiltrado e do Tribunal da WG em cinco tamanhos de tela, da sala ao encerramento. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
+- O teste da demo verifica os controles do Infiltrado, do Tribunal da WG e do Conexões em cinco tamanhos de tela, da sala ao encerramento. As capturas ficam disponíveis por sete dias no artefato `magna-previews` da execução do GitHub Actions.
 - A demonstração local opcional usa `.venv/bin/python -m magna.activity.demo`, porta 8787, sem credenciais, com dois postais repetidos e histórico temporário. O argumento `--live` consulta as mesmas fontes de fotos do bot. Para testar manualmente as ruas, use `--streets`. A demo padrão e os testes usam apenas recursos locais. Não publique a demonstração.
 - O modo separado de navegador fica **desativado por padrão**. Para habilitar em outra implantação, defina `GAME_URL` com a origem HTTPS sem caminho e `GAME_GUILDS`, depois rode `.venv/bin/python -m magna.activity.keys` na raiz. Carregue `.env.invites` somente no Magna junto do ambiente habitual e `.env.game` somente no serviço de navegador. Use outra porta, volume e hostname se mantiver ambos os serviços. O comando `/timeguessr_web` emite um convite pessoal para a sala do canal de voz, válido por 120 segundos e um único uso. O bot verifica a presença na emissão. O convite dá acesso a quem o resgatar primeiro. A sessão dura até duas horas e não é revogada automaticamente ao sair da call.
 
