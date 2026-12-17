@@ -54,6 +54,33 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(room.snapshot("d")["phase"], "menu")
         self.assertNotIn("spy", room.snapshot("d"))
 
+    def test_leader_passes_the_lead_and_others_vote_in_the_menu(self):
+        room = self.room
+        room.join("c", "Caio", None)
+        with self.assertRaises(ValueError):
+            room.handle("b", {"type": "gameVote", "game": "tribunal"})  # still in the lobby
+        room.handle("a", {"type": "openMenu"})
+        room.handle("b", {"type": "gameVote", "game": "tribunal"})
+        room.handle("c", {"type": "gameVote", "game": "codenames"})
+        room.handle("c", {"type": "gameVote", "game": "codenames"})  # a second click takes it back
+        self.assertEqual(room.snapshot("a")["votes"], {"b": "tribunal"})
+        for bad in ({"type": "gameVote", "game": "xadrez"}, {"type": "passHost", "player": "b"}):
+            with self.assertRaises(ValueError):
+                room.handle("c" if bad["type"] == "passHost" else "b", bad)
+        with self.assertRaises(ValueError):
+            room.handle("a", {"type": "gameVote", "game": "tribunal"})  # the leader just picks
+        for target in ("a", "zz"):
+            with self.assertRaises(ValueError):
+                room.handle("a", {"type": "passHost", "player": target})
+        room.handle("a", {"type": "passHost", "player": "b"})
+        self.assertEqual(room.snapshot("c")["host"], "b")
+        self.assertEqual(room.snapshot("c")["votes"], {})  # the new leader's vote is gone
+        room.handle("a", {"type": "gameVote", "game": "quemdisse"})
+        room.handle("b", {"type": "selectGame", "game": "quemdisse"})
+        self.assertNotIn("votes", room.snapshot("a"))
+        room.handle("b", {"type": "openMenu"})
+        self.assertEqual(room.snapshot("a")["votes"], {})
+
     def configure(self, **changes):
         settings = dict(self.room.settings, **changes)
         self.room.handle("a", {"type": "configure", "settings": settings})

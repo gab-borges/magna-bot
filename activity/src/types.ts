@@ -215,10 +215,13 @@ export type State = {
   mine?: Guess
   answer?: { year: number; country: string; point: Point; description: string }
   error?: string
+  votes?: Record<string, GameId> // menu only: player id -> the game they want next
 }
+export type GameId = 'timeguessr' | 'infiltrado' | 'tribunal' | 'codenames' | 'quemdisse'
 export type Action =
   | { type: 'openMenu' }
-  | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' | 'tribunal' | 'codenames' | 'quemdisse' }
+  | { type: 'selectGame' | 'gameVote'; game: GameId }
+  | { type: 'passHost'; player: string }
   | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
   | { type: 'lastGuess'; roundId: string; word?: string; skip?: boolean }
   | { type: 'clue'; speaker: string; roundId: string }
