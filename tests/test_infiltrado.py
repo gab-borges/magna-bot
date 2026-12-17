@@ -125,8 +125,20 @@ class InfiltradoTests(TestCase):
                 self.send(uid, 'vote', target=target)
         self.send(spy.agent, 'vote', target=common[0])
         self.send(common[1], 'vote', target=spy.agent)
+        # Caught: the infiltrator still gets one guess, and nobody sees the words meanwhile.
+        self.assertEqual(self.room.phase, 'lastchance')
+        hidden = self.room.snapshot(common[0])['spy']['result']
+        self.assertEqual(hidden, {'agent': spy.agent, 'totals': {spy.agent: 2, common[0]: 1},
+                                  'caught': True, 'tie': False})
+        with self.assertRaises(ValueError):
+            self.send(common[0], 'lastGuess', word=spy.common)
+        with self.assertRaises(ValueError):
+            self.send(spy.agent, 'lastGuess', word='  ')
+        self.send(spy.agent, 'lastGuess', word='palpite errado')
         self.assertEqual(self.room.phase, 'reveal')
         result = self.room.snapshot('a')['spy']['result']
+        self.assertFalse(result['stolen'])
+        self.assertEqual(result['guess'], 'palpite errado')
         self.assertEqual(result['totals'], {spy.agent: 2, common[0]: 1})
         self.assertTrue(result['caught'])
         self.assertEqual(result['agent'], spy.agent)
@@ -154,8 +166,9 @@ class InfiltradoTests(TestCase):
         for uid, target in zip('abc', 'bca'):
             self.send(uid, 'vote', target=target)
         self.assertTrue(spy.result['tie'])
-        self.assertEqual(self.room.players[spy.agent].score, 1)
-        self.assertEqual(sum(p.score for p in self.room.players.values()), 1)
+        self.assertEqual(self.room.phase, 'reveal')
+        self.assertEqual(self.room.players[spy.agent].score, 2)
+        self.assertEqual(sum(p.score for p in self.room.players.values()), 2)
         self.send('a', 'next')
         self.assertNotEqual(spy.token, token)
         self.assertNotEqual(spy.common, previous)
@@ -163,6 +176,41 @@ class InfiltradoTests(TestCase):
         with self.assertRaises(ValueError):
             self.room.handle('a', dict(type='clue', speaker=spy.order[0], roundId=token))
         self.assertEqual(spy.turn, 0)
+
+    def test_caught_infiltrator_steals_with_the_word(self):
+        spy = self.start(rounds=2)
+        common = [uid for uid in spy.order if uid != spy.agent]
+        self.vote_phase()
+        self.send(common[0], 'vote', target=spy.agent)
+        self.send(common[1], 'vote', target=spy.agent)
+        self.send(spy.agent, 'vote', target=common[0])
+        self.assertEqual(self.room.phase, 'lastchance')
+        # Accents, case and a plural s don't matter.
+        typed = spy.common.upper() + ('' if spy.common.endswith('s') else 's')
+        self.send(spy.agent, 'lastGuess', word=typed)
+        self.assertTrue(spy.result['stolen'])
+        self.assertEqual(self.room.players[spy.agent].score, 2)
+        self.assertEqual(sum(self.room.players[uid].score for uid in common), 0)
+        # The host can skip for an infiltrator who left; that counts as a miss.
+        self.send('a', 'next')
+        self.vote_phase()
+        for uid in spy.order:
+            self.send(uid, 'vote', target=spy.agent if uid != spy.agent else next(u for u in spy.order if u != uid))
+        self.assertEqual(self.room.phase, 'lastchance')
+        host = next(u for u in 'abc' if u != spy.agent) if self.room.host == spy.agent else self.room.host
+        self.room.host = host
+        self.send(host, 'lastGuess', skip=True)
+        self.assertFalse(spy.result['stolen'])
+        self.assertEqual(self.room.phase, 'reveal')
+
+    def test_word_matching(self):
+        from magna.activity.infiltrado import same_word
+        self.assertTrue(same_word('pao de queijo', 'Pão de queijo'))
+        self.assertTrue(same_word('PATINS', 'Patins'))
+        self.assertTrue(same_word('hamburgueres', 'Hambúrguer'))
+        self.assertTrue(same_word('lua', 'Lua'))
+        self.assertFalse(same_word('sol', 'Lua'))
+        self.assertFalse(same_word('', 'Lua'))
 
     def test_late_join_reconnect_and_host_transfer(self):
         spy = self.start()

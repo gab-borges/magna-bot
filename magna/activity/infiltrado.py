@@ -1,6 +1,27 @@
-"""Spoken clues in the call, private words and ballots over the room socket."""
+"""Spoken clues in the call, private words and ballots over the room socket.
+
+A caught infiltrator gets a last chance: guess the group's word and steal the round.
+"""
+import re
 import secrets
+import unicodedata
 from collections import Counter
+
+# Points for a round. The infiltrator plays alone, so a win is worth more.
+GROUP_POINTS = 1
+AGENT_POINTS = 2
+
+
+def fold(word):
+    """The word the way people type it: no accents, case, spaces or hyphens."""
+    text = unicodedata.normalize("NFKD", str(word or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+def same_word(guess, word):
+    """Same word, singular or plural: "Hambúrguer" also accepts "hamburgueres"."""
+    a, b = fold(guess), fold(word)
+    return bool(a) and (a == b or a in (b + "s", b + "es") or b in (a + "s", a + "es"))
 
 # Both orientations are playable. Keep the deck server-side.
 PAIRS = (
@@ -79,6 +100,7 @@ class Infiltrado:
         self.turn = 0
         self.ballots = {}
         self.result = None
+        self.guess = None
         self.token = ""
         self.agent = self.common = self.alternate = None
 
@@ -142,6 +164,13 @@ class Infiltrado:
                 raise ValueError("Seu voto já foi confirmado.")
             self.ballots[uid] = target
             self.check_votes(room)
+        elif action == "lastGuess" and room.phase == "lastchance":
+            if uid != self.agent and not (host and command.get("skip")):
+                raise ValueError("Só o infiltrado pode arriscar a palavra.")
+            word = "" if command.get("skip") else str(command.get("word") or "").strip()[:40]
+            if not command.get("skip") and not fold(word):
+                raise ValueError("Digite uma palavra.")
+            self.settle(room, word)
         elif action == "next" and host and room.phase == "reveal":
             if room.round == self.rounds:
                 room.phase = "final"
@@ -151,6 +180,11 @@ class Infiltrado:
             raise ValueError("Ação indisponível agora.")
 
     def check_votes(self, room):
+        # An infiltrator who leaves during the last chance misses it.
+        if room.phase == "lastchance":
+            if not room.players[self.agent].online:
+                self.settle(room, None)
+            return
         # Keep votes already cast, even if a voter disconnects.
         if room.phase != "vote" or len(self.ballots) < 2 or any(
             room.players[uid].online and uid not in self.ballots for uid in self.order
@@ -160,11 +194,24 @@ class Infiltrado:
         top = max(totals.values())
         leaders = [uid for uid, n in totals.items() if n == top]
         caught = leaders == [self.agent]
-        for uid in self.order:
-            if (uid != self.agent) == caught:
-                room.players[uid].score += 1
         self.result = dict(agent=self.agent, common=self.common, alternate=self.alternate,
-                           totals=dict(totals), caught=caught, tie=len(leaders) > 1)
+                           totals=dict(totals), caught=caught, tie=len(leaders) > 1,
+                           guess=None, stolen=False)
+        if caught and room.players[self.agent].online:
+            # The infiltrator hears it's over and still has one shot at the group's word.
+            room.phase = "lastchance"
+        else:
+            self.settle(room, None)
+
+    def settle(self, room, guess):
+        stolen = guess is not None and same_word(guess, self.common)
+        self.result.update(guess=guess or None, stolen=stolen)
+        group_won = self.result["caught"] and not stolen
+        for uid in self.order:
+            if uid == self.agent and not group_won:
+                room.players[uid].score += AGENT_POINTS
+            elif uid != self.agent and group_won:
+                room.players[uid].score += GROUP_POINTS
         room.phase = "reveal"
 
     def snapshot(self, uid, phase):
@@ -174,6 +221,9 @@ class Infiltrado:
         if phase == "vote":
             public["voted"] = sorted(self.ballots)
             public["myVote"] = self.ballots.get(uid)
+        if phase == "lastchance":
+            # Votes and the agent are public; the words stay hidden until the guess is in.
+            public["result"] = dict(agent=self.agent, totals=self.result["totals"], caught=True, tie=False)
         if phase == "reveal":
             public["result"] = self.result
         return public
