@@ -14,7 +14,7 @@ async function checkLayout(page, scene) {
       await Promise.all([...document.images].map(img => img.decode().catch(error => { if (img.isConnected) throw error })))
       await document.fonts.ready
       await Promise.allSettled(document.getAnimations()
-        .filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished))
+        .filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))
     })
     for (const [width, height] of VIEWPORTS) {
       await page.setViewportSize({ width, height })

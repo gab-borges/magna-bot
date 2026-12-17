@@ -8,7 +8,7 @@ async function checkLayout(page, scene) {
       // A stinger can leave mid-decode; only images still on screen must decode.
       await Promise.all([...document.images].map(img => img.decode().catch(error => { if (img.isConnected) throw error })))
       await document.fonts.ready
-      await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished))
+      await Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))
     })
     for (const [width, height] of [[1280, 800], [840, 480], [640, 360], [390, 844], [320, 568]]) {
       await page.setViewportSize({width, height})

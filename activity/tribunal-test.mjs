@@ -21,7 +21,7 @@ async function checkLayout(page, scene) {
       await Promise.allSettled(
         document.getAnimations()
           .filter(a => a.effect && a.effect.getTiming().iterations !== Infinity)
-          .map(a => a.finished),
+          .map(a => a.finished.catch(() => {})),
       )
     })
     for (const [width, height] of VIEWPORTS) {
