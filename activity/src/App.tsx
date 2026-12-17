@@ -411,7 +411,7 @@ function Round({ state, send, connected, countries, error }: AppProps) {
     accent: 'gold',
   }), [roundId, state.round, map, waiting])
   return <Board map={map ? { point, onSelect: p => { playTimeGuessrPin(); setPoint(p) }, mapKey: state.mapKey } : undefined} photo={<>
-    <PhaseStinger spec={roundStinger} />
+    <PhaseStinger spec={roundStinger} seconds={1.5} />
     <Photo src={state.photo!} onSettle={() => setLoaded(true)} cover={waiting && <>
       <LoaderCircle />
       <strong>Carregando a foto para todos</strong>
@@ -552,7 +552,7 @@ function Reveal({ state, send, connected, error }: AppProps) {
     emitBurst({ count: myPts >= 4000 ? 44 : 26, colors: ['#FDEAA0', '#6EE7A8', '#76A9DB', '#FFFFFF'], speed: 380 })
   }, [state.roundId, myPts])
   return <Board map={{ answer: answer.point, pins, mapKey: state.mapKey }} photo={<>
-    <PhaseStinger spec={revealStinger} />
+    <PhaseStinger spec={revealStinger} seconds={1.5} />
     <Photo src={state.photo!} />
     <div className="caption">
       <h1>{answer.country}<span>{answer.year}</span></h1>
