@@ -557,6 +557,41 @@ class TribunalTests(TestCase):
         self.assertEqual(tribunal.last_roles, {})
         self.assertTrue(all(p.score == 0 for p in self.room.players.values()))
 
+    def test_best_performance_star(self):
+        self.room.join("e", "E", None)
+        self.room.join("f", "F", None)
+        tribunal = self.start(rounds=2, twists=False, timed=False)
+        self.advance_to_vote()
+        j0, j1, j2 = tribunal.jury
+        with self.assertRaises(ValueError):
+            self.send(j0, "tribunalVote", verdict="guilty", star="jury")
+        self.send(j0, "tribunalVote", verdict="guilty", star="defense")
+        self.assertEqual(self.room.snapshot(j0)["tribunal"]["myStar"], "defense")
+        self.assertIsNone(self.room.snapshot(j1)["tribunal"]["myStar"])
+        self.send(j1, "tribunalVote", verdict="guilty", star="defense")
+        self.send(j2, "tribunalVote", verdict="innocent", star="prosecutor")
+        verdict = tribunal.verdict
+        # Convicted: the prosecutor wins, and the losing defense still takes the star.
+        self.assertTrue(verdict["convicted"])
+        self.assertEqual(verdict["stars"], {"prosecutor": 1, "defendant": 0, "defense": 2})
+        self.assertEqual(verdict["starred"], [tribunal.defense])
+        self.assertEqual(self.room.players[tribunal.prosecutor].score, 1)
+        self.assertEqual(self.room.players[tribunal.defense].score, 1)
+        self.assertEqual(self.room.players[tribunal.defendant].score, 0)
+        # No stars given: nobody gets the bonus. A tie in stars shares it.
+        self.send("a", "next")
+        self.advance_to_vote()
+        before = {uid: p.score for uid, p in self.room.players.items()}
+        j0, j1, j2 = tribunal.jury
+        self.send(j0, "tribunalVote", verdict="innocent", star="prosecutor")
+        self.send(j1, "tribunalVote", verdict="innocent", star="defendant")
+        self.send(j2, "tribunalVote", verdict="innocent")
+        self.assertCountEqual(tribunal.verdict["starred"], [tribunal.prosecutor, tribunal.defendant])
+        gained = {uid: self.room.players[uid].score - before[uid] for uid in before}
+        self.assertEqual(gained[tribunal.prosecutor], 1)
+        self.assertEqual(gained[tribunal.defendant], 2)
+        self.assertEqual(gained[tribunal.defense], 1)
+
     def test_fair_role_rotation_and_deck_cycling(self):
         # 4 players, 4 cases -> each player plays 3 main roles (all 3 distinct!) and 1 jury
         tribunal = self.start(rounds=4, twists=False, timed=False)

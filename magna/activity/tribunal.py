@@ -792,6 +792,8 @@ class Tribunal:
         self._stage_end = None
         self.ready = set()
         self.ballots = {}
+        # Best performance: each juror may give one star to the prosecutor, defendant or defense.
+        self.stars = {}
         self.verdict = None
         self.token = ""
 
@@ -937,7 +939,12 @@ class Tribunal:
             verdict = command.get("verdict")
             if verdict not in ("guilty", "innocent"):
                 raise ValueError("Escolha Culpado ou Inocente.")
+            star = command.get("star")
+            if star is not None and star not in MAIN_ROLES:
+                raise ValueError("Escolha a melhor atuação entre Promotor, Réu e Defesa.")
             self.ballots[uid] = verdict
+            if star:
+                self.stars[uid] = star
             self.check_votes(room)
         elif action == "tribunalCloseVote" and host and room.phase == "verdict_vote":
             if not self.ballots:
@@ -967,6 +974,14 @@ class Tribunal:
         winners = [self.prosecutor] if convicted else [self.defendant, self.defense]
         for uid in winners:
             room.players[uid].score += 1
+        # The star goes to the best performance, win or lose. A tie shares it.
+        stars = {role: 0 for role in MAIN_ROLES}
+        for role in self.stars.values():
+            stars[role] += 1
+        top = max(stars.values())
+        starred = [getattr(self, role) for role in MAIN_ROLES if top and stars[role] == top]
+        for uid in starred:
+            room.players[uid].score += 1
         sentence = self.case.sentence_guilty if convicted else self.case.sentence_innocent
         self.verdict = dict(
             guilty=guilty,
@@ -975,6 +990,8 @@ class Tribunal:
             tie=tie,
             sentence=sentence,
             winners=winners,
+            stars=stars,
+            starred=starred,
         )
         self.history.append(dict(
             caseNumber=room.round,
@@ -1047,6 +1064,7 @@ class Tribunal:
             public["voted"] = sorted(self.ballots)
             if uid in self.jury:
                 public["myVote"] = self.ballots.get(uid)
+                public["myStar"] = self.stars.get(uid)
         if phase == "reveal":
             public["verdict"] = dict(self.verdict)
         return public
