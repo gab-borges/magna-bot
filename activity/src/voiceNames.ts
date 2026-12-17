@@ -18,7 +18,7 @@ function hasClip(slug: string): Promise<boolean> {
   let known = exists.get(slug)
   if (!known) {
     known = typeof fetch === 'function'
-      ? fetch(clipUrl(slug), { method: 'HEAD' }).then(res => res.ok, () => false)
+      ? fetch(clipUrl(slug), { method: 'HEAD' }).then(res => res.status === 200, () => false)
       : Promise.resolve(false)
     exists.set(slug, known)
   }

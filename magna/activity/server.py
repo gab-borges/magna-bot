@@ -414,7 +414,8 @@ class Service:
             raise web.HTTPNotFound()
         path = voice_names_dir() / f"{slug}.mp3"
         if not path.is_file():
-            raise web.HTTPNotFound()
+            # 204, not 404: the client probes before speaking, and a 404 is a console error.
+            return web.Response(status=204, headers={"Cache-Control": "no-cache"})
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=3600"})
 
     async def socket(self, request):

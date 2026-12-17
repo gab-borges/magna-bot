@@ -476,7 +476,7 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_voice_names_are_served_from_data_dir_without_a_listing(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"DATA_DIR": directory, "VO_NAMES_DIR": ""}):
-            self.assertEqual((await self.client.get("/api/vo/names/alpha.mp3")).status, 404)
+            self.assertEqual((await self.client.get("/api/vo/names/alpha.mp3")).status, 204)
 
             names_dir = os.path.join(directory, "vo", "names")
             os.makedirs(names_dir, exist_ok=True)
