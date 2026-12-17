@@ -1,6 +1,6 @@
 // Every recorded sound in Magna Games. Swap a track or effect here; the games only use the ids.
-// Licenses: music from OpenGameArt (CC0), effects from Kenney (CC0), narrator generated locally
-// (Chatterbox, MIT; Kokoro, Apache-2.0). Credits live in CREDITS below and on the options screen.
+// Licenses: music from OpenGameArt (CC0), effects from Kenney (CC0), narrator generated with
+// ElevenLabs (voice "Larissa"). Credits live in CREDITS below and on the options screen.
 
 const sfx = (name: string, count: number) =>
   Array.from({ length: count }, (_, i) => `/audio/sfx/${name}_${i + 1}.mp3`)
@@ -97,7 +97,7 @@ export const MUSIC = {
 export type MusicId = keyof typeof MUSIC
 
 export const CREDITS: readonly { role: string; names: string }[] = [
-  { role: 'Narração', names: 'Magna, voz gerada com Chatterbox (Resemble AI) e Kokoro' },
+  { role: 'Narração', names: 'Magna, voz gerada com ElevenLabs (elevenlabs.io)' },
   { role: 'Efeitos sonoros', names: 'Kenney (kenney.nl), CC0' },
   {
     role: 'Música (OpenGameArt, CC0)',

@@ -4,6 +4,14 @@ Nada aqui entra na imagem do Docker. São scripts para gerar e trocar o som do j
 
 ## Narração (`voice/`)
 
+A narração atual foi gerada no [ElevenLabs](https://elevenlabs.io) com a voz "Larissa - Vibrant and Playful" (`xcNJswC7UcxsIiCuih19`), modelo `eleven_v4`, e é a que vale. Para uma fala nova ou refeita:
+
+1. Gere várias falas numa tomada só, cada uma começando com uma tag de emoção (`[excited]`, `[whispers]`, `[shouting]`, `[dramatic]`...) e separadas por linha em branco. Nomes em inglês saem bem escritos normalmente: `Time Guesser!`, `Code Names!`.
+2. Salve a lista `words` que vem com a tomada (os tempos de cada palavra) num JSON.
+3. Corte com `python3 voice/split_take.py tomada.mp3 words.json ../public/vo/<caminho>.mp3 ...`, um destino por fala, na ordem.
+
+O `generate.py` abaixo é o gerador local antigo. Não rode com `--force` nos caminhos já gravados, senão ele troca a voz da Larissa pela antiga.
+
 A Magna fala com uma voz só, clonada de `voice/reference.wav`, que junta falas que já estavam no jogo. Cada linha de `voice/lines.txt` vira um MP3 em `public/vo/`.
 
 ```sh
