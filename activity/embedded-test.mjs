@@ -61,7 +61,7 @@ export async function testEmbedded(browser, base = 'http://127.0.0.1:8787') {
     await page.locator('iframe').evaluate((frame, size) => Object.assign(frame, size), {width, height})
     const fits = await menu.evaluate(async root => {
       await document.fonts.ready
-      await Promise.all([...root.querySelectorAll('img')].map(img => img.decode()))
+      await Promise.all([...root.querySelectorAll('img')].map(img => img.decode().catch(error => { if (img.isConnected) throw error })))
       const games = [...root.querySelectorAll('.game-tile')]
       return document.documentElement.scrollWidth <= innerWidth && games.length === 5 &&
         games.every(game => {
