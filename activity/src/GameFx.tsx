@@ -332,7 +332,7 @@ export function StageCanvas() {
 
 // ---------------------------------------------------------------------------
 // Persona-lite / Game Show diagonal slash phase transition stinger
-// Always pointer-events: none and auto-unmounts after ~1.15s.
+// Always pointer-events: none and auto-unmounts after ~1.9s.
 // ---------------------------------------------------------------------------
 
 export type StingerSpec = {
@@ -356,7 +356,7 @@ export function PhaseStinger({ spec }: { spec: StingerSpec | null }) {
     setVisible(spec)
     const timer = window.setTimeout(() => {
       setVisible(cur => (cur?.id === spec.id ? null : cur))
-    }, 1250)
+    }, 2000)
     return () => window.clearTimeout(timer)
   }, [spec])
 
