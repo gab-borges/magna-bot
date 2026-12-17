@@ -12,11 +12,9 @@ import type {
   AppProps, Player, Quem, QuemCard, QuemContextLine, QuemDraft, QuemEmoji, QuemMedia, QuemLevel, QuemLine, QuemReaction, QuemRound as Round,
   QuemScore, QuemStep, State,
 } from './types'
-import {
-  getCurrentQuemTrack, getQuemAudioSettings, nextQuemTrack, playQuemSfx, playQuemVoice, setQuemMusicMood,
-  stopQuemAudio, subscribeQuemAudioSettings, subscribeQuemTrack, unlockQuemAudio, updateQuemAudioSettings,
-} from './quemDisseAudio'
-import type { QuemAudioSettings, QuemMusicMood, QuemTrackInfo } from './quemDisseAudio'
+import { playQuemSfx, playQuemVoice, setQuemMusicMood, stopQuemAudio } from './quemDisseAudio'
+import type { QuemMusicMood } from './quemDisseAudio'
+import { clockWarning, roundClip } from './engine/audio'
 import {
   PhaseStinger, TiltCard, UrgentVignette, burstFromElement, emitBurst, emitConfetti, emitShockwave,
 } from './GameFx'
@@ -113,7 +111,9 @@ export function quemStepLabel(phase: State['phase'], quem: Quem) {
 
 function quemMood(phase: State['phase']): QuemMusicMood {
   if (phase === 'lobby') return 'lobby'
-  if (phase === 'guess') return 'debate'
+  if (phase === 'guess') return 'silent'
+  if (phase === 'reveal') return 'debate'
+  if (phase === 'final') return 'final'
   return 'off'
 }
 
@@ -129,16 +129,7 @@ export function QuemAudioSync({ state }: { state: State }) {
     : null
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
 
-  useEffect(() => {
-    const unlock = () => unlockQuemAudio()
-    window.addEventListener('pointerdown', unlock, { passive: true })
-    window.addEventListener('keydown', unlock, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
-      stopQuemAudio()
-    }
-  }, [])
+  useEffect(() => stopQuemAudio, [])
 
   useEffect(() => {
     setQuemMusicMood(quemMood(phase), trackVariant)
@@ -152,7 +143,8 @@ export function QuemAudioSync({ state }: { state: State }) {
     if (prev.phase === phase && prev.step === step && prev.roundId === roundId) return
 
     if (phase === 'guess') {
-      playQuemVoice(role === 'accomplice' ? 'accomplice' : 'silent')
+      playQuemVoice(role === 'accomplice' ? 'accomplice' : 'silent', null,
+        roundClip(state.round, state.round === state.quem?.total))
     } else if (phase === 'reveal' && step === 'votes') {
       playQuemSfx('votes_reveal')
       playQuemVoice('votes')
@@ -174,184 +166,12 @@ export function QuemAudioSync({ state }: { state: State }) {
   return null
 }
 
-export function QuemAudioControl() {
-  const [settings, setSettings] = useState<QuemAudioSettings>(() => getQuemAudioSettings())
-  const [track, setTrack] = useState<QuemTrackInfo | null>(() => getCurrentQuemTrack())
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setSettings(getQuemAudioSettings())
-    return subscribeQuemAudioSettings(setSettings)
-  }, [])
-  useEffect(() => {
-    setTrack(getCurrentQuemTrack())
-    return subscribeQuemTrack(setTrack)
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
-  const volPercent = Math.round(settings.volume * 100)
-
-  return <div className="audio-control" ref={wrapRef}>
-    <button
-      type="button"
-      className={'quiet audio-btn' + (isMuted ? ' is-muted' : '')}
-      aria-label={isMuted ? 'Áudio mudo - abrir controles' : 'Controles de áudio'}
-      aria-expanded={open}
-      aria-haspopup="dialog"
-      title="Áudio de Quem disse isso?"
-      onClick={() => {
-        unlockQuemAudio()
-        setOpen(v => !v)
-      }}
-    >
-      {isMuted ? <VolumeX /> : <Volume2 />}
-      <span>Som</span>
-    </button>
-
-    {open && (
-      <div className="audio-popover qd-audio-popover" role="dialog" aria-label="Controles de áudio">
-        <div className="audio-pop-head">
-          <strong>Áudio do Arquivo</strong>
-          <button
-            type="button"
-            className={'audio-master-pill' + (settings.enabled ? ' is-on' : '')}
-            aria-pressed={settings.enabled}
-            onClick={() => {
-              unlockQuemAudio()
-              updateQuemAudioSettings({ enabled: !settings.enabled })
-            }}
-          >
-            {settings.enabled ? <><Volume2 /> Ligado</> : <><VolumeX /> Mudo</>}
-          </button>
-        </div>
-
-        <div className="audio-toggles qd-audio-toggles">
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.music}
-            onClick={() => {
-              unlockQuemAudio()
-              if (!settings.enabled) updateQuemAudioSettings({ enabled: true, music: true })
-              else updateQuemAudioSettings({ music: !settings.music })
-            }}
-          >
-            <span><Music /> Música</span>
-            <b className={'audio-state' + (settings.enabled && settings.music ? ' is-on' : '')}>
-              {settings.enabled && settings.music ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.sfx}
-            onClick={() => {
-              unlockQuemAudio()
-              if (!settings.enabled) updateQuemAudioSettings({ enabled: true, sfx: true })
-              else updateQuemAudioSettings({ sfx: !settings.sfx })
-            }}
-          >
-            <span><Sparkles /> Efeitos</span>
-            <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
-              {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row qd-voice-toggle"
-            aria-pressed={settings.enabled && settings.voice}
-            onClick={() => {
-              unlockQuemAudio()
-              if (!settings.enabled) updateQuemAudioSettings({ enabled: true, voice: true })
-              else updateQuemAudioSettings({ voice: !settings.voice })
-            }}
-          >
-            <span><Mic /> Narrador (O Magna)</span>
-            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
-              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
-            </b>
-          </button>
-        </div>
-
-        <label className="audio-volume">
-          <span className="audio-volume-head">
-            <span>Volume</span>
-            <b>{volPercent}%</b>
-          </span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            aria-label="Volume do áudio"
-            value={volPercent}
-            style={{ '--vol': volPercent + '%' } as CSSProperties}
-            onChange={e => {
-              unlockQuemAudio()
-              const nextVol = Number(e.target.value) / 100
-              updateQuemAudioSettings({
-                volume: nextVol,
-                enabled: nextVol > 0 ? true : settings.enabled,
-              })
-            }}
-          />
-        </label>
-
-        {track && (
-          <div className="audio-now-playing">
-            <div className="audio-track-copy">
-              <small>Faixa ({track.index + 1}/{track.total})</small>
-              <strong title={track.title}>{track.title}</strong>
-            </div>
-            {track.total > 1 && (
-              <button
-                type="button"
-                className="audio-next-btn"
-                aria-label="Próxima faixa"
-                title="Trocar faixa"
-                onClick={() => {
-                  unlockQuemAudio()
-                  if (!settings.enabled || !settings.music) {
-                    updateQuemAudioSettings({ enabled: true, music: true })
-                  }
-                  nextQuemTrack()
-                }}
-              >
-                <SkipForward /> Trocar
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
-}
-
 export function QuemHero() {
   return <section className="hero qd-hero">
     <div className="hero-copy">
       <div className="overline">Sala de espera</div>
       <h1>Quem disse <span>isso?</span></h1>
-      <p>Uma pérola do chat sem o nome de quem mandou. Adivinhe o autor e veja o que veio depois.</p>
+      <p>Uma pérola do chat. Quem mandou?</p>
       <div className="hero-eras">2 a 12 jogadores <i>·</i> baralho da WG</div>
     </div>
     <img className="qd-art" src="/quem-banner.webp" alt="" />
@@ -360,18 +180,11 @@ export function QuemHero() {
 
 export function QuemInstructions() {
   return <section className="instructions">
-    <div><Inbox /><p><b>Um baralho feito pela WG</b>
-      Onde a busca está ativa, o anfitrião sorteia pérolas de qualquer canal e de qualquer época da WG, de qualquer pessoa. Cartas manuais precisam da aprovação de quem aparece nelas.</p></div>
-    <div><Zap /><p><b>Rápido no gatilho</b>
-      A frase aparece sem o nome do autor. Cada um tem um palpite só, e secreto. Acertar na hora vale {MAX_POINTS} pontos, caindo até {MIN_POINTS} no fim do tempo.</p></div>
-    <div><Search /><p><b>A conversa aparece aos poucos</b>
-      Com o relógio correndo, as mensagens de antes vão surgindo. Esperar ajuda, mas custa pontos. A pista particular custa {HINT_COST}.</p></div>
-    <div><VenetianMask /><p><b>Quem já sabe só assiste</b>
-      Numa carta manual, quem escreveu, indicou, aprovou ou já viu conhece a resposta e não joga a rodada. Nas pérolas da busca, todo mundo joga, até o autor.</p></div>
-    <div><MessageSquareQuote /><p><b>Revelação e resenha</b>
-      Primeiro os votos, depois o autor e o resto da conversa, com data, hora e canal. A resenha não tem relógio: o anfitrião avança quando a call quiser. O placar usa a porcentagem dos pontos possíveis.</p></div>
-    <div><Flag /><p><b>Qualquer um pode retirar uma carta</b>
-      Sem precisar explicar. A rodada é anulada e trocada por outra, se houver.</p></div>
+    <div><Zap /><p><b>Um palpite, secreto</b>Quanto mais rápido, mais pontos: {MAX_POINTS} caindo até {MIN_POINTS}.</p></div>
+    <div><Search /><p><b>A conversa aparece aos poucos</b>Esperar ajuda, mas custa pontos. Pista: -{HINT_COST}.</p></div>
+    <div><VenetianMask /><p><b>Quem já sabe, assiste</b>Quem indicou ou aprovou uma carta não joga ela.</p></div>
+    <div><MessageSquareQuote /><p><b>Revelação</b>Votos, autor e a conversa inteira.</p></div>
+    <div><Flag /><p><b>Retirar carta</b>Qualquer um pode, sem explicar.</p></div>
   </section>
 }
 
@@ -826,6 +639,9 @@ function Clock({ ms, seconds, label, onUrgentChange }: {
   useEffect(() => {
     onUrgentChange?.(urgent)
   }, [urgent, onUrgentChange])
+  useEffect(() => {
+    clockWarning(secs, seconds, label + Math.round((Date.now() + ms) / 2000))
+  }, [secs])
   useEffect(() => {
     if (!urgent) {
       lastTick.current = null

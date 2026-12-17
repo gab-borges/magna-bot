@@ -1,0 +1,89 @@
+# Roteiro da Magna, a narradora do Magna Games.
+# Formato: caminho | texto falado | intensidade (0.3 calma a 1.0 exagerada) | texto esperado na transcrição (opcional)
+# O caminho é relativo a activity/public/vo/ e vira .mp3.
+# Gere com: activity/tools/voice/.venv/bin/python activity/tools/voice/generate.py [filtro]
+
+# Comuns a todos os jogos
+magna/title | Magna Games! | 0.9
+magna/choose | Escolham o jogo. | 0.5
+magna/game_timeguessr | Táime Guésser! | 0.8 | TimeGuessr
+magna/game_infiltrado | Infiltrado. | 0.7
+magna/game_tribunal | Tribunal da dáblio gê! | 0.8 | Tribunal da WG
+magna/game_codenames | Côud neims! | 0.8 | Codenames
+magna/game_quemdisse | Quem disse isso? | 0.8
+magna/ten_seconds | Dez segundos! | 0.8 | 10 segundos
+magna/last_round | Última rodada! | 0.9
+magna/round_1 | Rodada um. | 0.6 | Rodada 1
+magna/round_2 | Rodada dois. | 0.6 | Rodada 2
+magna/round_3 | Rodada três. | 0.6 | Rodada 3
+magna/round_4 | Rodada quatro. | 0.6 | Rodada 4
+magna/round_5 | Rodada cinco. | 0.6 | Rodada 5
+magna/round_6 | Rodada seis. | 0.6 | Rodada 6
+magna/round_7 | Rodada sete. | 0.6 | Rodada 7
+magna/round_8 | Rodada oito. | 0.6 | Rodada 8
+magna/round_9 | Rodada nove. | 0.6 | Rodada 9
+magna/round_10 | Rodada dez. | 0.6 | Rodada 10
+magna/round_11 | Rodada onze. | 0.6 | Rodada 11
+magna/round_12 | Rodada doze. | 0.6 | Rodada 12
+magna/round_13 | Rodada treze. | 0.6 | Rodada 13
+magna/round_14 | Rodada catorze. | 0.6 | Rodada 14
+magna/round_15 | Rodada quinze. | 0.6 | Rodada 15
+magna/rematch | Revanche! | 0.9
+
+# TimeGuessr
+timeguessr/round_1 | Onde... e quando? | 0.6
+timeguessr/round_2 | Olhem bem os detalhes. | 0.5
+timeguessr/round_3 | Pra onde fomos agora? | 0.6
+timeguessr/reveal_high | Na mosca! | 0.9
+timeguessr/reveal_mid | Passou perto. | 0.6
+timeguessr/reveal_low | Longe, hein. | 0.6
+timeguessr/final_1 | Fim da viagem. Hora do pódio. | 0.6
+
+# Infiltrado
+infiltrado/card | Olhem suas cartas. Sem mostrar pra ninguém. | 0.5
+infiltrado/clues_1 | Hora das dicas. Uma por pessoa. | 0.5
+infiltrado/clues_2 | Falem pouco... mas falem certo. | 0.6
+infiltrado/vote_1 | Votação! Quem é o infiltrado? | 0.8
+infiltrado/vote_2 | Apontem o traidor. | 0.7
+infiltrado/caught_1 | Pegamos o infiltrado! | 0.9
+infiltrado/escaped_1 | O infiltrado escapou... | 0.6
+infiltrado/final_1 | Missão encerrada. | 0.5
+
+# Tribunal da WG
+tribunal/prep_1 | Os autos estão na mesa. Leiam com calma. | 0.5
+tribunal/open_1 | Silêncio no tribunal! Com a palavra, a promotoria. | 0.8
+tribunal/defendant_1 | Que suba ao banco o réu. | 0.6
+tribunal/defense_1 | Com a palavra, a defesa. | 0.6
+tribunal/jury_1 | O júri pode interrogar. | 0.6
+tribunal/twist_1 | Reviravolta! Uma nova prova chegou ao tribunal. | 0.9
+tribunal/vote_1 | Senhores jurados... o veredito. | 0.7
+tribunal/guilty_1 | Culpado! | 1.0
+tribunal/innocent_1 | Inocente! | 1.0
+tribunal/final_1 | Está encerrada a sessão. | 0.6
+
+# Codenames
+codenames/hint_1 | Capitães, a pista. Uma palavra só. | 0.6
+codenames/intercept_1 | Interceptação! Leiam a pista do rival. | 0.8
+codenames/guess_1 | Debate! Escolham com cuidado. | 0.7
+codenames/reveal_1 | Vamos à revelação. | 0.6
+codenames/black | A carta preta! | 1.0
+codenames/red_wins | Vitória do time vermelho! | 0.9
+codenames/blue_wins | Vitória do time azul! | 0.9
+codenames/tie | Empate! Os dois times dividem a glória. | 0.8
+
+# Quem disse isso?
+quem/silent_1 | Quem disse isso? | 0.7
+quem/silent_2 | Reconhece esse jeito de escrever? | 0.6
+quem/accomplice_1 | Você já sabe essa. Bico calado. | 0.6
+quem/debate_1 | Podem discutir. | 0.5
+quem/debate_2 | Quem aí tem certeza? | 0.6
+quem/votes_1 | Vamos ver os votos. | 0.6
+quem/author_1 | Quem disse foi... | 0.7
+quem/author_2 | E o autor é... | 0.7
+quem/story_1 | Agora, o contexto. | 0.5
+quem/pearl_1 | Isso é uma pérola. | 0.8
+quem/final_1 | Fim das fofocas. | 0.6
+
+# Infiltrado: última chance (adicionadas na revisão de regras)
+infiltrado/lastchance | Calma... ainda existe uma última chance. | 0.7
+infiltrado/stolen | Roubou a rodada! | 1.0

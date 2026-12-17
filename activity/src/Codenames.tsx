@@ -9,13 +9,9 @@ import {
 import Avatar from './Avatar'
 import Stepper from './Stepper'
 import type { AppProps, Codenames, CodenamesSide, CodenamesStep, Player, State, Team } from './types'
-import {
-  getCodenamesAudioSettings, getCurrentCodenamesTrack, nextCodenamesTrack,
-  playCodenamesSfx, playCodenamesVoice, setCodenamesMusicMood, stopCodenamesAudio,
-  subscribeCodenamesAudioSettings, subscribeCodenamesTrack, unlockCodenamesAudio,
-  updateCodenamesAudioSettings,
-} from './codenamesAudio'
-import type { CodenamesAudioSettings, CodenamesMusicMood, CodenamesTrackInfo } from './codenamesAudio'
+import { playCodenamesSfx, playCodenamesVoice, setCodenamesMusicMood, stopCodenamesAudio } from './codenamesAudio'
+import type { CodenamesMusicMood } from './codenamesAudio'
+import { clockWarning, roundClip } from './engine/audio'
 import { PhaseStinger, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
 import type { StingerSpec } from './GameFx'
 
@@ -114,7 +110,8 @@ function codenamesMood(phase: State['phase'], paused?: boolean): CodenamesMusicM
   if (phase === 'lobby') return 'lobby'
   if (phase === 'hint') return 'hint'
   if (phase === 'intercept') return 'intercept'
-  if (phase === 'guess') return 'guess'
+  if (phase === 'guess' || phase === 'reveal') return 'guess'
+  if (phase === 'final') return 'final'
   return 'off'
 }
 
@@ -131,16 +128,7 @@ export function CodenamesAudioSync({ state }: { state: State }) {
   const winner = cn?.winner
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, round - 1)
 
-  useEffect(() => {
-    const unlock = () => unlockCodenamesAudio()
-    window.addEventListener('pointerdown', unlock, { passive: true })
-    window.addEventListener('keydown', unlock, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
-      stopCodenamesAudio()
-    }
-  }, [])
+  useEffect(() => stopCodenamesAudio, [])
 
   useEffect(() => {
     setCodenamesMusicMood(codenamesMood(phase, paused), trackVariant)
@@ -154,7 +142,7 @@ export function CodenamesAudioSync({ state }: { state: State }) {
     if (prev.phase === phase && prev.roundId === roundId) return
 
     if (phase === 'hint') {
-      playCodenamesVoice('hint')
+      playCodenamesVoice('hint', cn?.tiebreak ? null : roundClip(round, round === cn?.rounds))
     } else if (phase === 'intercept' && prev.phase === 'hint') {
       playCodenamesSfx('clues_reveal')
       playCodenamesVoice('intercept')
@@ -162,8 +150,13 @@ export function CodenamesAudioSync({ state }: { state: State }) {
       playCodenamesSfx('intercept_lock')
       playCodenamesVoice('guess')
     } else if (phase === 'reveal' && prev.phase !== 'reveal') {
-      playCodenamesSfx(!myBlack && (myIntercepted || (myPoints !== null && myPoints >= 2)) ? 'reveal_good' : 'reveal_even')
-      playCodenamesVoice('reveal')
+      if (myBlack) {
+        playCodenamesSfx('black')
+        playCodenamesVoice('black')
+      } else {
+        playCodenamesSfx(myIntercepted || (myPoints !== null && myPoints >= 2) ? 'reveal_good' : 'reveal_even')
+        playCodenamesVoice('reveal')
+      }
     } else if (phase === 'final' && prev.phase !== 'final') {
       playCodenamesSfx('victory')
       playCodenamesVoice(winner === 'red' ? 'red_wins' : winner === 'blue' ? 'blue_wins' : 'tie')
@@ -171,176 +164,6 @@ export function CodenamesAudioSync({ state }: { state: State }) {
   }, [phase, roundId, myPoints, myIntercepted, myBlack, winner])
 
   return null
-}
-
-export function CodenamesAudioControl() {
-  const [settings, setSettings] = useState<CodenamesAudioSettings>(() => getCodenamesAudioSettings())
-  const [track, setTrack] = useState<CodenamesTrackInfo | null>(() => getCurrentCodenamesTrack())
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setSettings(getCodenamesAudioSettings())
-    return subscribeCodenamesAudioSettings(setSettings)
-  }, [])
-  useEffect(() => {
-    setTrack(getCurrentCodenamesTrack())
-    return subscribeCodenamesTrack(setTrack)
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
-  const volPercent = Math.round(settings.volume * 100)
-
-  return <div className="audio-control" ref={wrapRef}>
-    <button
-      type="button"
-      className={'quiet audio-btn' + (isMuted ? ' is-muted' : '')}
-      aria-label={isMuted ? 'Áudio mudo - abrir controles' : 'Controles de áudio'}
-      aria-expanded={open}
-      aria-haspopup="dialog"
-      title="Áudio do Codenames"
-      onClick={() => {
-        unlockCodenamesAudio()
-        setOpen(v => !v)
-      }}
-    >
-      {isMuted ? <VolumeX /> : <Volume2 />}
-      <span>Som</span>
-    </button>
-
-    {open && (
-      <div className="audio-popover cn-audio-popover" role="dialog" aria-label="Controles de áudio">
-        <div className="audio-pop-head">
-          <strong>Áudio do Codenames</strong>
-          <button
-            type="button"
-            className={'audio-master-pill' + (settings.enabled ? ' is-on' : '')}
-            aria-pressed={settings.enabled}
-            onClick={() => {
-              unlockCodenamesAudio()
-              updateCodenamesAudioSettings({ enabled: !settings.enabled })
-            }}
-          >
-            {settings.enabled ? <><Volume2 /> Ligado</> : <><VolumeX /> Mudo</>}
-          </button>
-        </div>
-
-        <div className="audio-toggles">
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.music}
-            onClick={() => {
-              unlockCodenamesAudio()
-              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, music: true })
-              else updateCodenamesAudioSettings({ music: !settings.music })
-            }}
-          >
-            <span><Music /> Música</span>
-            <b className={'audio-state' + (settings.enabled && settings.music ? ' is-on' : '')}>
-              {settings.enabled && settings.music ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.sfx}
-            onClick={() => {
-              unlockCodenamesAudio()
-              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, sfx: true })
-              else updateCodenamesAudioSettings({ sfx: !settings.sfx })
-            }}
-          >
-            <span><Sparkles /> Efeitos</span>
-            <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
-              {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row cn-voice-toggle"
-            aria-pressed={settings.enabled && settings.voice}
-            onClick={() => {
-              unlockCodenamesAudio()
-              if (!settings.enabled) updateCodenamesAudioSettings({ enabled: true, voice: true })
-              else updateCodenamesAudioSettings({ voice: !settings.voice })
-            }}
-          >
-            <span><Mic /> Narrador (O Magna)</span>
-            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
-              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
-            </b>
-          </button>
-        </div>
-
-        <label className="audio-volume">
-          <span className="audio-volume-head">
-            <span>Volume</span>
-            <b>{volPercent}%</b>
-          </span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            aria-label="Volume do áudio"
-            value={volPercent}
-            style={{ '--p': volPercent + '%' } as CSSProperties}
-            onChange={e => {
-              unlockCodenamesAudio()
-              const nextVol = Number(e.target.value) / 100
-              updateCodenamesAudioSettings({
-                volume: nextVol,
-                enabled: nextVol > 0 ? true : settings.enabled,
-              })
-            }}
-          />
-        </label>
-
-        {track && (
-          <div className="audio-track">
-            <div className="audio-track-meta">
-              <small>Faixa ({track.index + 1}/{track.total})</small>
-              <strong title={track.title}>{track.title}</strong>
-            </div>
-            {track.total > 1 && (
-              <button
-                type="button"
-                className="audio-track-next"
-                aria-label="Próxima faixa"
-                title="Trocar faixa"
-                onClick={() => {
-                  unlockCodenamesAudio()
-                  nextCodenamesTrack()
-                }}
-              >
-                <SkipForward />
-                <span>Trocar</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
 }
 
 // ---------------------------------------------------------------------------
@@ -352,7 +175,7 @@ export function CodenamesHero() {
     <div className="hero-copy">
       <div className="overline">Sala de espera</div>
       <h1>Code<span>names</span></h1>
-      <p>Uma palavra de pista, três alvos secretos e o outro time tentando interceptar.</p>
+      <p>Uma pista, três alvos. O outro time está ouvindo.</p>
       <div className="hero-eras">4 a 16 jogadores <i>·</i> 2 times <i>·</i> Simultâneo</div>
     </div>
     <img className="cn-art" src="/conexoes-banner.webp" alt="" />
@@ -361,18 +184,12 @@ export function CodenamesHero() {
 
 export function CodenamesInstructions() {
   return <section className="instructions">
-    <div><LockKeyhole /><p><b>Três alvos secretos por time</b>
-      Todos veem o mesmo tabuleiro. Só o capitão de cada time vê os 3 alvos do próprio time, que sempre têm ligação entre si.</p></div>
-    <div><Lightbulb /><p><b>Uma palavra de pista e um número</b>
-      Os dois capitães escrevem ao mesmo tempo e dizem para quantas palavras, de 1 a 3, é a pista. As pistas são reveladas juntas, e o outro time também lê.</p></div>
-    <div><Crosshair /><p><b>Interceptação em silêncio</b>
-      Ninguém fala na call! Olhe a pista do adversário e aposte em 1 palavra que você acha que é alvo dele.</p></div>
-    <div><MessagesSquare /><p><b>Debate e palpites na call</b>
-      Agora vale falar! Investigadores sugerem com cliques e o porta-voz confirma quantas palavras a pista disser. Errar não tira ponto, e o capitão faz cara de paisagem.</p></div>
-    <div><Skull /><p><b>Cuidado com a carta preta</b>
-      Só os capitães sabem qual é. O time que marcar a carta preta, no palpite ou na interceptação, perde a partida na hora.</p></div>
-    <div><Trophy /><p><b>Até 5 pontos por rodada</b>
-      Cada alvo certo vale 1 ponto. Acertar todas as palavras da pista vale +1, e a interceptação certa vale +1. Empate no fim leva a uma rodada extra.</p></div>
+    <div><LockKeyhole /><p><b>3 alvos secretos</b>Só o capitão de cada time vê os seus.</p></div>
+    <div><Lightbulb /><p><b>Uma palavra e um número</b>Os capitães escrevem juntos. O outro time também lê.</p></div>
+    <div><Crosshair /><p><b>Interceptação em silêncio</b>Aposte em 1 alvo do rival.</p></div>
+    <div><MessagesSquare /><p><b>Debate na call</b>O porta-voz confirma os palpites do time.</p></div>
+    <div><Skull /><p><b>Carta preta</b>Marcou, perdeu a partida.</p></div>
+    <div><Trophy /><p><b>Pontos</b>Alvo +1. Pista certeira +1. Interceptação +1.</p></div>
   </section>
 }
 
@@ -482,6 +299,7 @@ function Clock({ ms, seconds, paused, label }: { ms: number; seconds: number; pa
   const secs = untimed ? 0 : Math.ceil(ms / 1000)
   const lastTick = useRef<number | null>(null)
   useEffect(() => {
+    if (!untimed && !paused) clockWarning(secs, seconds, label + seconds + Math.round((Date.now() + ms) / 2000))
     if (untimed || paused || secs <= 0 || secs > 5) {
       lastTick.current = null
       return

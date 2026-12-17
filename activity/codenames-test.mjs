@@ -80,18 +80,11 @@ export async function testCodenames(host, guest, player) {
     await p.locator('.cn-art[src="/conexoes-banner.webp"]').evaluate(img => img.decode())
     await p.locator('.brand-mark[src="/conexoes-mark.webp"]').evaluate(img => img.decode())
   }
-  // Verify header audio popover and track switch work cleanly in Codenames.
-  await host.getByRole('button', { name: /Controles de áudio|Áudio mudo/ }).click()
-  const audioDialog = host.getByRole('dialog', { name: 'Controles de áudio' })
-  await audioDialog.waitFor()
-  const initialTrack = await audioDialog.locator('.audio-track-meta strong').textContent()
-  await audioDialog.getByRole('button', { name: 'Próxima faixa' }).click()
-  await host.waitForFunction((prev) => {
-    const el = document.querySelector('.audio-popover .audio-track-meta strong')
-    return el && el.textContent !== prev
-  }, initialTrack)
+  // The options panel shows the song that is playing and closes with Escape.
+  await host.getByRole('button', { name: 'Opções' }).first().click()
+  await host.getByRole('dialog', { name: 'Opções' }).locator('.opt-track strong').waitFor()
   await host.keyboard.press('Escape')
-  await audioDialog.waitFor({ state: 'hidden' })
+  await host.getByRole('dialog', { name: 'Opções' }).waitFor({ state: 'detached' })
   for (const name of ['Caio', 'Dani'].slice(participants.length - 2)) {
     participants.push(await player(name, name === 'Caio' ? 840 : 640, name === 'Caio' ? 480 : 360))
   }

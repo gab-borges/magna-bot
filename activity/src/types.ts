@@ -13,8 +13,10 @@ export type Spy = {
   word?: string | null
   voted?: string[]; myVote?: string | null
   result?: {
-    agent: string; common: string; alternate: string | null
-    totals: Record<string, number>; caught: boolean; tie: boolean
+    agent: string; totals: Record<string, number>; caught: boolean; tie: boolean
+    // Hidden during the last chance.
+    common?: string; alternate?: string | null
+    guess?: string | null; stolen?: boolean
   }
 }
 export type TribunalRole = 'prosecutor' | 'defendant' | 'defense' | 'jury' | 'spectator'
@@ -48,6 +50,8 @@ export type TribunalVerdict = {
   tie: boolean
   sentence: string
   winners: string[]
+  stars?: Record<'prosecutor' | 'defendant' | 'defense', number>
+  starred?: string[]
 }
 
 export type TribunalHistoryItem = {
@@ -85,6 +89,7 @@ export type Tribunal = {
   revealedCards?: TribunalCards
   voted?: string[]
   myVote?: 'guilty' | 'innocent' | null
+  myStar?: 'prosecutor' | 'defendant' | 'defense' | null
   verdict?: TribunalVerdict
   history: TribunalHistoryItem[]
 }
@@ -198,7 +203,7 @@ export type State = {
   codenames?: Codenames
   quem?: Quem
   type: 'state'; me: string; host: string
-  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'reveal' | 'final'
+  phase: 'menu' | 'lobby' | 'loading' | 'playing' | 'clues' | 'lastchance' | 'vote' | 'trial' | 'verdict_vote' | 'hint' | 'intercept' | 'guess' | 'reveal' | 'final'
   settings: Settings; players: Player[]
   mapKey?: string | null
   round: number; roundId: string; photo: string | null
@@ -215,13 +220,14 @@ export type Action =
   | { type: 'openMenu' }
   | { type: 'selectGame'; game: 'timeguessr' | 'infiltrado' | 'tribunal' | 'codenames' | 'quemdisse' }
   | { type: 'spySettings'; mode: Spy['mode']; rounds: number }
+  | { type: 'lastGuess'; roundId: string; word?: string; skip?: boolean }
   | { type: 'clue'; speaker: string; roundId: string }
   | { type: 'vote'; target: string; roundId: string }
   | { type: 'tribunalSettings'; rounds: number; twists: boolean; timed: boolean }
   | { type: 'tribunalReady'; roundId: string }
   | { type: 'tribunalSwapCase'; roundId: string }
   | { type: 'tribunalAdvance'; roundId: string; stage: TribunalStage }
-  | { type: 'tribunalVote'; roundId: string; verdict: 'guilty' | 'innocent' }
+  | { type: 'tribunalVote'; roundId: string; verdict: 'guilty' | 'innocent'; star?: 'prosecutor' | 'defendant' | 'defense' }
   | { type: 'tribunalCloseVote'; roundId: string }
   | { type: 'configure'; settings: Settings }
   | { type: 'codenamesSettings'; rounds: number; pace: Codenames['pace']; size: number; black: boolean }

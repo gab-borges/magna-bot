@@ -20,9 +20,7 @@
   width: min(100% - 2 * var(--pad), 1760px);
   max-width: none;
 }
-.spy-audio-popover {
-  background: linear-gradient(165deg, rgba(32, 18, 29, 0.98) 0%, rgba(12, 18, 33, 0.99) 100%);
-}
+
 .spy-voice-toggle {
   grid-column: 1 / -1;
 }
@@ -258,7 +256,7 @@ button.spy-secret:hover { border-color: var(--gold-highlight); transform: transl
 
 /* Header responsiveness (safe at 320px with Som + Trocar jogo + Ajuda) */
 @media (max-width: 820px) {
-  .game-infiltrado .audio-btn, .game-infiltrado .help { padding: 5px 7px }
+  .game-infiltrado .opt-btn, .game-infiltrado .help { padding: 5px 7px }
 }
 @media (max-width: 700px) {
   .phase-spy .round b { display: none }
@@ -274,7 +272,7 @@ button.spy-secret:hover { border-color: var(--gold-highlight); transform: transl
 @media (max-width: 420px) {
   .game-infiltrado .change-game span { display: none }
   .game-infiltrado .change-game { padding: 5px 7px }
-  .phase-spy .audio-btn span { display: none }
+
   .spy-speaking-tag { padding: 2px 4px }
   .spy-speaking-tag span { display: none }
   .spy-agent-tag { font-size: 9.5px; padding: 1px 5px }
@@ -352,3 +350,16 @@ button.spy-secret:hover { border-color: var(--gold-highlight); transform: transl
   .spy-secret strong { font-size: 18px }
   .spy-brief { gap: 5px }
 }
+
+/* Last chance: the caught infiltrator types the group's word. */
+.spy-last-guess { display: grid; gap: 10px; width: 100%; max-width: 420px }
+.spy-last-guess input {
+  min-height: 54px; padding: 0 16px; border-radius: 10px; text-align: center;
+  font: 700 clamp(18px, 2.4vw, 24px)/1 var(--display); letter-spacing: .02em;
+  background: rgba(0, 0, 0, .38); border: 1px solid rgba(255, 142, 136, .5);
+  box-shadow: 0 0 0 0 rgba(255, 142, 136, .4); animation: last-guess-pulse 1.6s ease-in-out infinite;
+}
+.spy-last-guess input:focus { outline: none; border-color: #ff8e88 }
+@keyframes last-guess-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 142, 136, 0) } }
+.spy-guess-line { color: var(--ink-soft) }
+.spy-guess-line b { color: #fdeaa0 }

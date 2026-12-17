@@ -99,8 +99,8 @@ export async function testQuemDisse(firstHost, firstGuest, player) {
     await p.locator('.qd-art[src="/quem-banner.webp"]').evaluate(img => img.decode())
     await p.locator('.brand-mark[src="/quem-mark.webp"]').evaluate(img => img.decode())
   }
-  await bia.getByRole('button', { name: /Controles de áudio|Áudio mudo/ }).click()
-  await bia.getByRole('dialog', { name: 'Controles de áudio' }).locator('.audio-track-copy strong').waitFor()
+  await bia.getByRole('button', { name: 'Opções' }).first().click()
+  await bia.getByRole('dialog', { name: 'Opções' }).locator('.opt-track strong').waitFor()
   await bia.keyboard.press('Escape')
   await bia.locator('.qd-deck-status', { hasText: 'Nenhuma carta pronta' }).waitFor()
   assert.ok(await host.getByRole('button', { name: /Iniciar partida/ }).isDisabled())

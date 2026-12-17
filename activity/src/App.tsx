@@ -6,32 +6,34 @@ import {
   Play, RotateCcw, Shuffle, LayoutGrid, X,
 } from 'lucide-react'
 import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
-import GameMenu, { Invite } from './GameMenu'
+import GameMenu, { Invite, gameCall } from './GameMenu'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
 import Stepper from './Stepper'
-import { SpyAudioControl, SpyAudioSync, SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
+import { SpyAudioSync, SpyHero, SpyInstructions, SpyRound, playerLimit } from './Infiltrado'
 import {
-  TribunalAudioControl, TribunalAudioSync, TribunalFinal, TribunalHero,
+  TribunalAudioSync, TribunalFinal, TribunalHero,
   TribunalInstructions, TribunalRound, tribunalPlayerLimit, tribunalStageLabel,
 } from './Tribunal'
 import { playCourtSfx } from './tribunalAudio'
 import {
-  CodenamesAudioControl, CodenamesAudioSync, CodenamesFinal, CodenamesHero,
+  CodenamesAudioSync, CodenamesFinal, CodenamesHero,
   CodenamesInstructions, CodenamesRound, CodenamesSettings, CodenamesTeams,
   STEPS, codenamesLimit,
 } from './Codenames'
 import {
-  QuemAudioControl, QuemAudioSync, QuemDeck, QuemDiscord, QuemFinal, QuemHero,
+  QuemAudioSync, QuemDeck, QuemDiscord, QuemFinal, QuemHero,
   QuemInstructions, QuemRound, QuemSettings, quemLimit, quemStepLabel,
 } from './QuemDisse'
 import {
-  TimeGuessrAudioControl, TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
+  TimeGuessrAudioSync, TimeGuessrHero, TimeGuessrReadiness,
   TimeGuessrRevealScore, eraLabel, playTimeGuessrConfirm, playTimeGuessrPin, playTimeGuessrTick,
 } from './TimeGuessr'
 import { PhaseStinger, StageCanvas, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
 import type { StingerSpec } from './GameFx'
+import { AudioMenu, SceneWipe, TitleScreen, useInterfaceSounds } from './engine/Shell'
+import { clockWarning, playMusic, say } from './engine/audio'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
 import '@fontsource-variable/cinzel/index.css'
@@ -106,6 +108,7 @@ function Timer({ state, totalSeconds, onUrgentTick }: {
       if (lastTick.current !== secs) {
         lastTick.current = secs
         onUrgentTick(secs)
+        clockWarning(secs, totalSeconds ?? state.settings.seconds, String(end))
       }
     } else {
       lastTick.current = null
@@ -165,18 +168,15 @@ function Header({ state, send, connected }: AppProps) {
             : codenames
               ? <b>{STEPS[state.phase as keyof typeof STEPS]}</b>
               : quem ? <b>{quemStepLabel(state.phase, quem)}</b>
-              : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação' : 'Resultado'}</b>}
+              : <b>{state.phase === 'clues' ? 'Dicas' : state.phase === 'vote' ? 'Votação'
+                : state.phase === 'lastchance' ? 'Última chance' : 'Resultado'}</b>}
       </div>}
       <div className="actions">
         {state.phase === 'lobby' && isHost(state) &&
           <button className="quiet change-game" aria-label="Trocar jogo" title="Trocar jogo" disabled={!connected} onClick={() => send({type: 'openMenu'})}>
             <LayoutGrid /><span>Trocar jogo</span>
           </button>}
-        {!spy && !tribunal && !codenames && !quem && <TimeGuessrAudioControl />}
-        {spy && <SpyAudioControl />}
-        {tribunal && <TribunalAudioControl />}
-        {codenames && <CodenamesAudioControl />}
-        {quem && <QuemAudioControl />}
+        <AudioMenu />
         <button className="quiet help" aria-label="Como jogar" onClick={() => setModal('rules')}>
           <CircleHelp /><span>Como jogar</span>
         </button>
@@ -188,22 +188,16 @@ function Header({ state, send, connected }: AppProps) {
     {modal === 'rules' && <Modal title="Como jogar" onClose={close}>
       {spy ? <SpyInstructions mode={spy.mode} /> : tribunal ? <TribunalInstructions />
         : codenames ? <CodenamesInstructions /> : quem ? <QuemInstructions /> : <section className="instructions">
-        <div><ImageIcon /><p><b>Procure pistas na foto</b>
-          Observe roupas, placas e edifícios. Amplie com a roda do mouse, com dois dedos ou pelos botões.</p></div>
-        <div><MapPin /><p><b>{map ? 'Marque um ponto no mapa' : 'Escolha o país'}</b>
-          {map ? <>Amplie o mapa com o botão ou com M. Clique para marcar o local.
-            {state.mapKey && ' Use “Refinar ponto” para ver as ruas.'} Quanto mais perto do local, mais pontos você ganha, até 2.500.</>
-            : 'O país correto vale 2.500 pontos. Se errar, vale a distância do centro do país até a foto.'}</p></div>
-        <div><CalendarDays /><p><b>Acerte o ano</b>
-          O ano exato vale 2.500 pontos. Cada ano de diferença tira 100 pontos dessa parte do palpite.</p></div>
-        <div><Hourglass /><p><b>Confirme antes que o tempo acabe</b>
-          O palpite é secreto e pode ser alterado até todos responderem ou o tempo acabar.
-          Vence quem somar mais pontos.</p></div>
+        <div><ImageIcon /><p><b>Procure pistas</b>Placas, roupas, carros. Use o zoom.</p></div>
+        <div><MapPin /><p><b>{map ? 'Marque o local' : 'Escolha o país'}</b>
+          {map ? 'Quanto mais perto, mais pontos: até 2.500.' : 'País certo: 2.500 pontos.'}</p></div>
+        <div><CalendarDays /><p><b>Acerte o ano</b>Ano exato: 2.500. Cada ano de erro: -100.</p></div>
+        <div><Hourglass /><p><b>Confirme a tempo</b>Dá para mudar até o relógio zerar.</p></div>
       </section>}
       <button className="primary" onClick={close}>Entendi</button>
     </Modal>}
     {modal === 'stop' && <Modal title="Encerrar a partida?" onClose={close}>
-      <p>Todos voltarão à sala de espera e o placar será zerado.</p>
+      <p>Todos voltam à sala. O placar zera.</p>
       <div className="actions">
         <button className="secondary" onClick={close}>Cancelar</button>
         <button className="primary" onClick={() => { close(); send({ type: 'stop' }) }}>Encerrar</button>
@@ -673,6 +667,23 @@ export default function App(props: AppProps) {
   const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames'
     : state.quem ? 'quemdisse' : 'timeguessr'
   const isTimeGuessr = gameKey === 'timeguessr' && state.phase !== 'menu'
+  useInterfaceSounds()
+  useEffect(() => { if (state.phase === 'menu') playMusic(['title', 'menu']) }, [state.phase])
+  // The narrator marks the big moves between screens: which game was picked,
+  // a rematch, and the way back to the game select.
+  const pickedFrom = useRef(state.phase)
+  useEffect(() => {
+    const from = pickedFrom.current, to = state.phase
+    pickedFrom.current = to
+    if (from === to) return
+    if (from === 'menu' && to === 'lobby') say(gameCall(gameKey), { delay: 0.35 })
+    else if (from === 'final' && to !== 'menu') say('/vo/magna/rematch.mp3', { delay: 0.35 })
+    else if (to === 'menu' && from !== 'lobby') say('/vo/magna/choose.mp3', { delay: 0.5 })
+  }, [state.phase, gameKey])
+  // Wipe between screens: menu, lobby, the match and the podium. Steps inside a round use stingers.
+  const stage = state.phase === 'menu' || state.phase === 'lobby' || state.phase === 'final' ? state.phase
+    : state.phase === 'loading' ? 'lobby' : 'match'
+  const scene = state.phase === 'menu' ? 'menu' : gameKey + ':' + stage
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
     : quemRound ? 'quem' : state.phase)
     + (isTimeGuessr ? ' game-timeguessr' : '')
@@ -681,6 +692,8 @@ export default function App(props: AppProps) {
     + (state.codenames ? ' game-codenames' : '')
     + (state.quem ? ' game-quem' : '')}>
     <StageCanvas />
+    <TitleScreen players={state.players.filter(p => p.online).length} />
+    <SceneWipe scene={scene} tone={state.phase === 'menu' ? 'menu' : gameKey} />
     <Deadline value={deadline}>
       {isTimeGuessr && <TimeGuessrAudioSync state={state} />}
       {state.spy && <SpyAudioSync state={state} />}

@@ -46,9 +46,10 @@ export async function testInfiltrado(host, guest, player) {
     await p.locator('.spy-art[src="/infiltrado-banner.webp"]').evaluate(img => img.decode())
     await p.locator('.brand-mark img[src="/infiltrado-logo.webp"]').evaluate(img => img.decode())
   }
-  await host.getByRole('button', { name: /Controles de áudio|Áudio mudo/ }).click()
-  await host.getByRole('dialog', { name: 'Controles de áudio' }).locator('.audio-track-copy strong').waitFor()
+  await host.getByRole('button', { name: 'Opções' }).first().click()
+  await host.getByRole('dialog', { name: 'Opções' }).locator('.opt-track strong').waitFor()
   await host.keyboard.press('Escape')
+  await host.getByRole('dialog', { name: 'Opções' }).waitFor({ state: 'detached' })
   const third = await player('Caio', 840, 480)
   await checkLayout(host, 'sala')
   await host.getByLabel('rodadas', { exact: true }).fill('1')

@@ -3,15 +3,10 @@ import type { CSSProperties } from 'react'
 import {
   Check, ChevronRight, Clock3, Crown, Eye, EyeOff, FileText, Gavel,
   LayoutGrid, LockKeyhole, MailOpen, Mic, Music, RotateCcw, Scale, ScrollText,
-  Shield, Shuffle, SkipForward, Sparkles, Users, Volume2, VolumeX, Vote,
+  Shield, Shuffle, SkipForward, Sparkles, Star, Users, Volume2, VolumeX, Vote,
 } from 'lucide-react'
 import Avatar from './Avatar'
-import {
-  getAudioSettings, updateAudioSettings, subscribeAudioSettings,
-  getCurrentTrack, subscribeCurrentTrack, nextCourtTrack,
-  unlockAudio, setCourtMusic, playCourtSfx, playCourtVoice, stopCourtAudio,
-  type AudioSettings, type CourtMusicMood, type CourtTrackInfo,
-} from './tribunalAudio'
+import { setCourtMusic, playCourtSfx, playCourtVoice, stopCourtAudio, type CourtMusicMood } from './tribunalAudio'
 import { PhaseStinger, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
 import type { StingerSpec } from './GameFx'
 import type {
@@ -126,8 +121,8 @@ function courtMusicMood(phase: State['phase'], stage: TribunalStage | null): Cou
     if (stage === 'interrogation') return 'interrogation'
     if (stage === 'twist_prosecution' || stage === 'twist_defense') return 'twist'
   }
-  if (phase === 'verdict_vote') return 'deliberation'
-  return 'off'
+  if (phase === 'final') return 'final'
+  return 'deliberation'
 }
 
 export function TribunalAudioSync({ state }: { state: State }) {
@@ -156,16 +151,7 @@ export function TribunalAudioSync({ state }: { state: State }) {
   }
   const trackVariant = phase === 'lobby' ? 0 : Math.max(0, roundNum - 1) + swapRef.current.swaps
 
-  useEffect(() => {
-    const unlock = () => unlockAudio()
-    window.addEventListener('pointerdown', unlock, { passive: true })
-    window.addEventListener('keydown', unlock, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
-      stopCourtAudio()
-    }
-  }, [])
+  useEffect(() => stopCourtAudio, [])
 
   useEffect(() => {
     setCourtMusic(courtMusicMood(phase, stage), trackVariant)
@@ -211,188 +197,12 @@ export function TribunalAudioSync({ state }: { state: State }) {
   return null
 }
 
-export function TribunalAudioControl() {
-  const [settings, setSettings] = useState<AudioSettings>(() => getAudioSettings())
-  const [track, setTrack] = useState<CourtTrackInfo | null>(() => getCurrentTrack())
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => subscribeAudioSettings(setSettings), [])
-  useEffect(() => subscribeCurrentTrack(setTrack), [])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  const isMuted = !settings.enabled || settings.volume <= 0 || (!settings.music && !settings.sfx && !settings.voice)
-  const volPercent = Math.round(settings.volume * 100)
-
-  return <div className="audio-control" ref={wrapRef}>
-    <button
-      type="button"
-      className={'quiet audio-btn' + (isMuted ? ' is-muted' : '')}
-      aria-label={isMuted ? 'Áudio mudo - abrir controles' : 'Controles de áudio'}
-      aria-expanded={open}
-      aria-haspopup="dialog"
-      title="Áudio da audiência"
-      onClick={() => {
-        unlockAudio()
-        setOpen(v => !v)
-      }}
-    >
-      {isMuted ? <VolumeX /> : <Volume2 />}
-      <span>Som</span>
-    </button>
-
-    {open && (
-      <div className="audio-popover" role="dialog" aria-label="Controles de áudio">
-        <div className="audio-pop-head">
-          <strong>Áudio do Tribunal</strong>
-          <button
-            type="button"
-            className={'audio-master-pill' + (settings.enabled ? ' is-on' : '')}
-            aria-pressed={settings.enabled}
-            onClick={() => {
-              unlockAudio()
-              updateAudioSettings({ enabled: !settings.enabled })
-            }}
-          >
-            {settings.enabled ? <><Volume2 /> Ligado</> : <><VolumeX /> Mudo</>}
-          </button>
-        </div>
-
-        <div className="audio-toggles">
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.music}
-            onClick={() => {
-              unlockAudio()
-              if (!settings.enabled) {
-                updateAudioSettings({ enabled: true, music: true })
-              } else {
-                updateAudioSettings({ music: !settings.music })
-              }
-            }}
-          >
-            <span><Music /> Música</span>
-            <b className={'audio-state' + (settings.enabled && settings.music ? ' is-on' : '')}>
-              {settings.enabled && settings.music ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row"
-            aria-pressed={settings.enabled && settings.sfx}
-            onClick={() => {
-              unlockAudio()
-              if (!settings.enabled) {
-                updateAudioSettings({ enabled: true, sfx: true })
-              } else {
-                updateAudioSettings({ sfx: !settings.sfx })
-              }
-            }}
-          >
-            <span><Sparkles /> Efeitos</span>
-            <b className={'audio-state' + (settings.enabled && settings.sfx ? ' is-on' : '')}>
-              {settings.enabled && settings.sfx ? 'ON' : 'OFF'}
-            </b>
-          </button>
-
-          <button
-            type="button"
-            className="audio-toggle-row court-voice-toggle"
-            aria-pressed={settings.enabled && settings.voice}
-            onClick={() => {
-              unlockAudio()
-              if (!settings.enabled) {
-                updateAudioSettings({ enabled: true, voice: true })
-              } else {
-                updateAudioSettings({ voice: !settings.voice })
-              }
-            }}
-          >
-            <span><Mic /> Narrador (O Magna)</span>
-            <b className={'audio-state' + (settings.enabled && settings.voice ? ' is-on' : '')}>
-              {settings.enabled && settings.voice ? 'ON' : 'OFF'}
-            </b>
-          </button>
-        </div>
-
-        <label className="audio-volume">
-          <span className="audio-volume-head">
-            <span>Volume</span>
-            <b>{volPercent}%</b>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={volPercent}
-            aria-label="Volume do áudio"
-            style={{ '--vol': volPercent + '%' } as CSSProperties}
-            onChange={e => {
-              unlockAudio()
-              const nextVol = Number(e.target.value) / 100
-              updateAudioSettings({
-                volume: nextVol,
-                ...(nextVol > 0 && !settings.enabled ? { enabled: true } : {}),
-              })
-            }}
-          />
-        </label>
-
-        {track && (
-          <div className="audio-now-playing">
-            <div className="audio-track-copy">
-              <small>Faixa ({track.index + 1}/{track.total})</small>
-              <strong title={track.title}>{track.title}</strong>
-            </div>
-            {track.total > 1 && (
-              <button
-                type="button"
-                className="audio-next-btn"
-                title="Trocar faixa"
-                aria-label="Trocar música"
-                onClick={() => {
-                  unlockAudio()
-                  if (!settings.enabled || !settings.music) {
-                    updateAudioSettings({ enabled: true, music: true })
-                  }
-                  nextCourtTrack()
-                }}
-              >
-                <SkipForward /> Trocar
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
-}
-
 export function TribunalHero() {
   return <section className="hero tribunal-hero">
     <div className="hero-copy">
       <div className="overline">Sala de espera</div>
       <h1>Tribunal <span>da WG</span></h1>
-      <p>O réu já fez a merda. Agora convença seus amigos de que a família ainda devia agradecer.</p>
+      <p>O réu é culpado. Prove que ele estava certo.</p>
       <div className="hero-eras">4 a 12 jogadores <i>·</i> 3 papéis + júri</div>
     </div>
     <img className="tribunal-art" src="/tribunal-banner.webp" alt="" />
@@ -401,14 +211,11 @@ export function TribunalHero() {
 
 export function TribunalInstructions() {
   return <section className="instructions">
-    <div><Scale /><p><b>Regra de ouro: defender o indefensável</b>
-      Os fatos do processo são verdadeiros. Não vale dizer que foi sonho ou prova falsa: invente a melhor justificativa e sustente a sua tese até o fim.</p></div>
-    <div><Users /><p><b>Preparo sem tempo e quatro papéis</b>
-      O preparo inicial não tem cronômetro: leia os autos e abra sua carta secreta com calma. Promotor apresenta 2 provas, Réu confessa um segredo, Defesa sustenta uma tese absurda com frase obrigatória, e o restante vira júri.</p></div>
-    <div><MailOpen /><p><b>Ritmo de call e reviravolta</b>
-      No modo Oficial, as falas têm de 1m a 1m30s e o júri tem 2m para interrogar na call. Com reviravoltas ativadas, o Magna abre uma prova surpresa com 45s de réplica para promotoria e defesa.</p></div>
-    <div><Gavel /><p><b>Voto secreto e veredito</b>
-      As cartas são reveladas e só os jurados votam em Culpado ou Inocente. Em caso de empate, o réu é absolvido. Promotor pontua na condenação; réu e defesa pontuam na absolvição.</p></div>
+    <div><Scale /><p><b>Defenda o indefensável</b>Os fatos são verdadeiros. Justifique, não negue.</p></div>
+    <div><Users /><p><b>Papéis secretos</b>Promotor usa 2 provas. Réu confessa 1 segredo. Defesa sustenta uma tese absurda.</p></div>
+    <div><MailOpen /><p><b>Reviravolta</b>Uma prova surpresa antes do fim, com réplica.</p></div>
+    <div><Gavel /><p><b>Júri decide</b>Culpado: Promotor +1. Inocente ou empate: Réu e Defesa +1.</p></div>
+    <div><Star /><p><b>Melhor atuação</b>Cada jurado dá uma estrela. Quem levar mais ganha +1, mesmo perdendo.</p></div>
   </section>
 }
 
@@ -582,7 +389,6 @@ function SecretDossier({
       className={'tribunal-secret dossier ' + secret.role + ' is-sealed' + (stage === 'prep' ? ' pulse-prep' : '')}
       aria-expanded={false}
       onClick={() => {
-        unlockAudio()
         playCourtSfx('paper')
         setOpen(true)
       }}
@@ -612,7 +418,6 @@ function SecretDossier({
         type="button"
         className="secret-hide-btn"
         onClick={() => {
-          unlockAudio()
           playCourtSfx('paper')
           setOpen(false)
         }}
@@ -728,6 +533,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
   const { me, host, players, phase, roundId } = state
   const isHost = me === host
   const [choice, setChoice] = useState<'guilty' | 'innocent' | null>(null)
+  const [star, setStar] = useState<'prosecutor' | 'defendant' | 'defense' | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
@@ -1115,10 +921,25 @@ export function TribunalRound({ state, send, connected }: AppProps) {
             </div>
             <p>
               {secret?.role === 'jury'
-                ? 'Veja quem cumpriu a própria missão e vote em segredo. Em caso de empate, o réu é absolvido.'
+                ? 'Vote em segredo. Empate absolve. Dê sua estrela à melhor atuação.'
                 : 'Todas as cartas foram abertas. O júri agora vota em segredo entre Culpado e Inocente.'}
             </p>
           </div>
+          {secret?.role === 'jury' && !tribunal.myVote && roles &&
+            <div className="ballot-star" role="group" aria-label="Melhor atuação">
+            <small><Star /> Melhor atuação <span>+1 para quem levar</span></small>
+            <div className="ballot-star-choices">
+              {(['prosecutor', 'defendant', 'defense'] as const).map(role => {
+                const p = byId.get(roles[role])
+                return <button key={role} type="button" aria-pressed={star === role}
+                  onClick={() => setStar(star === role ? null : role)} data-sfx="select">
+                  {p && <Avatar player={p} />}
+                  <strong>{nameOf(roles[role])}</strong>
+                  <small>{roleTitle(role)}</small>
+                </button>
+              })}
+            </div>
+          </div>}
           {c && <div className="accusation-box autos-card compact">
             <small>Resumo da acusação</small>
             {c.charge && <strong className="compact-charge">{c.charge}</strong>}
@@ -1170,6 +991,22 @@ export function TribunalRound({ state, send, connected }: AppProps) {
             </div>
           </div>}
 
+          {!!verdict.starred?.length && <div className="verdict-winners verdict-star">
+            <small><Star /> Melhor atuação</small>
+            <div className="winner-chips">
+              {verdict.starred.map(id => {
+                const p = byId.get(id)
+                const role = roles && (['prosecutor', 'defendant', 'defense'] as const).find(r => roles[r] === id)
+                return <span className="winner-chip star-chip" key={id}>
+                  {p && <Avatar player={p} />}
+                  <strong>{nameOf(id)}</strong>
+                  {role && <small>{roleTitle(role)} · {verdict.stars?.[role]} ★</small>}
+                  <b>+1</b>
+                </span>
+              })}
+            </div>
+          </div>}
+
           {tribunal.revealedCards && (
             <details className="revealed-details">
               <summary>Ver cartas reveladas deste processo</summary>
@@ -1191,7 +1028,6 @@ export function TribunalRound({ state, send, connected }: AppProps) {
               className={'primary' + (isReady ? ' saved' : '')}
               disabled={!connected || isReady}
               onClick={() => {
-                unlockAudio()
                 playCourtSfx('ready')
                 send({ type: 'tribunalReady', roundId })
               }}
@@ -1204,7 +1040,6 @@ export function TribunalRound({ state, send, connected }: AppProps) {
               className="primary"
               disabled={!connected}
               onClick={() => {
-                unlockAudio()
                 send({ type: 'tribunalAdvance', roundId, stage: 'prep' })
               }}
             >
@@ -1222,7 +1057,6 @@ export function TribunalRound({ state, send, connected }: AppProps) {
                 className={'secondary' + (isReady ? ' saved' : '')}
                 disabled={!connected || isReady}
                 onClick={() => {
-                  unlockAudio()
                   playCourtSfx('ready')
                   send({ type: 'tribunalReady', roundId })
                 }}
@@ -1284,6 +1118,7 @@ export function TribunalRound({ state, send, connected }: AppProps) {
             tribunal.myVote ? (
               <p className="vote-confirmed">
                 <Check /> Voto secreto confirmado: <strong>{tribunal.myVote === 'guilty' ? 'Culpado' : 'Inocente'}</strong>
+                {tribunal.myStar && <> · <Star /> {nameOf(roles?.[tribunal.myStar])}</>}
               </p>
             ) : (
               <div className="ballot-wrap">
@@ -1310,13 +1145,12 @@ export function TribunalRound({ state, send, connected }: AppProps) {
                   disabled={!connected || !choice}
                   onClick={e => {
                     if (!choice) return
-                    unlockAudio()
                     playCourtSfx('vote')
                     burstFromElement(e.currentTarget, {
                       count: 22,
                       colors: choice === 'guilty' ? ['#FF7C78', '#FDEAA0', '#FFFFFF'] : ['#6EE7A8', '#FDEAA0', '#FFFFFF'],
                     })
-                    send({ type: 'tribunalVote', roundId, verdict: choice })
+                    send({ type: 'tribunalVote', roundId, verdict: choice, ...(star ? { star } : {}) })
                   }}
                 >
                   Confirmar veredito <Vote />

@@ -30,22 +30,6 @@
   padding-inline: clamp(14px, 2vw, 32px);
 }
 
-.qd-audio-popover {
-  background: linear-gradient(165deg, rgba(24, 18, 46, 0.98) 0%, rgba(11, 14, 30, 0.99) 100%);
-}
-.qd-audio-popover .audio-toggle-row[aria-pressed=true] {
-  background: rgba(58, 42, 102, 0.58);
-}
-.qd-audio-popover .audio-next-btn {
-  background: rgba(58, 42, 102, 0.62);
-}
-.qd-audio-popover .audio-next-btn:hover {
-  background: rgba(78, 56, 134, 0.8);
-}
-.qd-audio-toggles .qd-voice-toggle {
-  grid-column: 1 / -1;
-}
-
 /* ---------------------------------------------------------------------------
  * Lobby (fluid wide container + bigger hero showcase)
  * ------------------------------------------------------------------------- */
@@ -962,8 +946,8 @@ button.qd-option:disabled { opacity: .58; cursor: not-allowed }
  * Responsive Breakpoints (tested from 2560x1440 down to 320x568 & 640x360)
  * ------------------------------------------------------------------------- */
 @media (max-width: 820px) {
-  .game-quem .audio-btn span { display: none }
-  .game-quem .audio-btn, .game-quem .help { padding: 5px 7px }
+  .game-quem .opt-btn span { display: none }
+  .game-quem .opt-btn, .game-quem .help { padding: 5px 7px }
 }
 @media (max-width: 760px) {
   .phase-quem .round b { display: none }

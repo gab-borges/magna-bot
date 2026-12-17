@@ -22,3 +22,7 @@ activity/dist/
 !activity/package.json
 !activity/package-lock.json
 !activity/tsconfig.json
+
+# Asset tooling (TTS models, local virtualenvs) never goes into the image.
+activity/tools/
+**/.venv

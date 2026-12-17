@@ -129,20 +129,15 @@ export async function testTribunal(host, guest, player) {
     await p.locator('.autos-charge strong').waitFor()
   }
 
-  // Test the courtroom audio popover controls & track switcher in the header cleanly.
-  const audioBtn = host.locator('header .audio-btn')
-  await audioBtn.click()
-  await host.locator('.audio-popover').waitFor()
-  const trackLabel = host.locator('.audio-popover .audio-track-copy strong')
-  const firstTrack = (await trackLabel.innerText()).trim()
-  assert.ok(firstTrack.length > 0, 'Expected active track title in audio popover')
-  await host.locator('.audio-popover').getByRole('button', { name: 'Trocar música' }).click()
-  const secondTrack = (await trackLabel.innerText()).trim()
-  assert.notEqual(secondTrack, firstTrack, 'Expected Trocar música to advance to another track')
-  await host.locator('.audio-popover').getByRole('button', { name: /Música/ }).click()
-  await host.locator('.audio-popover').getByRole('button', { name: /Música/ }).click()
-  await audioBtn.click()
-  assert.equal(await host.locator('.audio-popover').count(), 0)
+  // The options panel: mute and unmute, the song that is playing, close by the same button.
+  const options = host.locator('header').getByRole('button', { name: 'Opções' })
+  await options.click()
+  const panel = host.getByRole('dialog', { name: 'Opções' })
+  assert.ok((await panel.locator('.opt-track strong').innerText()).trim().length > 0, 'Expected the song title')
+  await panel.getByRole('button', { name: 'Som ligado' }).click()
+  await panel.getByRole('button', { name: 'Som desligado' }).click()
+  await options.click()
+  assert.equal(await host.getByRole('dialog', { name: 'Opções' }).count(), 0)
 
   const mainPages = []
   const juryPages = []
