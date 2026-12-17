@@ -26,7 +26,7 @@ const games = [
     description: 'Defenda o indefensável no banco dos réus e convença o júri.' },
   { id: 'codenames', title: TITLE, cover: '/conexoes-banner.webp', players: '4 a 16 jogadores',
     description: 'Uma palavra de pista, três alvos e o outro time ouvindo tudo.' },
-  { id: 'quemdisse', title: QUEM_TITLE, cover: '/quem-banner.webp', players: '3 a 12 jogadores',
+  { id: 'quemdisse', title: QUEM_TITLE, cover: '/quem-banner.webp', players: '2 a 12 jogadores',
     description: 'Adivinhe quem da WG mandou cada pérola do chat e veja o que veio depois.' },
 ] as const
 
