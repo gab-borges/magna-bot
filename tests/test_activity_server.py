@@ -474,10 +474,8 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
                 await download_photo(session, url)
         session.get.assert_not_called()
 
-    async def test_voice_names_are_served_from_data_dir(self):
+    async def test_voice_names_are_served_from_data_dir_without_a_listing(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"DATA_DIR": directory, "VO_NAMES_DIR": ""}):
-            empty = await (await self.client.get("/api/vo/names")).json()
-            self.assertEqual(empty, {"names": []})
             self.assertEqual((await self.client.get("/api/vo/names/alpha.mp3")).status, 404)
 
             names_dir = os.path.join(directory, "vo", "names")
@@ -487,8 +485,9 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
             with open(os.path.join(names_dir, "ignore.txt"), "w") as f:
                 f.write("nope")
 
-            listing = await (await self.client.get("/api/vo/names")).json()
-            self.assertEqual(listing, {"names": ["alpha"]})
+            # Nothing tells a stranger which names exist.
+            self.assertEqual((await self.client.get("/api/vo/names")).status, 404)
+            self.assertEqual((await self.client.head("/api/vo/names/alpha.mp3")).status, 200)
             clip = await self.client.get("/api/vo/names/alpha.mp3")
             self.assertEqual(clip.status, 200)
             self.assertEqual(await clip.read(), b"ID3test")

@@ -4,7 +4,7 @@
 import { MUSIC, SFX_SPECS as SFX } from './manifest'
 import type { MusicId, MusicSpec, SfxId } from './manifest'
 import { playVoiceoverSequence, preloadVoiceovers, stopVoiceover } from '../voiceover'
-import { loadVoiceNames, resolveVoiceNameUrl } from '../voiceNames'
+import { resolveVoiceNameUrl } from '../voiceNames'
 
 export type Mix = {
   master: number
@@ -375,11 +375,10 @@ export function say(clips: readonly string[] | string,
   const key = pool.join('|')
   const index = voiceCursor.get(key) ?? 0
   voiceCursor.set(key, (index + 1) % pool.length)
-  const fire = () => {
+  const fire = (nameUrl: string | null) => {
     const n = ensureNodes()
     if (!n || !unlocked || mix.muted || mix.voice === 0) return
     const urls = options.before ? [options.before, pool[index]] : [pool[index]]
-    const nameUrl = options.name ? resolveVoiceNameUrl(options.name) : null
     if (nameUrl) urls.push(nameUrl)
     const run = () => playVoiceoverSequence(n.ctx, n.voice, urls, {
       gapSec: 0.12,
@@ -388,7 +387,7 @@ export function say(clips: readonly string[] | string,
     if (n.ctx.state === 'suspended') void n.ctx.resume().then(run).catch(() => {})
     else run()
   }
-  const go = () => options.name ? void loadVoiceNames().then(fire) : fire()
+  const go = () => options.name ? void resolveVoiceNameUrl(options.name).then(fire) : fire(null)
   if (options.delay) window.setTimeout(go, options.delay * 1000)
   else go()
 }

@@ -408,15 +408,6 @@ class Service:
             await ws.send_json({"type": "session", "token": token})
         return expires, user
 
-    async def voice_names(self, request):
-        root = voice_names_dir()
-        names = []
-        if root.is_dir():
-            for entry in sorted(root.iterdir()):
-                if entry.is_file() and entry.suffix == ".mp3" and VOICE_NAME_SLUG.match(entry.stem):
-                    names.append(entry.stem)
-        return web.json_response({"names": names}, headers={"Cache-Control": "no-cache"})
-
     async def voice_name_clip(self, request):
         slug = request.match_info["slug"]
         if not VOICE_NAME_SLUG.match(slug):
@@ -493,7 +484,6 @@ def create_app(cog, access, origin="", dist=DIST, *, streets=True, quotes=None):
     app.router.add_get("/api/photo/{token}", service.photo)
     app.router.add_get("/api/media/{token}", service.media)
     app.router.add_get(r"/api/map/{key}/{z:[0-9]{1,2}}/{x:[0-9]{1,6}}/{y:[0-9]{1,6}}.png", service.tile)
-    app.router.add_get("/api/vo/names", service.voice_names)
     app.router.add_get(r"/api/vo/names/{slug:[a-z0-9_-]{1,32}}.mp3", service.voice_name_clip)
     app.router.add_get("/api/ws", service.socket)
     if dist:
