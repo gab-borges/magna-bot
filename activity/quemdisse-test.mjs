@@ -62,11 +62,12 @@ async function checkLayout(page, scene) {
 
 const option = (page, name) => page.locator('.qd-options').getByRole('button', { name, exact: true })
 
-// An earlier game may have handed the room to someone else. In the menu, only the host can pick a game.
+// An earlier game may have handed the room to someone else. Everyone can vote in the menu,
+// but only the host is asked to pick the game.
 async function findHost(pages) {
   for (let tries = 0; tries < 50; tries++) {
     const hosts = []
-    for (const p of pages) if (await p.locator('.game-tile:not(:disabled)').count()) hosts.push(p)
+    for (const p of pages) if (await p.locator('.menu-prompt').getByText('Escolha um jogo', { exact: true }).count()) hosts.push(p)
     if (hosts.length === 1) return hosts[0]
     await pages[0].waitForTimeout(100)
   }
