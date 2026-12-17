@@ -124,6 +124,10 @@ try {
   await testQuemDisse(host, guest, player)
   assert.deepEqual(errors, [])
   console.log('OK: TimeGuessr, Infiltrado, Tribunal da WG, Codenames, Quem disse isso? and Discord embedded menu.')
+} catch (error) {
+  // Page errors explain most mid-test timeouts; print them before the failure.
+  if (errors.length) console.error('Page errors:', errors)
+  throw error
 } finally {
   await browser.close()
 }
