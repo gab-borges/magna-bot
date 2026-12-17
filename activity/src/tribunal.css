@@ -1810,6 +1810,11 @@ button.tribunal-secret:hover {
   .tribunal-controls { padding-top: 5px; gap: 5px }
   .tribunal-controls .primary,
   .tribunal-controls .secondary { min-height: 34px; font-size: 12.5px; padding: 5px 9px }
+  /* Host buttons share one row, so a host with a role never loses a line of the dossier. */
+  .controls-row { flex-wrap: nowrap; gap: 5px }
+  .controls-row .primary, .controls-row .secondary { flex: 1 1 0; min-width: 0; padding-inline: 6px; font-size: 12px; line-height: 1.15 }
+  .controls-row .secondary svg { display: none }
+  .case-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
   .ballot-btn { min-height: 34px; font-size: 12.5px }
   .my-role-banner { padding: 5px 7px; gap: 7px }
   .my-role-art { width: 38px }
