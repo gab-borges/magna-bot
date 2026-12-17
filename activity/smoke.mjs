@@ -13,8 +13,10 @@ if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.CHROMIUM) {
 }
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM })
 const errors = []
+const pages = []
 async function player(name, width, height) {
   const page = await browser.newPage({ viewport: { width, height } })
+  pages.push([name, page])
   page.setDefaultTimeout(20000)
   page.on('response', r => { if (r.status() >= 400) console.error(r.status(), r.url()) })
   page.on('pageerror', e => errors.push(e.message))
@@ -127,6 +129,11 @@ try {
 } catch (error) {
   // Page errors explain most mid-test timeouts; print them before the failure.
   if (errors.length) console.error('Page errors:', errors)
+  for (const [name, page] of pages) {
+    if (page.isClosed()) continue
+    const text = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 220)).catch(() => '?')
+    console.error('Screen of ' + name + ':', text)
+  }
   throw error
 } finally {
   await browser.close()
