@@ -18,6 +18,7 @@ import { clockWarning, roundClip } from './engine/audio'
 import {
   PhaseStinger, TiltCard, UrgentVignette, burstFromElement, emitBurst, emitConfetti, emitShockwave,
 } from './GameFx'
+import { receivedAt } from './engine/clock'
 import type { StingerSpec } from './GameFx'
 
 export const TITLE = 'Quem disse isso?'
@@ -619,7 +620,7 @@ export function QuemDeck({ state, send, connected }: Pick<AppProps, 'state' | 's
 
 // Counts down locally from each server update, ending early by this player's round trip.
 function useRemaining(state: State, latency: number | null) {
-  const end = useMemo(() => performance.now() + state.remaining - Math.min(latency ?? 0, 3000), [state])
+  const end = useMemo(() => receivedAt(state) + state.remaining - Math.min(latency ?? 0, 3000), [state])
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
     setNow(performance.now())

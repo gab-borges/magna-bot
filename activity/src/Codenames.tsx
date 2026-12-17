@@ -13,6 +13,7 @@ import { playCodenamesSfx, playCodenamesVoice, setCodenamesMusicMood, stopCodena
 import type { CodenamesMusicMood } from './codenamesAudio'
 import { clockWarning, roundClip } from './engine/audio'
 import { PhaseStinger, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
+import { receivedAt } from './engine/clock'
 import type { StingerSpec } from './GameFx'
 
 export const TITLE = 'Codenames'
@@ -283,7 +284,7 @@ export function CodenamesTeams({ state, send, connected }: Pick<AppProps, 'state
 // Counts down locally from each server update, ending early by this player's round trip.
 function useRemaining(state: State, latency: number | null) {
   const paused = !!state.codenames?.paused
-  const end = useMemo(() => performance.now() + state.remaining - Math.min(latency ?? 0, 3000), [state])
+  const end = useMemo(() => receivedAt(state) + state.remaining - Math.min(latency ?? 0, 3000), [state])
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
     setNow(performance.now())

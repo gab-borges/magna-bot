@@ -1,6 +1,7 @@
 // The parts that make Magna Games feel like a game and not a web page: the title screen,
 // the options panel, scene wipes between screens and the click and hover sounds of every button.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { Settings2, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import {
   currentTrack, getMix, isUnlocked, nextTrack, onUnlock, playSfx, say, setMix,
@@ -138,22 +139,43 @@ export function AudioMenu() {
 }
 
 /** Plays a diagonal wipe and a whoosh whenever the scene key changes. */
-export function SceneWipe({ scene, tone }: { scene: string; tone: string }) {
-  const [wipe, setWipe] = useState<{ id: number; tone: string } | null>(null)
-  const previous = useRef(scene)
+// The curtain closes over the old screen, the scene swaps behind it, then it opens.
+const COVERED_MS = 500
+const WIPE_MS = 1000
+let wipeIds = 0
+type Wipe<T> = { id: number; tone: string; covered: boolean; from: T }
+
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Holds `value` (what the screen draws) on the old scene while the curtain closes, so
+ * the new screen never flashes before the transition. Returns what to draw and the curtain.
+ */
+export function useSceneTransition<T>(scene: string, tone: string, value: T): [T, ReactNode] {
+  const shown = useRef({ scene, value })
+  const [wipe, setWipe] = useState<Wipe<T> | null>(null)
+  let current = wipe
+  if (!current && scene !== shown.current.scene && entered && !automated && !reducedMotion()) {
+    // Set during render, so React never commits the new scene uncovered.
+    current = { id: ++wipeIds, tone, covered: false, from: shown.current.value }
+    setWipe(current)
+  }
+  const display = current && !current.covered ? current.from : value
+  useLayoutEffect(() => {
+    if (!current || current.covered) shown.current = { scene, value: display }
+  })
+  const id = current?.id
   useEffect(() => {
-    if (previous.current === scene) return
-    previous.current = scene
-    if (automated) return
+    if (!id) return
     playSfx('whoosh')
-    setWipe({ id: Date.now(), tone })
-    const timer = window.setTimeout(() => setWipe(null), 900)
-    return () => window.clearTimeout(timer)
-  }, [scene, tone])
-  if (!wipe) return null
-  return <div key={wipe.id} className={'scene-wipe tone-' + wipe.tone} aria-hidden>
-    <i /><i /><i />
-  </div>
+    const cover = window.setTimeout(() => setWipe(w => w && w.id === id ? { ...w, covered: true } : w), COVERED_MS)
+    const done = window.setTimeout(() => setWipe(w => w && w.id === id ? null : w), WIPE_MS)
+    return () => { window.clearTimeout(cover); window.clearTimeout(done) }
+  }, [id])
+  const curtain = current
+    ? <div key={current.id} className={'scene-wipe tone-' + current.tone} aria-hidden><i /><i /><i /></div>
+    : null
+  return [display, curtain]
 }
 
 /** Hover and click sounds for every enabled button, chosen by role. data-sfx overrides, "none" mutes. */

@@ -344,21 +344,22 @@ export type StingerSpec = {
   accent?: 'gold' | 'violet' | 'mint' | 'crimson'
 }
 
-export function PhaseStinger({ spec }: { spec: StingerSpec | null }) {
+export function PhaseStinger({ spec, seconds = 1.9 }: { spec: StingerSpec | null; seconds?: number }) {
   const [visible, setVisible] = useState<StingerSpec | null>(null)
-  const lastIdRef = useRef<string | null>(null)
-
+  const [lastId, setLastId] = useState<string | null>(null)
+  // Decided during render, so the stinger is on screen in the same frame as the new phase.
+  if (spec?.id && spec.id !== lastId) {
+    setLastId(spec.id)
+    if (!reducedMotion()) setVisible(spec)
+  }
+  const visibleId = visible?.id
   useEffect(() => {
-    if (!spec || !spec.id) return
-    if (lastIdRef.current === spec.id) return
-    lastIdRef.current = spec.id
-    if (reducedMotion()) return
-    setVisible(spec)
+    if (!visibleId) return
     const timer = window.setTimeout(() => {
-      setVisible(cur => (cur?.id === spec.id ? null : cur))
-    }, 2000)
+      setVisible(cur => (cur?.id === visibleId ? null : cur))
+    }, seconds * 1000 + 100)
     return () => window.clearTimeout(timer)
-  }, [spec])
+  }, [visibleId, seconds])
 
   if (!visible) return null
 
@@ -366,6 +367,7 @@ export function PhaseStinger({ spec }: { spec: StingerSpec | null }) {
     <div
       key={visible.id}
       className={'fx-stinger fx-accent-' + (visible.accent ?? 'gold')}
+      style={{ '--fx-stinger-dur': seconds + 's' } as CSSProperties}
       aria-hidden="true"
       onAnimationEnd={e => {
         if (e.target === e.currentTarget) setVisible(null)

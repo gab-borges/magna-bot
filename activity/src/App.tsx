@@ -32,7 +32,7 @@ import {
 } from './TimeGuessr'
 import { PhaseStinger, StageCanvas, burstFromElement, emitBurst, emitConfetti, emitShockwave } from './GameFx'
 import type { StingerSpec } from './GameFx'
-import { AudioMenu, SceneWipe, TitleScreen, useInterfaceSounds } from './engine/Shell'
+import { AudioMenu, TitleScreen, useInterfaceSounds, useSceneTransition } from './engine/Shell'
 import { clockWarning, playMusic, say } from './engine/audio'
 import '@fontsource-variable/plus-jakarta-sans/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
@@ -44,6 +44,7 @@ import './infiltrado.css'
 import './tribunal.css'
 import './codenames.css'
 import './quemdisse.css'
+import { receivedAt } from './engine/clock'
 import './menu.css'
 
 const format = (n: number) => Math.round(n).toLocaleString('pt-BR')
@@ -642,12 +643,33 @@ function Final({ state, send, connected }: AppProps) {
   </main>
 }
 
+const gameKeyOf = (state: State) => state.spy ? 'infiltrado' : state.tribunal ? 'tribunal'
+  : state.codenames ? 'codenames' : state.quem ? 'quemdisse' : 'timeguessr'
+
+// Screens the curtain passes between: menu, lobby, the match and the podium. Steps inside a round use stingers.
+function sceneOf(state: State) {
+  if (state.phase === 'menu') return { scene: 'menu', tone: 'menu' }
+  const stage = state.phase === 'lobby' || state.phase === 'final' ? state.phase
+    : state.phase === 'loading' ? 'lobby' : 'match'
+  const game = gameKeyOf(state)
+  return { scene: game + ':' + stage, tone: game }
+}
+
 export default function App(props: AppProps) {
+  const { scene, tone } = sceneOf(props.state)
+  const [shown, curtain] = useSceneTransition(scene, tone, props)
+  return <>
+    <Screen {...shown} />
+    {curtain}
+  </>
+}
+
+function Screen(props: AppProps) {
   const { state, error, connected, latency } = props
   const message = !connected ? 'Reconectando à sala…' : (error || state.error)
   // End this player's clock early by their round trip, so a guess made in time also arrives in time.
   const deadline = useMemo(() => ({
-    end: performance.now() + state.remaining - Math.min(latency ?? 0, 5000), paused: !!state.waiting,
+    end: receivedAt(state) + state.remaining - Math.min(latency ?? 0, 5000), paused: !!state.waiting,
   }), [state])
   // Once round 1's photo finishes loading (or during reveal), preload and cache all remaining match photos.
   const upcomingKey = (state.phase === 'reveal' || (state.phase === 'playing' && !state.waiting))
@@ -664,8 +686,7 @@ export default function App(props: AppProps) {
   const tribunalRound = state.tribunal && state.phase !== 'lobby' && state.phase !== 'final'
   const codenamesRound = state.codenames && ['hint', 'intercept', 'guess', 'reveal'].includes(state.phase)
   const quemRound = state.quem?.round && ['guess', 'reveal'].includes(state.phase)
-  const gameKey = state.spy ? 'infiltrado' : state.tribunal ? 'tribunal' : state.codenames ? 'codenames'
-    : state.quem ? 'quemdisse' : 'timeguessr'
+  const gameKey = gameKeyOf(state)
   const isTimeGuessr = gameKey === 'timeguessr' && state.phase !== 'menu'
   useInterfaceSounds()
   useEffect(() => { if (state.phase === 'menu') playMusic(['title', 'menu']) }, [state.phase])
@@ -680,10 +701,6 @@ export default function App(props: AppProps) {
     else if (from === 'final' && to !== 'menu') say('/vo/magna/rematch.mp3', { delay: 0.35 })
     else if (to === 'menu' && from !== 'lobby') say('/vo/magna/choose.mp3', { delay: 0.5 })
   }, [state.phase, gameKey])
-  // Wipe between screens: menu, lobby, the match and the podium. Steps inside a round use stingers.
-  const stage = state.phase === 'menu' || state.phase === 'lobby' || state.phase === 'final' ? state.phase
-    : state.phase === 'loading' ? 'lobby' : 'match'
-  const scene = state.phase === 'menu' ? 'menu' : gameKey + ':' + stage
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
     : quemRound ? 'quem' : state.phase)
     + (isTimeGuessr ? ' game-timeguessr' : '')
@@ -693,7 +710,6 @@ export default function App(props: AppProps) {
     + (state.quem ? ' game-quem' : '')}>
     <StageCanvas />
     <TitleScreen players={state.players.filter(p => p.online).length} />
-    <SceneWipe scene={scene} tone={state.phase === 'menu' ? 'menu' : gameKey} />
     <Deadline value={deadline}>
       {isTimeGuessr && <TimeGuessrAudioSync state={state} />}
       {state.spy && <SpyAudioSync state={state} />}

@@ -41,10 +41,9 @@ button:enabled:active, [role="button"]:active { transform: translateY(1px) scale
     radial-gradient(ellipse at 50% 120%, rgba(161, 42, 52, .4), transparent 60%),
     #050b16;
   cursor: pointer; overflow: hidden; outline: none;
-  animation: title-in .9s ease-out both;
 }
+/* No fade-in on the backdrop: it is opaque from the first frame, so the menu never shows through. */
 .title-screen.leaving { animation: title-out .85s cubic-bezier(.7, 0, .84, 0) forwards; pointer-events: none }
-@keyframes title-in { from { opacity: 0 } }
 @keyframes title-out {
   0% { opacity: 1; transform: scale(1); filter: blur(0) }
   100% { opacity: 0; transform: scale(1.35); filter: blur(14px) brightness(2) }
@@ -105,14 +104,14 @@ button:enabled:active, [role="button"]:active { transform: translateY(1px) scale
 .scene-wipe i {
   position: absolute; top: -20%; bottom: -20%; left: -30%; width: 160%;
   transform: translateX(-110%) skewX(-18deg);
-  animation: wipe .82s cubic-bezier(.77, 0, .18, 1) forwards;
+  animation: wipe .86s cubic-bezier(.77, 0, .18, 1) both;
 }
 .scene-wipe i:nth-child(1) { background: var(--wipe-a, #f8d67b); animation-delay: 0s }
 .scene-wipe i:nth-child(2) { background: var(--wipe-b, #a12a34); animation-delay: .06s }
 .scene-wipe i:nth-child(3) { background: var(--wipe-c, #091424); animation-delay: .12s }
 @keyframes wipe {
   0% { transform: translateX(-110%) skewX(-18deg) }
-  45%, 55% { transform: translateX(0) skewX(-18deg) }
+  42%, 62% { transform: translateX(0) skewX(-18deg) }
   100% { transform: translateX(110%) skewX(-18deg) }
 }
 .scene-wipe.tone-infiltrado { --wipe-a: #ff8e88; --wipe-b: #1b1b22; --wipe-c: #07070a }
