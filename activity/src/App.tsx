@@ -6,7 +6,7 @@ import {
   Play, RotateCcw, Shuffle, LayoutGrid, X,
 } from 'lucide-react'
 import type { AppProps, Guess, MapProps, Player, Point, Settings, State } from './types'
-import GameMenu, { Invite, gameCall } from './GameMenu'
+import GameMenu, { Invite } from './GameMenu'
 import WorldMap from './WorldMap'
 import Photo from './Photo'
 import Avatar, { colors } from './Avatar'
@@ -690,17 +690,16 @@ function Screen(props: AppProps) {
   const isTimeGuessr = gameKey === 'timeguessr' && state.phase !== 'menu'
   useInterfaceSounds()
   useEffect(() => { if (state.phase === 'menu') playMusic(['title', 'menu']) }, [state.phase])
-  // The narrator marks the big moves between screens: which game was picked,
-  // a rematch, and the way back to the game select.
+  // The narrator marks a rematch and the way back to the game select. A game's
+  // name is said only on hover in the menu, not again when it is picked.
   const pickedFrom = useRef(state.phase)
   useEffect(() => {
     const from = pickedFrom.current, to = state.phase
     pickedFrom.current = to
     if (from === to) return
-    if (from === 'menu' && to === 'lobby') say(gameCall(gameKey), { delay: 0.35 })
-    else if (from === 'final' && to !== 'menu') say('/vo/magna/rematch.mp3', { delay: 0.35 })
+    if (from === 'final' && to !== 'menu') say('/vo/magna/rematch.mp3', { delay: 0.35 })
     else if (to === 'menu' && from !== 'lobby') say('/vo/magna/choose.mp3', { delay: 0.5 })
-  }, [state.phase, gameKey])
+  }, [state.phase])
   return <div className={'app phase-' + (spyRound ? 'spy' : tribunalRound ? 'tribunal' : codenamesRound ? 'codenames'
     : quemRound ? 'quem' : state.phase)
     + (isTimeGuessr ? ' game-timeguessr' : '')

@@ -122,7 +122,7 @@ function Leader({ leader, others, mine, send, connected }: {
   </div>
 }
 
-/** The narrator's line for each game, said on hover in the menu and to everyone when it is picked. */
+/** The narrator's line for each game, said only on hover in the menu. */
 export const gameCall = (id: string) => `/vo/magna/game_${id}.mp3`
 
 export default function GameMenu({ state, send, connected, invite }: AppProps) {
