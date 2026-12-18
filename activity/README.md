@@ -73,7 +73,7 @@ Na partida e no resultado, **Ampliar mapa** ou a tecla **M** troca o mapa de lug
 
 Marque uma região e use **Refinar ponto** para centralizar a rua. Clique de novo para ajustar a posição. **Ver local** aproxima a resposta no resultado. Os botões de enquadrar restauram a visão geral de cada imagem.
 
-No atlas, as capitais nacionais têm uma estrela vermelha e o nome em vermelho, e aparecem junto com o nome do país. O tamanho do ponto e do nome das cidades cresce com a população, e capitais e cidades com mais de 5 milhões de habitantes têm prioridade quando os nomes disputam espaço.
+No atlas, as capitais nacionais têm uma estrela vermelha e o nome em vermelho. O tamanho do ponto e do nome das cidades cresce com a população, e capitais e cidades com mais de 5 milhões de habitantes têm prioridade quando os nomes disputam espaço. Com pouco zoom, as cidades mantêm distância entre si, e só a mais importante de cada região aparece.
 
 O atlas local permanece sob a camada de ruas. A partir do zoom 8, o serviço da partida repassa as imagens visíveis do OpenStreetMap pelo mesmo endereço da Activity. O servidor precisa de acesso HTTPS a `tile.openstreetmap.org`. Não é necessário configurar outra rota no Discord. O cache em memória é compartilhado entre jogadores, limitado a 32 MiB de imagens. Para uso em escala maior, reveja a [política de uso do serviço](https://operations.osmfoundation.org/policies/tiles/).
 

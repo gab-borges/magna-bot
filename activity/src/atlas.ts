@@ -73,10 +73,10 @@ const cities = [
   { weight: 700, size: 13.5, dot: 3.5, color: ink },
 ]
 const capitals = [
-  { weight: 700, size: 11.5, star: 5 },
-  { weight: 700, size: 12, star: 5.5 },
-  { weight: 750, size: 13, star: 6 },
-  { weight: 800, size: 14, star: 6.5 },
+  { weight: 700, size: 11.5, star: 4.5 },
+  { weight: 700, size: 12, star: 5 },
+  { weight: 700, size: 12.5, star: 5.5 },
+  { weight: 750, size: 13.5, star: 6 },
 ]
 
 type Box = { left: number; top: number; right: number; bottom: number }
@@ -98,18 +98,27 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, radius: numbe
 
 type Label = Prepared['labels'][number]
 
-// Capitals and the largest cities claim their space first, the more populous
-// ones before the rest, and then country names move around them. Everything
-// else follows the data order: countries, capitals, then cities by
-// population. Each name tries a few positions before giving up.
+// Capitals and the largest cities claim their space before other cities, the
+// more populous ones first. Zoomed out, the large countries' names orient the
+// player and go before them; closer in, every country name moves around the
+// capitals instead. Each name tries a few positions before giving up.
 function labels(ctx: CanvasRenderingContext2D, data: Prepared, zoom: number,
                 scale: number, origin: L.Point, width: number, height: number) {
   const shown = data.labels.filter(label => label.rank <= zoom + 1)
   const first = (label: Label) => label.kind === 'capital' || label.size === 3
+  const large = zoom < 3 ? 2 : 0
+  const countries = shown.filter(label => label.kind === 'country')
+  const important = shown.filter(first).sort((a, b) => a.rank - b.rank || b.size - a.size)
   const order = [
-    ...shown.filter(first).sort((a, b) => a.rank - b.rank || b.size - a.size),
-    ...shown.filter(label => !first(label)),
+    ...countries.filter(label => label.rank <= large),
+    ...important,
+    ...countries.filter(label => label.rank > large),
+    ...shown.filter(label => label.kind === 'city' && !first(label)),
   ]
+  // Zoomed out, cities keep a distance from each other, so only the most
+  // important place of each region shows. The distance fades as you zoom in.
+  const gap = Math.max(0, 12 * (5.5 - zoom))
+  const marks: { x: number; y: number }[] = []
   const occupied: Box[] = []
   ctx.lineJoin = 'round'
   ctx.miterLimit = 2
@@ -130,6 +139,7 @@ function labels(ctx: CanvasRenderingContext2D, data: Prepared, zoom: number,
     const mark = country ? 0 : capital ? capitals[size]?.star ?? 5 : city.dot
     const dot = { left: x - mark - 2, top: y - mark - 2, right: x + mark + 2, bottom: y + mark + 2 }
     if (!country && !free(occupied, dot)) continue
+    if (!country && gap && marks.some(other => Math.hypot(other.x - x, other.y - y) < gap)) continue
     const around = mark + half + 1
     const spots: [number, number][] = country
       ? [0, -13, 13, -24, 24].map(shift => [x - length / 2, y + shift] as [number, number])
@@ -140,7 +150,10 @@ function labels(ctx: CanvasRenderingContext2D, data: Prepared, zoom: number,
       .find(box => free(occupied, box))
     if (!spot) continue
     occupied.push(spot)
-    if (!country) occupied.push(dot)
+    if (!country) {
+      occupied.push(dot)
+      marks.push({ x, y })
+    }
     ctx.strokeStyle = halo
     if (capital) {
       star(ctx, x, y, mark)

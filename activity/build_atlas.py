@@ -61,9 +61,10 @@ def atlas():
         rank, population = p["MIN_ZOOM"], p["POP_MAX"]
         capital = p["ADM0CAP"] == 1 or p["NAME"] in EXTRA_CAPITALS
         if capital:
-            # Show the capital as soon as the country name appears.
+            # Capitals of small countries show up a little earlier than
+            # Natural Earth suggests, but never in the world overview.
             code = COUNTRY_CODES.get(p["ADM0_A3"], p["ADM0_A3"])
-            rank = min(rank, country_rank.get(code, rank))
+            rank = min(rank, max(4, country_rank.get(code, rank) + 1), 5)
         elif population >= 5_000_000:
             rank = min(rank, 4)
         labels.append([max(3, rank), p["NAME_PT"], lat, lng,
