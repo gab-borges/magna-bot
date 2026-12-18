@@ -137,7 +137,7 @@ class CodenamesTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.room.snapshot('a')['remaining'], 0)
 
         # Non-host cannot force-advance; host can advance if a captain is stuck.
-        self.send('a', 'clue', clue='Estrela')
+        self.send('a', 'clue', clue='Casamento')
         with self.assertRaises(ValueError):
             self.send('b', 'advance')
         self.send('a', 'advance')
