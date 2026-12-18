@@ -30,7 +30,7 @@ Abra **Magna Games** em Apps dentro da call e toque na tela de título para entr
 
 ## Quem disse isso?
 
-- Reúna de 2 a 12 jogadores. Com a busca do Discord configurada, o anfitrião clica em **Buscar no Discord** e pode começar a partida sem cadastrar cartas. A busca cita qualquer pessoa dos canais abertos do servidor, esteja ela na call ou não.
+- Jogue sozinho ou reúna até 12 jogadores. Com a busca do Discord configurada, o anfitrião clica em **Buscar no Discord** e pode começar a partida sem cadastrar cartas. A busca cita qualquer pessoa dos canais abertos do servidor, esteja ela na call ou não.
 - A busca procura falas pessoais, fixadas e respostas diretas, em páginas recentes e antigas, e faz uma busca extra para quem apareceu sem uma fala boa. Os nomes falsos de cada rodada acompanham o autor: se ele não está na call, os outros nomes também vêm de quem não está. Para revisitar conversas antigas, escolha uma data limite em UTC. As cartas da busca valem para uma partida e expiram após cinco minutos na sala de espera.
 - O baralho manual continua opcional. Em **Indicar uma pérola**, cada pessoa escreve a frase do jeito que foi mandada, quem disse, até 3 nomes que a call levaria a sério, a dificuldade, uma pista opcional e o que veio depois. Antes de enviar, a prévia mostra a carta como a call vai ver na rodada e na revelação.
 - Uma carta manual só entra em jogo depois que todo mundo que aparece nela aprova. Quem aprova vê a carta inteira. Recusar ou retirar a autorização tira a carta de vez. Quem indicou pode editar, o que pede as aprovações de novo, ou apagar. Ninguém mais vê o conteúdo antes da rodada. Valem só conversas de canais que toda a WG vê, sem DM, desabafo ou briga de verdade.

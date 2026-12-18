@@ -30,7 +30,7 @@ const games = [
   { id: 'codenames', title: TITLE, cover: '/conexoes-banner.webp', scene: '/codenames-bg.webp',
     players: '4 a 16 jogadores', description: 'Uma pista, três alvos.' },
   { id: 'quemdisse', title: QUEM_TITLE, cover: '/quem-banner.webp', scene: '/quem-banner.webp',
-    players: '2 a 12 jogadores', description: 'Quem mandou essa?' },
+    players: 'Solo ou em grupo', description: 'Quem mandou essa?' },
 ] as const
 
 const NUMERALS = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']

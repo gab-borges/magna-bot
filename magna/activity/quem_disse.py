@@ -23,9 +23,10 @@ from magna.storage import data_file, load_json, save_json
 
 logger = logging.getLogger(__name__)
 
-MIN_PLAYERS, MAX_PLAYERS = 2, 12
+MIN_PLAYERS, MAX_PLAYERS = 1, 12
 MAX_ROUNDS = 12
 # Fewer people than this who don't know the answer make a round a lottery or a formality.
+# Someone playing alone only needs to be in the dark themselves.
 MIN_INVESTIGATORS = 2
 # Seconds to answer.
 PACES = {"normal": 30, "relaxed": 45}
@@ -173,6 +174,11 @@ class Card:
 FIELDS = {f.name for f in fields(Card)}
 
 
+def _needed(online):
+    """How many people in the call must not know a card's answer for it to play."""
+    return max(1, min(MIN_INVESTIGATORS, len(online)))
+
+
 def _safe(scope):
     return re.sub(r"[^0-9A-Za-z_-]", "", str(scope))[:40] or "default"
 
@@ -242,7 +248,7 @@ class Deck:
         for card in (*self.cards, *extra):
             if card.ready():
                 investigators = online - card.knows()
-                if len(investigators) >= MIN_INVESTIGATORS:
+                if len(investigators) >= _needed(online):
                     result.append((card, investigators))
         return result
 
@@ -571,7 +577,7 @@ class QuemDisse:
     def _start(self, room):
         online = self._online(room)
         if not MIN_PLAYERS <= len(online) <= MAX_PLAYERS:
-            raise ValueError(f"Quem disse isso? precisa de {MIN_PLAYERS} a {MAX_PLAYERS} jogadores conectados.")
+            raise ValueError(f"Quem disse isso? comporta até {MAX_PLAYERS} jogadores conectados.")
         if self.search:
             raise ValueError("Aguarde a busca no Discord.")
         # Discord search is already randomized. Keep its scoring mode identical to the lobby preview.
@@ -594,7 +600,7 @@ class QuemDisse:
             key = self.queue.pop(0)
             card = self.automatic.get(key) or self.deck.find(key)
             if card and card.ready() and online - card.knows():
-                if card.fingerprints and len(online - card.knows()) < MIN_INVESTIGATORS:
+                if card.fingerprints and len(online - card.knows()) < _needed(online):
                     continue
                 break
         else:

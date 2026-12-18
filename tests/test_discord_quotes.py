@@ -407,12 +407,22 @@ class DiscordRoomTests(IsolatedAsyncioTestCase):
         result = self.game.result
         self.assertTrue(all(result[uid]["right"] and result[uid]["points"] for uid in "ab"))
 
-    async def test_one_player_cannot_start(self):
+    async def test_one_player_can_play_alone(self):
         for uid in "bcd":
             self.room.leave(uid)
         await self.search()
-        with self.assertRaisesRegex(ValueError, "2 a 12 jogadores"):
-            self.send("a", "start")
+        self.assertEqual(self.view("a")["deck"]["playable"], 1)
+        self.send("a", "start")
+        self.assertEqual(self.room.phase, "guess")
+        self.assertEqual(self.view("a")["round"]["role"], "investigator")
+        self.send("a", "quemMark", option="a", roundId=self.game.token)
+        self.assertEqual(self.room.phase, "reveal")
+        self.assertTrue(self.game.result["a"]["right"])
+        for _ in range(len(quem_disse.STEPS)):
+            if self.room.phase == "reveal":
+                self.send("a", "next", roundId=self.game.token)
+        self.assertEqual(self.room.phase, "final")
+        self.assertTrue(self.view("a")["scored"])
 
     async def test_context_grows_during_the_guess_and_dates_show_at_the_reveal(self):
         lines = [dict(who=who, text=f"fala {i}", offset=i - 7, at=1600000000 + i) for i, who in enumerate("bacbcza")]

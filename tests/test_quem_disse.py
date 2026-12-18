@@ -137,6 +137,26 @@ class QuemDisseTests(IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "Nenhuma carta"):
             self.start()
 
+    async def test_alone_you_play_the_cards_of_others(self):
+        theirs = self.submit("b", author="c")
+        self.send("c", "quemApprove", id=theirs.id)
+        mine = self.submit("a", author="d")
+        self.send("d", "quemApprove", id=mine.id)
+        for uid in "bcd":
+            self.room.leave(uid)
+        self.assertEqual(self.view("a")["deck"]["playable"], 1)
+        self.start(rounds=2)
+        self.assertEqual(self.view("a")["round"]["role"], "investigator")
+        with patch.object(self.qd, "_elapsed", return_value=0):
+            self.play("a", "quemMark", option="c")
+        self.assertEqual(self.room.phase, "reveal")
+        self.assertEqual(self.qd.result["a"]["points"], 100)
+        for _ in quem_disse.STEPS:
+            if self.room.phase == "reveal":
+                self.play("a", "next")
+        self.assertEqual(self.room.phase, "final")
+        self.assertEqual(self.view("a")["scores"]["a"]["right"], 1)
+
     async def test_round_hides_the_author_and_scores_only_who_did_not_know(self):
         made = self.submit("a", author="b", hint="começou num currículo",
                            story=[dict(who="c", text="caio ele escreveu agente funerário")], gap="8 segundos depois")

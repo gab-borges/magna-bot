@@ -22,7 +22,7 @@ import { receivedAt } from './engine/clock'
 import type { StingerSpec } from './GameFx'
 
 export const TITLE = 'Quem disse isso?'
-const MIN_PLAYERS = 2
+const MIN_PLAYERS = 1
 const MAX_PLAYERS = 12
 const MAX_ROUNDS = 12
 const LIMITS = { quote: 280, line: 200, hint: 160, topic: 60, gap: 40, note: 240 }
@@ -173,7 +173,7 @@ export function QuemHero() {
       <div className="overline">Sala de espera</div>
       <h1>Quem disse <span>isso?</span></h1>
       <p>Uma pérola do chat. Quem mandou?</p>
-      <div className="hero-eras">2 a 12 jogadores <i>·</i> baralho da WG</div>
+      <div className="hero-eras">Solo ou até 12 jogadores <i>·</i> baralho da WG</div>
     </div>
     <img className="qd-art" src="/quem-banner.webp" alt="" />
   </section>
